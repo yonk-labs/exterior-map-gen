@@ -66,7 +66,8 @@ async function setup(el) {
   flat('fire', { color: '#000000', emissive: '#ff7a18', emissiveIntensity: 2.4 });
   flat('water', { roughness: 0.12, metalness: 0.4, envMapIntensity: 2, normalMap: maps.concrete.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
   flat('lamp', { color: '#000000', emissive: '#ffb45a', emissiveIntensity: 1.7 }); // lit windows at night
-  flat('glow', { color: '#000000', emissive: '#22e0ff', emissiveIntensity: 2.2 });
+  // Unlit, so each strip shows its own colour (an emissive colour would ignore it).
+  materials.set('glow', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
   flat('leaf', { roughness: 1, map: leafTexture(THREE), alphaTest: 0.5, side: THREE.FrontSide });
 
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');

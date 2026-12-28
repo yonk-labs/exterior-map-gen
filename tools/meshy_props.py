@@ -32,6 +32,7 @@ def wait(ids):
                     print(name, t['status'], t.get('consumed_credits'), flush=True)
     return {n: t for n, t in done.items() if t['status'] == 'SUCCEEDED'}
 
+os.makedirs('art-src/raw', exist_ok=True)  # before spending: the folder is gitignored
 names = sys.argv[1:] or list(PROPS)
 previews = {n: call(API, {'mode': 'preview', 'prompt': f'{PROPS[n]}, {STYLE}', 'ai_model': 'meshy-6-lite',
                           'should_remesh': True, 'topology': 'triangle', 'target_polycount': 5000})['result'] for n in names}
