@@ -1,0 +1,635 @@
+// 3D view. Everything is merged into one mesh per material, with world-space UVs so textures
+// tile at the same scale on any wall. The camera is created once and never reset.
+let world;
+// texture name -> tiles covered by one repeat
+const SCALE = { brick: 2.6, stone: 2.8, plaster: 3, timber: 2, planks: 2, boards: 2, cobble: 2.4, paving: 2.6, asphalt: 4,
+  concrete: 3, grass: 5, dirt: 4, soil: 5, tile: 2, slate: 2, thatch: 2.5, metal: 2.4, corrugated: 2 };
+
+async function setup(el) {
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  el.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#a9cbe6');
+  scene.fog = new THREE.Fog('#a9cbe6', 130, 330);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+  scene.environmentIntensity = 0.35;
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 500);
+  camera.position.set(36, 45, 90);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(36, 0, 28);
+  controls.maxPolarAngle = Math.PI * 0.48;
+  controls.update();
+  const sun = new THREE.DirectionalLight('#ffe9c4', 3);
+  sun.position.set(80, 55, 55);
+  sun.target.position.set(36, 0, 26);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.normalBias = 0.03;
+  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, far: 220 });
+  scene.add(sun, sun.target, new THREE.HemisphereLight('#cfe4ff', '#5a4c38', 1));
+
+  const loader = new THREE.TextureLoader();
+  const materials = new Map(), maps = {};
+  await Promise.all(Object.keys(SCALE).map(async name => {
+    const [color, normal, rough] = await Promise.all(['color', 'normal', 'rough'].map(f => loader.loadAsync(`textures/${name}/${f}.jpg`)));
+    color.colorSpace = THREE.SRGBColorSpace;
+    for (const t of [color, normal, rough]) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+    maps[name] = { map: color, normalMap: normal, roughnessMap: rough };
+    materials.set(name, new THREE.MeshStandardMaterial({ ...maps[name], vertexColors: true, side: THREE.DoubleSide }));
+  }));
+  materials.get('metal').color.setScalar(3.2); // the scanned plates are very dark
+  const flat = (name, props) => materials.set(name, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...props }));
+  flat('paint', { roughness: 0.8 });
+  flat('glass', { roughness: 0.08, metalness: 0.85, envMapIntensity: 2.5 });
+  flat('car', { roughness: 0.22, metalness: 0.45, envMapIntensity: 1.6 });
+  flat('smoke', { roughness: 1, transparent: true, opacity: 0.28, depthWrite: false });
+  flat('fire', { color: '#000000', emissive: '#ff7a18', emissiveIntensity: 2.4 });
+  flat('water', { roughness: 0.05, metalness: 0.4, envMapIntensity: 2 });
+  flat('glow', { color: '#000000', emissive: '#22e0ff', emissiveIntensity: 2.2 });
+  flat('leaf', { roughness: 1, map: leafTexture(THREE), alphaTest: 0.5, side: THREE.FrontSide });
+
+  const resize = () => {
+    if (!el.clientWidth) return;
+    renderer.setSize(el.clientWidth, el.clientHeight);
+    camera.aspect = el.clientWidth / el.clientHeight;
+    camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(el);
+  resize();
+  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  return { THREE, scene, camera, controls, sun, materials, group: null };
+}
+
+// Collects triangles per material. UVs come from world position, projected along the face normal.
+function builder(THREE, materials) {
+  const batches = new Map(), color = new THREE.Color();
+  const batch = m => batches.get(m) || batches.set(m, { p: [], uv: [], c: [] }).get(m);
+  function tri(mat, tint, a, b, c) {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map(Math.abs);
+    const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
+    const out = batch(mat), s = SCALE[mat] || 2;
+    [a, b, c].forEach((p, n) => {
+      color.set(Array.isArray(tint) ? tint[n] : tint);
+      out.p.push(...p); out.uv.push(p[i] / s, p[j] / s); out.c.push(color.r, color.g, color.b);
+    });
+  }
+  // A cut-out card with its own lighting normal, visible from both sides.
+  function card(mat, tint, c, u, v, n) {
+    const out = batch(mat), len = Math.hypot(...n);
+    out.n ||= [];
+    color.set(tint);
+    const corner = (i, j) => [0, 1, 2].map(a => c[a] + u[a] * i + v[a] * j);
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [1, 1], [1, 1], [-1, -1], [-1, 1]]) {
+      out.p.push(...corner(i, j));
+      out.uv.push((i + 1) / 2, (j + 1) / 2);
+      out.c.push(color.r, color.g, color.b);
+      out.n.push(n[0] / len, n[1] / len, n[2] / len);
+    }
+  }
+  // A tapered limb from a to b.
+  function tube(mat, tint, a, b, r0, r1) {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const side = Math.abs(d[1]) > Math.hypot(d[0], d[2]) ? [1, 0, 0] : [0, 1, 0];
+    const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    const unit = p => { const l = Math.hypot(...p) || 1; return p.map(v => v / l); };
+    const u = unit(cross(d, side)), w = unit(cross(d, u));
+    const ring = (o, r, i) => o.map((v, n) => v + (u[n] * Math.cos(i) + w[n] * Math.sin(i)) * r);
+    for (let i = 0; i < 6; i++) {
+      const p = i * Math.PI / 3, q = (i + 1) * Math.PI / 3;
+      quad(mat, tint, ring(a, r0, p), ring(a, r0, q), ring(b, r1, q), ring(b, r1, p));
+    }
+  }
+  const quad = (mat, tint, a, b, c, d) => { tri(mat, tint, a, b, c); tri(mat, tint, a, c, d); };
+  // centre x, bottom y, centre z, size
+  function box(mat, tint, x, y, z, w, h, d) {
+    const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2;
+    quad(mat, tint, [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]);
+    quad(mat, tint, [x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1]);
+    quad(mat, tint, [x1, y, z0], [x0, y, z0], [x0, y1, z0], [x1, y1, z0]);
+    quad(mat, tint, [x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1]);
+    quad(mat, tint, [x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0]);
+  }
+  // Any three.js geometry, scaled and moved.
+  function shape(mat, tint, geometry, x, y, z, sx = 1, sy = 1, sz = 1) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry, p = g.attributes.position;
+    for (let i = 0; i < p.count; i += 3)
+      tri(mat, tint, ...[i, i + 1, i + 2].map(k => [x + p.getX(k) * sx, y + p.getY(k) * sy, z + p.getZ(k) * sz]));
+  }
+  function build() {
+    const group = new THREE.Group();
+    for (const [mat, { p, uv, c, n }] of batches) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+      if (n) g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+      else g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, materials.get(mat));
+      mesh.castShadow = mat !== 'water' && mat !== 'smoke';
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+  return { tri, quad, box, shape, card, tube, build, Color: THREE.Color };
+}
+
+// One building from its footprint and era template.
+function house(k, town, b, i, geo) {
+  const era = TEMPLATES[town.era];
+  const rnd = n => { const v = Math.sin((town.seed + 1) * 12.9898 + i * 78.233 + n * 37.719) * 43758.5453; return v - Math.floor(v); };
+  const pick = (list, n) => list[Math.floor(rnd(n) * list.length)];
+  const church = /Temple|Church|Shrine|Chapel/.test(b.name);
+  // Detached houses may be drawn shorter than their data so low styles still appear; city blocks keep their height.
+  const built = town.setting === 'downtown' || town.setting === 'city';
+  const fits = HOUSES[town.era].filter(h => (built ? h.max >= b.floors : h.max < 99 || (h.roof !== 'flat') || b.w >= 7 && rnd(30) < 0.4) && b.floors >= (h.min || 0));
+  const landmarkRoof = town.era === 'medieval' || town.era === 'victorian' ? undefined : LANDMARK_ROOFS[b.name];
+  const style = b.landmark ? { roof: landmarkRoof || era.roof, pitch: 0.5 } : pick(fits.length ? fits : HOUSES[town.era].slice(-1), 0);
+  const t = { ...era, ...style };
+  const floors = !b.landmark && !built ? Math.min(b.floors, t.max) : b.floors + (b.name === 'Keep' ? 1 : 0);
+  const [wall, clean] = b.landmark ? t.landmarkWall : pick(t.walls, 1);
+  const war = town.condition === 'wartorn';
+  const tint = war ? '#' + new k.Color(clean).multiplyScalar(0.55 + rnd(60) * 0.2).getHexString() : clean;
+  const tower = t.glassTowers && floors >= 6;
+  const FH = t.floor, top = floors * FH;
+  const x0 = b.x + 0.08, x1 = b.x + b.w - 0.08, z0 = b.y + 0.08, z1 = b.y + b.h - 0.08;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, W = x1 - x0, D = z1 - z0;
+  k.box('stone', '#9a948a', cx, 0, cz, W + 0.12, 0.22, D + 0.12); // plinth
+  k.box(wall, tint, cx, 0, cz, W, top, D);
+
+  // Each side: place(mat, tint, along, y, width, height, depth, proud) sits a box on that face.
+  const [dx, dy] = b.door;
+  const sides = [
+    { len: W, door: dy === b.y ? dx + 0.5 - x0 : null, at: (u, o) => [x0 + u, z0 - o], flip: false },
+    { len: W, door: dy === b.y + b.h - 1 ? dx + 0.5 - x0 : null, at: (u, o) => [x0 + u, z1 + o], flip: false },
+    { len: D, door: dx === b.x && dy !== b.y && dy !== b.y + b.h - 1 ? dy + 0.5 - z0 : null, at: (u, o) => [x0 - o, z0 + u], flip: true },
+    { len: D, door: dx === b.x + b.w - 1 && dy !== b.y && dy !== b.y + b.h - 1 ? dy + 0.5 - z0 : null, at: (u, o) => [x1 + o, z0 + u], flip: true },
+  ];
+  const shop = t.shopfronts && !church && (b.landmark || (town.setting === 'downtown' || town.setting === 'city') && rnd(2) < 0.6);
+  const shutter = t.shutters && !b.landmark && rnd(3) < 0.65 ? pick(t.shutters, 4) : null;
+  const awning = pick(AWNINGS, 5);
+
+  for (const s of sides) {
+    const place = (mat, col, u, y, w, h, d, o = 0) => {
+      const [x, z] = s.at(u, o + d / 2 - 0.02);
+      k.box(mat, col, x, y, z, s.flip ? d : w, h, s.flip ? w : d);
+    };
+    const bays = Math.max(1, Math.floor((s.len - 0.6) / (t.window[0] + 0.95)));
+    const step = s.len / bays;
+    const [ww, wh] = t.window;
+    for (let f = 0; f < floors; f++) {
+      const y = f * FH;
+      if (tower) { // curtain wall: a glass band per floor with thin mullions
+        place('glass', t.glass || '#7fa8c8', s.len / 2, y + 0.28, s.len - 0.2, FH - 0.42, 0.06);
+        for (let u = 0.1; u <= s.len - 0.05; u += 1.2) place(t.trim[0], t.trim[1], u, y + 0.28, 0.07, FH - 0.42, 0.1);
+        if (t.glow && f % 2 === 0) place('glow', t.glow, s.len / 2, y + 0.1, s.len, 0.08, 0.08);
+        continue;
+      }
+      for (let n = 0; n < bays; n++) {
+        const u = step * (n + 0.5);
+        if (f === 0 && s.door !== null && Math.abs(u - s.door) < 0.95) continue;
+        if (f === 0 && shop && s.door !== null) { // shopfront and awning on the door side
+          const w = Math.min(step - 0.2, 1.7);
+          place('glass', '#9cc0d0', u, 0.3, w, 0.85, 0.06);
+          place(t.trim[0], t.trim[1], u, 0.2, w + 0.12, 0.1, 0.16);
+          place(t.trim[0], t.trim[1], u, 1.15, w + 0.12, 0.09, 0.12);
+          for (let q = 0; q < 5; q++) place('paint', q % 2 ? '#f0e8da' : awning, u - w / 2 + (q + 0.5) * w / 5, 1.23, w / 5, 0.09, 0.55);
+          continue;
+        }
+        const wy = y + (FH - wh) / 2 + 0.06, trim = t.sills || t.trim;
+        place(t.paper ? 'paint' : 'glass', t.paper || '#6f8aa0', u, wy, ww, wh, 0.05);
+        for (const sx of [-1, 0, 1]) place(t.trim[0], t.trim[1], u + sx * ww / 2, wy, sx ? 0.08 : 0.04, wh, 0.1);
+        place(t.trim[0], t.trim[1], u, wy + wh * 0.52, ww, 0.04, 0.08);
+        place(trim[0], trim[1], u, wy - 0.08, ww + 0.2, 0.09, 0.17);
+        place(trim[0], trim[1], u, wy + wh, ww + 0.18, 0.1, 0.13);
+        if (shutter && step > ww * 2 + 0.3) for (const sx of [-1, 1]) place('planks', shutter, u + sx * (ww / 2 + 0.2), wy, 0.28, wh, 0.07);
+      }
+      if (t.glow && f > 0) place('glow', t.glow, s.len / 2, y - 0.03, s.len, 0.05, 0.05);
+    }
+    if (t.beams && wall === 'plaster') { // half timbering
+      const [m, c] = t.trim;
+      for (let f = 0; f <= floors; f++) place(m, c, s.len / 2, Math.max(0, f * FH - 0.12), s.len + 0.06, 0.13, 0.1);
+      for (let n = 0; n <= bays; n++) place(m, c, Math.min(s.len - 0.07, Math.max(0.07, n * step)), 0, 0.13, top, 0.1);
+      for (let f = 1; f < floors; f++) // braces in the outer bays
+        for (let q = 0; q < 8; q++) {
+          place(m, c, 0.12 + q * 0.09, f * FH + q * FH / 9, 0.11, 0.2, 0.08);
+          place(m, c, s.len - 0.12 - q * 0.09, f * FH + q * FH / 9, 0.11, 0.2, 0.08);
+        }
+    }
+    if (s.door !== null) {
+      place(t.trim[0], t.trim[1], s.door, 0, 0.92, 1.2, 0.1);
+      place('boards', '#c89a70', s.door, 0, 0.7, 1.08, 0.14);
+      place('paint', '#d8b04a', s.door + 0.22, 0.52, 0.07, 0.07, 0.18);
+      place('stone', '#cfc8ba', s.door, 0, 1.1, 0.1, 0.45);
+    }
+    if (!t.beams) place(t.trim[0], t.trim[1], s.len / 2, top - 0.16, s.len + 0.12, 0.16, 0.12); // cornice
+  }
+
+  // porch on the door side
+  const front = sides.find(s => s.door !== null);
+  if (t.porch && front && !b.landmark) {
+    const u = Math.min(front.len - 1.1, Math.max(1.1, front.door));
+    const put = (mat, col, du, y, w, h, d, o) => {
+      const [x, z] = front.at(u + du, o);
+      k.box(mat, col, x, y, z, front.flip ? d : w, h, front.flip ? w : d);
+    };
+    const wide = t.porch === 'wide', span = wide ? front.len : 2.1, mid = wide ? front.len / 2 - u : 0;
+    put('planks', '#c8a880', mid, 0, span, 0.14, 0.75, 0.37);
+    for (let du = 0; du <= 1.001; du += wide ? 1 / Math.ceil(span / 1.8) : 1) put(t.trim[0], t.trim[1], mid - span / 2 + 0.08 + du * (span - 0.16), 0.1, 0.09, 1.15, 0.09, 0.66);
+    put(t.roofs[0][0], t.roofs[0][1], mid, 1.25, span + 0.2, 0.1, 0.9, 0.4);
+  }
+
+  if (t.falseFront && front) { // tall square facade with a sign, hiding the gable
+    const put = (mat, col, y, w, h, d, o) => {
+      const [x, z] = front.at(front.len / 2, o);
+      k.box(mat, col, x, y, z, front.flip ? d : w, h, front.flip ? w : d);
+    };
+    const tall = Math.min(2, Math.min(W, D) * 0.3) + 0.3;
+    put(wall, tint, top, front.len, tall, 0.16, 0.06);
+    put(t.trim[0], t.trim[1], top + tall, front.len + 0.2, 0.14, 0.34, 0.06);
+    put('boards', '#f0d8a8', top + tall * 0.3, front.len * 0.65, tall * 0.42, 0.06, 0.18);
+  }
+  if (t.vigas) // roof beams poking out of adobe walls
+    for (const s of sides.slice(0, 2)) for (let u = 0.5; u < s.len - 0.3; u += 0.8) {
+      const [x, z] = s.at(u, 0.12);
+      k.box('timber', '#8a6448', x, top - 0.3, z, 0.14, 0.14, 0.34);
+    }
+
+  const [roof, roofTint] = pick(t.roofs, 6);
+  const along = W >= D, L = (along ? W : D) / 2, S = (along ? D : W) / 2;
+  const P = (l, s, y) => along ? [cx + l, y, cz + s] : [cx + s, y, cz + l];
+  const rise = Math.min(3.2, S * (t.pitch || 0.6));
+  let shape = t.roof;
+  if (floors > 4 && !['flat', 'dome'].includes(shape)) shape = 'flat';
+
+  // Roofs that are one cross-section pushed along the ridge. Points are [across, height].
+  function ridge(points, half = L, base = top) {
+    const end = half + 0.28;
+    for (let i = 0; i < points.length - 1; i++) {
+      const [s0, h0] = points[i], [s1, h1] = points[i + 1];
+      k.quad(roof, roofTint, P(-end, s0, base + h0), P(end, s0, base + h0), P(end, s1, base + h1), P(-end, s1, base + h1));
+      const a = Math.max(-S, Math.min(S, s0)), c = Math.max(-S, Math.min(S, s1));
+      for (const e of [-half, half]) k.quad(wall, tint, P(e, a, base), P(e, c, base), P(e, c, base + h1 - 0.03), P(e, a, base + h0 - 0.03));
+    }
+  }
+  // Sloped on all four sides up to a smaller rectangle.
+  function frustum(y, l0, s0, l1, s1, h) {
+    const lo = [[-l0, -s0], [l0, -s0], [l0, s0], [-l0, s0]], hi = [[-l1, -s1], [l1, -s1], [l1, s1], [-l1, s1]];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      k.quad(roof, roofTint, P(...lo[i], y), P(...lo[j], y), P(...hi[j], y + h), P(...hi[i], y + h));
+    }
+  }
+  // Japanese eaves: a flat flared skirt, then a steeper pitch, on any centre.
+  function eaves(x, z, y, w0, d0, w1, d1, h) {
+    const ring = (w, d, yy) => [[x - w, yy, z - d], [x + w, yy, z - d], [x + w, yy, z + d], [x - w, yy, z + d]];
+    const a = ring(w0, d0, y + 0.1), m = ring((w0 + w1) / 2, (d0 + d1) / 2, y + h * 0.3), c = ring(w1, d1, y + h);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      k.quad(roof, roofTint, a[i], a[j], m[j], m[i]);
+      k.quad(roof, roofTint, m[i], m[j], c[j], c[i]);
+      k.tube('paint', '#2c2c30', a[i], c[i], 0.07, 0.07);
+    }
+  }
+  const E = S + 0.34;
+  let peak = top + rise;
+  if (shape === 'gable') ridge([[-E, -0.08], [0, rise], [E, -0.08]]);
+  else if (shape === 'gambrel') ridge([[-E, -0.08], [-S * 0.68, rise * 0.75], [0, rise * 1.15], [S * 0.68, rise * 0.75], [E, -0.08]]);
+  else if (shape === 'shed') ridge([[-E, 0], [E, rise * 1.6]]);
+  else if (shape === 'butterfly') ridge([[-E, rise * 1.4], [0, 0.15], [E, rise * 1.4]]);
+  else if (shape === 'vault') ridge(Array.from({ length: 11 }, (_, i) => [-Math.cos(i * Math.PI / 10) * (S + 0.15), Math.sin(i * Math.PI / 10) * Math.min(2.6, S * 0.8)]));
+  else if (shape === 'irimoya') {
+    const upper = Math.max(0.3, L - S * 0.55), y1 = top + rise * 0.55, [w, d] = along ? [L, S] : [S, L];
+    const [w1, d1] = along ? [upper, S * 0.55] : [S * 0.55, upper];
+    eaves(cx, cz, top - 0.12, w + 0.65, d + 0.65, w1, d1, y1 - top + 0.12);
+    ridge([[-S * 0.55, 0], [0, rise * 0.55], [S * 0.55, 0]], upper - 0.28, y1);
+    peak = y1 + rise * 0.55;
+    k.box('paint', '#2c2c30', cx, peak - 0.05, cz, along ? upper * 2 : 0.2, 0.18, along ? 0.2 : upper * 2);
+  } else if (shape === 'hip') {
+    frustum(top - 0.08, L + 0.34, E, Math.max(0.1, L - S), 0.02, rise + 0.08);
+    k.box(roof, roofTint, cx, top - 0.14, cz, W + 0.6, 0.08, D + 0.6);
+  } else if (shape === 'mansard') {
+    const in1 = Math.min(0.55, S * 0.35), up = 1.15;
+    frustum(top, L + 0.15, S + 0.15, L - in1, S - in1, up);
+    frustum(top + up, L - in1 + 0.08, S - in1 + 0.08, Math.max(0.1, L - S), 0.02, 0.6);
+    k.box(t.trim[0], t.trim[1], cx, top - 0.06, cz, W + 0.36, 0.14, D + 0.36);
+    peak = top + up + 0.6;
+  } else {
+    k.box(shape === 'dome' ? t.trim[0] : roof, shape === 'dome' ? t.trim[1] : roofTint, cx, top, cz, W, 0.08, D);
+    for (const [px, pz, w, d] of [[cx, z0, W + 0.1, 0.16], [cx, z1, W + 0.1, 0.16], [x0, cz, 0.16, D], [x1, cz, 0.16, D]])
+      k.box(t.trim[0], t.trim[1], px, top, pz, w, 0.34, d);
+    if (shape === 'dome') {
+      k.shape(roof, roofTint, geo.dome, cx, top, cz, W * 0.94, Math.min(W, D) * 0.85, D * 0.94);
+      if (t.glow) k.shape('glow', t.glow, geo.barrel, cx, top + 0.12, cz, Math.min(W, D) * 0.97, 0.08, Math.min(W, D) * 0.97);
+    } else {
+      for (let n = 0; n < Math.ceil(W * D / 18); n++) // rooftop plant
+        k.box('concrete', '#d4d8dc', x0 + 0.8 + rnd(8 + n) * (W - 1.6), top + 0.08, z0 + 0.8 + rnd(20 + n) * (D - 1.6), 0.7, 0.45, 0.9);
+      if (floors >= 6 && rnd(40) < 0.6) {
+        k.box(t.trim[0], t.trim[1], cx, top, cz, W * 0.55, 1.1, D * 0.55);
+        k.box('paint', '#666a70', cx, top + 1.1, cz, 0.12, 2.4, 0.12);
+        if (t.glow) k.box('glow', '#ff5fd2', cx, top + 3.4, cz, 0.22, 0.22, 0.22);
+      }
+    }
+  }
+
+  if (['gable', 'gambrel', 'hip', 'mansard'].includes(shape)) {
+    if (shape === 'gable' || shape === 'gambrel')
+      k.box('timber', '#7a5c40', cx, peak * 1 + (shape === 'gambrel' ? rise * 0.15 : 0) - 0.05, cz, along ? L * 2 + 0.56 : 0.14, 0.11, along ? 0.14 : L * 2 + 0.56);
+    if (t.chimney) {
+      const [cm, ct] = t.chimney;
+      for (const side of b.w >= 7 ? [-1, 1] : [rnd(7) < 0.5 ? -1 : 1]) {
+        const p = P(side * Math.max(0.2, shape === 'gable' ? L - 0.45 : L - S), S * 0.25, top);
+        k.box(cm, ct, p[0], top, p[2], 0.42, peak - top + 0.35, 0.42);
+        k.box('paint', '#3a332e', p[0], peak + 0.35, p[2], 0.5, 0.1, 0.5);
+      }
+    }
+    if (t.dormers && L > 1.8) // little windows standing out of the front slope
+      for (const l of L > 3 ? [-L * 0.45, L * 0.45] : [0]) {
+        const s = S * (shape === 'mansard' ? 0.82 : 0.58), y = top + (shape === 'mansard' ? 0.2 : rise * 0.25);
+        const [x, , z] = P(l, s, 0), flat = (w, d) => along ? [w, d] : [d, w];
+        const box = (mat, col, yy, w, h, d, o = 0) => { const [sw, sd] = flat(w, d); k.box(mat, col, x + (along ? 0 : o), yy, z + (along ? o : 0), sw, h, sd); };
+        box(wall, tint, y, 0.75, 0.7, 0.6);
+        box('glass', '#6f8aa0', y + 0.14, 0.5, 0.42, 0.04, 0.32);
+        box(t.trim[0], t.trim[1], y + 0.14, 0.05, 0.42, 0.06, 0.33);
+        box(roof, roofTint, y + 0.7, 0.95, 0.12, 0.85, 0.05);
+      }
+  }
+
+  if (war) // shell holes and soot on the walls
+    for (const s of sides) for (let n = 0; n < 2; n++) if (rnd(70 + n + s.len) < 0.6) {
+      const [x, z] = s.at(0.6 + rnd(80 + n + s.len) * (s.len - 1.2), 0.03), y = 0.3 + rnd(90 + n + s.len) * (top - 1);
+      for (const [dx, dy, w, h] of [[0, 0, 0.55, 0.4], [0.2, 0.3, 0.3, 0.3], [-0.22, -0.18, 0.3, 0.25]])
+        k.box('paint', '#1c1816', x + (s.flip ? 0 : dx), y + dy, z + (s.flip ? dx : 0), s.flip ? 0.09 : w, h, s.flip ? w : 0.09);
+    }
+  if (special(k, geo, town, b, { cx, cz, W, D, top, x0, x1, z0, z1, eaves })) return;
+  if (church && town.era === 'future') {
+    k.shape('metal', '#e8f4ff', geo.cone, cx, top + 3.2, cz, 1.6, 6.4, 1.6);
+    for (const [h, r] of [[1.4, 2.4], [2.8, 1.7], [4.2, 1.1]]) k.shape('glow', t.glow, geo.barrel, cx, top + h, cz, r, 0.09, r);
+  } else if (church) { // bell tower and spire
+    const th = top + 3, x = x0 + 1.1, z = z0 + 1.1;
+    k.box(wall, tint, x, 0, z, 2.1, th, 2.1);
+    for (const [ox, oz] of [[0, 1.06], [0, -1.06], [1.06, 0], [-1.06, 0]])
+      k.box('paint', '#2a2420', x + ox, th - 1, z + oz, ox ? 0.04 : 0.55, 0.75, oz ? 0.04 : 0.55);
+    k.shape(roof, roofTint, geo.spire, x, th + 1.6, z, 3.2, 3.2, 3.2);
+  }
+}
+
+// Cars are side outlines extruded across their width with rounded edges.
+// Outline: [x, y] points, or [controlX, controlY, x, y] for a curve. Length runs along x, nose at +x.
+function carParts(THREE) {
+  const solid = (pts, width, bevel) => {
+    const s = new THREE.Shape();
+    pts.forEach((p, i) => i === 0 ? s.moveTo(...p) : p.length === 4 ? s.quadraticCurveTo(...p) : s.lineTo(...p));
+    const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 8 });
+    g.translate(0, 0, -(width - bevel * 2) / 2);
+    return { x: g, z: g.clone().rotateY(-Math.PI / 2) };
+  };
+  const body = [[-0.64, 0.17], [0.62, 0.17], [0.69, 0.19, 0.67, 0.3], [0.64, 0.38, 0.4, 0.4], [-0.55, 0.42], [-0.68, 0.4, -0.66, 0.28], [-0.66, 0.18, -0.64, 0.17]];
+  const kinds = [ // sedan, hatchback, pickup, van
+    { cabin: [[-0.42, 0.4], [0.3, 0.4], [0.14, 0.58, 0.06, 0.61], [-0.2, 0.63], [-0.3, 0.6, -0.42, 0.4]], roof: [-0.24, 0.08] },
+    { cabin: [[-0.62, 0.4], [0.28, 0.4], [0.1, 0.62, -0.02, 0.64], [-0.46, 0.65], [-0.6, 0.62, -0.62, 0.4]], roof: [-0.46, -0.02] },
+    { cabin: [[-0.1, 0.4], [0.34, 0.4], [0.22, 0.63, 0.14, 0.66], [-0.08, 0.66], [-0.1, 0.4]], roof: [-0.08, 0.15] },
+    { cabin: [[-0.63, 0.4], [0.48, 0.4], [0.36, 0.7, 0.24, 0.74], [-0.58, 0.75], [-0.65, 0.72, -0.63, 0.4]], roof: [-0.56, 0.24] },
+  ];
+  const disc = (r, w) => {
+    const g = new THREE.CylinderGeometry(r, r, w, 14).rotateX(Math.PI / 2);
+    return { x: g, z: g.clone().rotateY(-Math.PI / 2) };
+  };
+  return {
+    cars: kinds.map(k => {
+      const y = k.cabin[3].at(-1);
+      return { body: solid(body, 0.64, 0.07), cabin: solid(k.cabin, 0.56, 0.05),
+        roof: solid([[k.roof[0], y - 0.015], [k.roof[1], y - 0.015], [k.roof[1] - 0.03, y + 0.025], [k.roof[0] + 0.03, y + 0.025]], 0.55, 0.02) };
+    }),
+    tyre: disc(0.16, 0.11), hub: disc(0.08, 0.12),
+  };
+}
+
+// A burnt-out building: the walls come from the map tiles; this adds fallen beams and smoke.
+function ruin(k, town, b, i) {
+  const r = n => { const v = Math.sin(i * 91.7 + n * 47.3 + town.seed) * 43758.5453; return v - Math.floor(v); };
+  for (let n = 0; n < 4; n++) {
+    const x = b.x + 1 + r(n) * (b.w - 2), z = b.y + 1 + r(n + 10) * (b.h - 2);
+    k.tube('timber', '#2e2420', [x, 0.1, z], [x + (r(n + 20) - 0.5) * 3, 0.4 + r(n + 30) * 1.4, z + (r(n + 40) - 0.5) * 3], 0.12, 0.09);
+  }
+  if (r(50) < 0.45) { // smoke column drifting downwind
+    const x = b.x + b.w / 2, z = b.y + b.h / 2;
+    for (let n = 0; n < 9; n++) {
+      const s = 0.7 + n * 0.28;
+      k.shape('smoke', '#6a6662', k.puff, x + n * n * 0.06 + r(60 + n) * 0.5, 1 + n * 0.85, z + r(70 + n) * 0.5, s, s * 0.85, s);
+    }
+    k.box('fire', '#ffffff', x, 0.05, z, 0.5, 0.25, 0.5);
+  }
+}
+
+let loading;
+async function show3d(el, town, roofsOn) {
+  world = await (loading ||= setup(el));
+  const { THREE, scene, materials } = world;
+  if (world.group) {
+    world.group.children.forEach(m => m.geometry.dispose());
+    scene.remove(world.group);
+  }
+  const k = builder(THREE, materials), t = TEMPLATES[town.era], era = town.era;
+  const geo = {
+    spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
+    cone: new THREE.ConeGeometry(0.5, 1, 9),
+    leaves: new THREE.IcosahedronGeometry(0.5, 1),
+    barrel: new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
+    wheel: new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2),
+    dome: new THREE.SphereGeometry(0.5, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    pod: new THREE.SphereGeometry(0.5, 16, 10),
+    ...carParts(THREE),
+  };
+  k.puff = geo.leaves;
+  const at = (x, y) => town.tiles[y]?.[x];
+  const noise = (x, y, n = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7 + town.seed) * 43758.5453; return v - Math.floor(v); };
+  const built = town.setting === 'downtown' || town.setting === 'city';
+  const war = town.condition === 'wartorn';
+  // Repeatable random stream per tile, for scenery.
+  const rng = (x, y) => { let n = 0; return () => noise(x + 0.37, y + 0.71, ++n); };
+
+  k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
+  town.tiles.forEach((row, y) => row.forEach((tile, x) => {
+    const X = x + 0.5, Z = y + 0.5;
+    const top = (mat, tint, h = 0) => k.quad(mat, tint, [x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y]);
+    const nextTo = id => [at(x + 1, y), at(x - 1, y), at(x, y + 1), at(x, y - 1)].includes(id);
+    // Cover sits on the surface it was placed on.
+    let surface = tile;
+    if (tile === T.COVER) surface = nextTo(T.ROAD) ? T.ROAD : nextTo(T.PLAZA) ? T.PLAZA : T.GRASS;
+
+    if (surface === T.WATER) top('water', '#3f7fa8', -0.45);
+    else if (surface === T.BRIDGE) {
+      top('planks', '#c8a878', 0.02);
+      k.box('timber', '#9a7a58', X, -0.2, Z, 1, 0.2, 1);
+      const [mat, tint] = era === 'modern' || era === 'future' ? ['concrete', '#c8ccd0'] : era === 'japan' ? ['paint', '#b03428'] : era === 'castle' ? ['stone', '#c8c0b0'] : ['timber', '#8a6a48'];
+      for (const s of [-1, 1]) {
+        if (at(x, y + s) === T.WATER) { k.box(mat, tint, X, 0.4, Z + s * 0.45, 1, 0.08, 0.1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + o, 0, Z + s * 0.45, 0.1, 0.42, 0.1); }
+        if (at(x + s, y) === T.WATER) { k.box(mat, tint, X + s * 0.45, 0.4, Z, 0.1, 0.08, 1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + s * 0.45, 0, Z + o, 0.1, 0.42, 0.1); }
+      }
+      if ((x + y) % 3 === 0) k.box('stone', '#8a8478', X, -1, Z, 0.45, 0.85, 0.45);
+    } else if (surface === T.ROAD) top(...(built && era === 'medieval' ? t.ground.paved : t.ground.road));
+    else if (surface === T.PATH) top(...t.ground.path, 0.005);
+    else if (surface === T.PLAZA) top(...t.ground.paved, built ? 0.04 : 0.01);
+    else if (surface === T.FLOOR || surface === T.WALL || surface === T.DOOR) top('boards', '#e0c8a8', 0.03);
+    else if (surface === T.CRATER) {
+      top('dirt', '#5a4634', -0.06);
+      for (let i = 0; i < 3; i++) k.box('dirt', '#6e5640', x + noise(x, y, i + 20), -0.06, y + noise(x, y, i + 30), 0.2, 0.1, 0.18);
+    } else if (surface === T.RUBBLE) {
+      top('dirt', '#8a7a68', 0.02);
+      for (let i = 0; i < 6; i++) {
+        const s = 0.14 + noise(x, y, i + 3) * 0.3;
+        k.box(i % 3 ? t.landmarkWall[0] : 'timber', i % 3 ? '#a8a096' : '#4a3a2c',
+          x + 0.15 + noise(x, y, i + 40) * 0.7, 0, y + 0.15 + noise(x, y, i + 50) * 0.7, s, s * 0.6, i % 3 ? s : s * 2.2);
+      }
+    }
+    else if (surface === T.FIELD) { // drawn per field, below
+    } else {
+      // Tint is sampled at the corners so patches blend across tiles.
+      const shade = (i, j) => {
+        const m = 0.5 + 0.25 * (Math.sin((i + town.seed) * 0.31) + Math.sin(j * 0.23 + i * 0.11)) + (noise(i, j, 9) - 0.5) * 0.3;
+        const [lo, hi] = era === 'west' ? ['#c89c68', '#f4d8a0'] : era === 'future' ? ['#80c0a8', '#c0f0d8'] : ['#a8c480', '#f4f8c8'];
+        return '#' + new THREE.Color(lo).lerp(new THREE.Color(hi), Math.max(0, Math.min(1, m))).getHexString();
+      };
+      const c = [shade(x, y), shade(x, y + 1), shade(x + 1, y + 1), shade(x + 1, y)];
+      const mat = era === 'west' ? 'dirt' : 'grass';
+      k.tri(mat, [c[0], c[1], c[2]], [x, 0, y], [x, 0, y + 1], [x + 1, 0, y + 1]);
+      k.tri(mat, [c[0], c[2], c[3]], [x, 0, y], [x + 1, 0, y + 1], [x + 1, 0, y]);
+      if (surface === T.GRASS && tile !== T.TREE && tile !== T.RAMPART) tufts(k, era, rng(x, y), x, y);
+    }
+    // Banks under anything bordering water.
+    if (surface !== T.WATER && surface !== T.BRIDGE && nextTo(T.WATER)) k.box('stone', '#8a8478', X, -0.6, Z, 1, 0.59, 1);
+
+    if (tile === T.TREE) {
+      if (war && noise(x, y, 8) < 0.7) { // shattered trunk
+        k.tube('timber', '#3a2e28', [X, 0, Z], [X + (noise(x, y, 9) - 0.5) * 0.3, 0.6 + noise(x, y, 10), Z], 0.15, 0.04);
+        k.tube('timber', '#3a2e28', [X, 0.4, Z], [X + (noise(x, y, 11) - 0.5) * 1.1, 0.9, Z + (noise(x, y, 12) - 0.5) * 1.1], 0.06, 0.02);
+      } else tree(k, geo, era, rng(x, y), X, Z);
+    } else if (tile === T.COVER) {
+      const paint = war ? ['#3c302a', '#54382a', '#2a2a2c'][Math.floor(noise(x, y) * 3)] : ['#c22f2a', '#2a5fb0', '#e8e8e4', '#23262c', '#e0a820', '#2e7d5b', '#9aa0a8'][Math.floor(noise(x, y) * 7)];
+      const wheels = (w, d, r) => { for (const i of [-w, w]) for (const j of [-d, d]) k.shape('paint', '#222224', geo.wheel, X + i, r / 2, Z + j, r, r, 0.14); };
+      // Park along the street: cars point the way the road runs.
+      const road = id => id === T.ROAD || id === T.BRIDGE || id === T.COVER;
+      const ew = road(at(x - 1, y)) && road(at(x + 1, y)) ? true : road(at(x, y - 1)) && road(at(x, y + 1)) ? false : noise(x, y, 4) < 0.5;
+      const axis = ew ? 'x' : 'z';
+      if (era === 'modern') {
+        const car = geo.cars[Math.floor(noise(x, y, 5) * geo.cars.length)];
+        const put = (mat, col, g, along, y0, across, sx = 1, sy = 1, sz = 1) =>
+          k.shape(mat, col, g, X + (ew ? along : across), y0, Z + (ew ? across : along), sx, sy, sz);
+        put('car', paint, car.body[axis], 0, 0, 0);
+        put('glass', '#31465a', car.cabin[axis], 0, 0, 0);
+        put('car', paint, car.roof[axis], 0, 0, 0);
+        for (const l of [-0.44, 0.44]) for (const w of [-0.33, 0.33]) {
+          put('paint', '#18181a', geo.tyre[axis], l, 0.16, w);
+          put('car', '#d8dce0', geo.hub[axis], l, 0.16, w * 1.04);
+        }
+        for (const w of [-0.2, 0.2]) {
+          put('paint', '#fff4c0', geo.leaves, 0.69, 0.33, w, 0.07, 0.09, 0.09);
+          put('paint', '#c01818', geo.leaves, -0.69, 0.34, w, 0.07, 0.09, 0.09);
+        }
+      } else if (era === 'future') { // hover pods
+        const long = ew ? [1.35, 0.7] : [0.7, 1.35];
+        k.shape('car', paint, geo.pod, X, 0.42, Z, long[0], 0.34, long[1]);
+        k.shape('glass', '#48d0e8', geo.pod, X, 0.54, Z, long[0] * 0.55, 0.34, long[1] * 0.7);
+        k.shape('glow', '#22e0ff', geo.barrel, X, 0.18, Z, 0.5, 0.05, 0.5);
+      } else if ((era === 'victorian' || era === 'west' || era === 'japan') && noise(x, y, 3) < 0.5) {
+        k.box('planks', '#b08a60', X, 0.3, Z, 1.05, 0.3, 0.6);
+        if (era === 'west') k.shape('paint', '#efe6d0', geo.wheel, X, 0.62, Z, 0.68, 0.72, 0.56); // covered wagon
+        wheels(0.28, 0.36, 0.5);
+      } else if (noise(x, y, 3) < 0.55) {
+        k.shape('planks', '#b08860', geo.barrel, X, 0.38, Z, 0.62, 0.76, 0.62);
+        for (const h of [0.14, 0.6]) k.shape('paint', '#3c342c', geo.barrel, X, h, Z, 0.65, 0.06, 0.65);
+      } else {
+        k.box('planks', '#d8b888', X - 0.08, 0, Z, 0.62, 0.62, 0.62);
+        k.box('planks', '#b89468', X + 0.2, 0, Z + 0.22, 0.4, 0.4, 0.4);
+      }
+    } else if (tile === T.FENCE) {
+      const [mat, tint] = era === 'future' ? ['metal', '#d0e0f0'] : ['timber', '#b89878'];
+      k.box(mat, tint, X, 0, Z, 0.16, 0.72, 0.16);
+      for (const h of [0.28, 0.55]) {
+        if (at(x + 1, y) === T.FENCE) k.box(mat, tint, x + 1, h, Z, 1, 0.09, 0.07);
+        if (at(x, y + 1) === T.FENCE) k.box(mat, tint, X, h, y + 1, 0.07, 0.09, 1);
+      }
+    } else if (tile === T.RAMPART) {
+      k.box('stone', '#c8c0b0', X, 0, Z, 1, 2.3, 1);
+      if ((x + y) % 2) k.box('stone', '#b0a898', X, 2.3, Z, 0.62, 0.45, 0.62);
+      const h = at(x - 1, y) === T.RAMPART || at(x + 1, y) === T.RAMPART, w = at(x, y - 1) === T.RAMPART || at(x, y + 1) === T.RAMPART;
+      const gate = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes(T.ROAD);
+      if ((h && w) || gate) { // corner and gate towers
+        k.shape('stone', '#d0c8b8', geo.barrel, X, 1.7, Z, 1.7, 3.4, 1.7);
+        k.shape(era === 'japan' ? 'tile' : 'slate', era === 'japan' ? '#586070' : '#8090b0', geo.cone, X, 4.3, Z, 2.2, 1.8, 2.2);
+      }
+    }
+
+    // Lamps on square and pavement corners.
+    if (tile === T.PLAZA && !['medieval', 'castle', 'west'].includes(era) && at(x - 1, y) !== T.PLAZA && at(x, y - 1) !== T.PLAZA) {
+      if (era === 'japan') { // stone lantern
+        k.box('stone', '#c8c4b8', X - 0.3, 0, Z - 0.3, 0.18, 0.7, 0.18);
+        k.box('paint', '#f8d890', X - 0.3, 0.7, Z - 0.3, 0.3, 0.28, 0.3);
+        k.shape('stone', '#a8a498', geo.spire, X - 0.3, 1.14, Z - 0.3, 0.62, 0.32, 0.62);
+        return;
+      }
+      k.box('paint', '#2c2e32', X - 0.3, 0, Z - 0.3, 0.09, 2.1, 0.09);
+      k.box(era === 'future' ? 'glow' : 'paint', era === 'future' ? '#5ff0ff' : '#f8e0a0', X - 0.3, 2.1, Z - 0.3, 0.24, 0.24, 0.24);
+    }
+
+    const wallOfRuin = roofsOn && war && (tile === T.WALL || tile === T.DOOR) && town.buildings.some(b => b.ruined && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+    if (wallOfRuin && tile === T.WALL) { // jagged remains, taller in places
+      const [mat] = t.landmarkWall, high = 0.5 + noise(x, y, 6) * noise(x, y, 7) * 3.2;
+      k.box(mat, '#a89c90', X, 0, Z, 0.96, high, 0.96);
+      for (let i = 0; i < 2; i++) k.box(mat, '#8a8076', x + 0.25 + i * 0.5, high, Z, 0.42, noise(x, y, i + 13) * 0.55, 0.9);
+    }
+    if (!roofsOn && (tile === T.WALL || tile === T.DOOR)) { // cutaway: one storey of walls
+      const [mat, tint] = t.landmarkWall;
+      if (tile === T.WALL) k.box(mat, tint, X, 0, Z, 1, 1.1, 1);
+      else k.box('boards', '#e0a870', X, 0, Z, at(x - 1, y) === T.WALL ? 0.9 : 0.18, 0.9, at(x - 1, y) === T.WALL ? 0.18 : 0.9);
+    }
+  }));
+  // Group field tiles into whole fields so each grows one crop.
+  const done = new Set(), isField = (x, y) => at(x, y) === T.FIELD;
+  town.tiles.forEach((row, y) => row.forEach((tile, x) => {
+    if (tile !== T.FIELD || done.has(y * town.width + x)) return;
+    const tiles = [[x, y]];
+    done.add(y * town.width + x);
+    for (let i = 0; i < tiles.length; i++) {
+      const [a, b] = tiles[i];
+      for (const [c, r] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]])
+        if (isField(c, r) && !done.has(r * town.width + c)) { done.add(r * town.width + c); tiles.push([c, r]); }
+    }
+    field(k, geo, era, rng(x, y), tiles, isField);
+  }));
+  if (roofsOn) town.buildings.forEach((b, i) => (b.ruined ? ruin : house)(k, town, b, i, geo));
+
+  world.group = k.build();
+  scene.add(world.group);
+  const sky = war ? '#9a948c' : '#a9cbe6';
+  scene.background.set(sky);
+  scene.fog.color.set(sky);
+  world.sun.intensity = war ? 2 : 3;
+  const size = `${town.width}x${town.height}`;
+  if (world.size !== size) { // reframe only when the map itself changes size
+    world.size = size;
+    const f = town.width / 72, { camera, controls, sun } = world;
+    camera.position.set(36 * f, 45 * f, 90 * f);
+    camera.far = 500 * f;
+    camera.updateProjectionMatrix();
+    controls.target.set(36 * f, 0, 28 * f);
+    controls.update();
+    sun.position.set(80 * f, 55 * f, 55 * f);
+    sun.target.position.set(36 * f, 0, 26 * f);
+    Object.assign(sun.shadow.camera, { left: -55 * f, right: 55 * f, top: 55 * f, bottom: -55 * f, far: 220 * f });
+    sun.shadow.camera.updateProjectionMatrix();
+    scene.fog.near = 130 * f;
+    scene.fog.far = 330 * f;
+  }
+}

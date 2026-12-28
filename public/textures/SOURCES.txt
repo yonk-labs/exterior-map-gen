@@ -1,0 +1,19 @@
+CC0 (public domain) materials from https://ambientcg.com, resized to 512px.
+brick: Bricks105
+stone: Bricks112A
+plaster: Plaster001
+timber: Wood066
+planks: Planks021
+boards: Planks037A
+cobble: PavingStones070
+paving: PavingStones046
+asphalt: Asphalt031
+concrete: Concrete034
+grass: Grass004
+dirt: Ground054
+soil: Ground037
+tile: RoofingTiles012A
+slate: RoofingTiles001
+thatch: ThatchedRoof001A
+metal: MetalPlates006
+corrugated: CorrugatedSteel009

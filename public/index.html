@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Town generator</title>
+<style>
+  body { margin: 0; padding: 12px; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
+  nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+  canvas { display: block; max-width: 100%; }
+  #view3d { width: 100%; height: calc(100vh - 80px); }
+  #view3d canvas { max-width: none; }
+  input[type=number] { width: 80px; }
+  [hidden] { display: none !important; }
+</style>
+<nav>
+  <label>Setting <select id="setting"></select></label>
+  <label>Water <select id="water"></select></label>
+  <label>Size <select id="size"></select></label>
+  <label>Era <select id="era"></select></label>
+  <label>Population <select id="density"></select></label>
+  <label>Layout <select id="type"></select></label>
+  <label>Seed <input id="seed" type="number" min="0" value="7"></label>
+  <button id="next">New town</button>
+  <label>Condition <select id="condition"><option value="intact">Intact</option><option value="wartorn">War-torn</option></select></label>
+  <label>View <select id="view"><option value="map">Map</option><option value="tactical">Tactical</option><option value="3d">3D</option></select></label>
+  <label id="roofsBox" hidden><input id="roofs" type="checkbox" checked> Roofs</label>
+  <button id="save">Export JSON</button>
+  <span id="info" role="status"></span>
+</nav>
+<canvas id="map" aria-label="Top-down town map"></canvas>
+<div id="view3d" hidden aria-label="3D town. Drag to orbit, right-drag to pan, scroll to zoom."></div>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+}}
+</script>
+<script src="town.js"></script>
+<script src="templates.js"></script>
+<script src="scenery.js"></script>
+<script src="view3d.js"></script>
+<script>
+// Indexed by tile id (see T in town.js).
+const THEMES = {
+  medieval:  ['#5f8a45','#a8957a','#bcab8c','#9a7350','#4a3a2c','#e0b04a','#2f5a2c','#3b6f9c','#8a6a45','#b3a589','#b59a4a','#7a5a34','#7a5230','#6e6a63','#8a827a','#5a4a3a'],
+  castle:    ['#5a8246','#9c8f7a','#b8ac94','#8f7356','#55504a','#d8a848','#2c5428','#3b6f9c','#80644a','#a8a294','#b09a50','#6a4e30','#74502e','#7c786e','#8a827a','#5a4a3a'],
+  japan:     ['#6b9050','#b8a680','#cbbd9a','#c0a472','#3c3430','#d86048','#e88aac','#3f7890','#a03c30','#c8beaa','#7aa858','#4a3428','#8a6a48','#84807a','#8a827a','#5a4a3a'],
+  west:      ['#c4a268','#a8825a','#bc9c70','#a67c52','#6e4a30','#e0b050','#6a8a48','#5a8098','#8a6a48','#b89a70','#c8a850','#8a6438','#9a7040','#8a7458','#8a827a','#5a4a3a'],
+  victorian: ['#62834a','#6f6a66','#9b928a','#a07d5c','#6e3b30','#d9a441','#33572f','#46687f','#77685a','#989089','#7d8c45','#2f2f2f','#8d6b3f','#5c534c','#8a827a','#5a4a3a'],
+  modern:    ['#6a9150','#45474b','#a9a9a4','#b9a78d','#8d8f93','#e7c65a','#35602f','#3d78a8','#5a5c60','#bdbbb4','#8aa35a','#d8d8d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
+  future:    ['#4f7d68','#2e3a4a','#7fd6d0','#c9d2d8','#dfe6ee','#7ee8ff','#2f7a62','#2b6f96','#55708c','#9fb0bd','#3f8f7a','#8ef0c8','#f0a83c','#556b86','#8a827a','#5a4a3a'],
+};
+const S = 13, ctx = map.getContext('2d');
+let town, hover = null;
+
+for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [water, WATERS, 'none'], [size, Object.keys(SIZE_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
+  const names = { small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West' };
+  list.forEach(v => el.add(new Option(names[v] || v[0].toUpperCase() + v.slice(1), v)));
+  el.value = value;
+}
+
+function draw2d() {
+  const colors = THEMES[town.era];
+  map.width = town.width * S; map.height = town.height * S;
+  const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
+  const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); };
+  town.tiles.forEach((row, y) => row.forEach((t, x) => {
+    if (t === T.TREE || t === T.COVER) {
+      tile(x, y, colors[T.GRASS]);
+      if (t === T.TREE) dot(x, y, .5, colors[t]);
+      else { ctx.fillStyle = colors[t]; ctx.fillRect(x * S + 2, y * S + 2, S - 4, S - 4); }
+    } else tile(x, y, colors[t]);
+  }));
+  ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const b of town.buildings.filter(b => b.landmark)) {
+    const x = (b.x + b.w / 2) * S, y = (b.y + b.h / 2) * S, w = ctx.measureText(b.name).width + 8;
+    ctx.fillStyle = '#f4ead2'; ctx.fillRect(x - w / 2, y - 8, w, 15);
+    ctx.fillStyle = '#111'; ctx.fillText(b.name, x, y);
+  }
+  if (view.value !== 'tactical') return;
+
+  if (hover) {
+    const [hx, hy] = hover;
+    for (let y = 0; y < town.height; y++)
+      for (let x = 0; x < town.width; x++)
+        if (Math.hypot(x - hx, y - hy) > 14 || !lineOfSight(town, hx, hy, x, y)) tile(x, y, 'rgba(0,0,0,.6)');
+    dot(hx, hy, .5, '#fff');
+  }
+  for (const [team, color] of [['A', '#3aa0ff'], ['B', '#ff4d4d']])
+    for (const [x, y] of town.spawns[team]) {
+      dot(x, y, .6, color);
+      ctx.fillStyle = '#000'; ctx.fillText(team, (x + .5) * S, (y + .5) * S);
+    }
+}
+
+async function render() {
+  const is3d = view.value === '3d';
+  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = !is3d;
+  const count = `${town.buildings.length} buildings`;
+  info.textContent = count + (view.value === 'tactical' ? ' · hover to see line of sight' : '');
+  if (!is3d) return draw2d();
+  try {
+    await show3d(view3d, town, roofs.checked);
+  } catch (e) {
+    info.textContent = '3D failed to load (needs the local server, plus internet for three.js): ' + (e.message || e.type);
+  }
+}
+function rebuild() {
+  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, water: water.value, size: size.value, condition: condition.value });
+  hover = null;
+  render();
+}
+condition.onchange = setting.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
+view.onchange = roofs.onchange = render;
+next.onclick = () => { seed.value = +seed.value + 1; rebuild(); };
+map.onmousemove = e => {
+  if (view.value !== 'tactical') return;
+  const r = map.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * town.width), y = Math.floor((e.clientY - r.top) / r.height * town.height);
+  hover = WALKABLE.has(town.tiles[y]?.[x]) ? [x, y] : null;
+  draw2d();
+};
+save.onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...town, tileNames: Object.keys(T) })], { type: 'application/json' }));
+  a.download = `town-${town.condition}-${town.setting}-${town.type}-${town.water}-${town.size}-${town.era}-${town.density}-${town.seed}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+// ?era=future&view=3d opens a specific town.
+for (const [k, v] of new URLSearchParams(location.search)) {
+  const el = { condition, setting, water, size, era, density, type, seed, view }[k];
+  if (el) el.value = v;
+}
+rebuild();
+</script>
+</html>
