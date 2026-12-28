@@ -87,7 +87,7 @@
       if (!saved || saved.size !== world.size)
         saved = { size: world.size, p: camera.position.clone(), t: controls.target.clone() };
       controls.enabled = false;
-      camera.near = 0.08; camera.fov = 70; camera.updateProjectionMatrix();
+      camera.near = 0.12; camera.fov = 70; camera.updateProjectionMatrix();
       if (fresh || !at || blocked(town, at.x, at.z, roofs)) { at = spawn(town, roofs); pitch = 0; }
       look();
     } else if (saved) {

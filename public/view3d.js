@@ -1,14 +1,18 @@
+// Vehicle models (made with tools/meshy_props.py): length in tiles, paint roughness, height off the ground.
+const PROPS = { sedan: [1.4, 0.4], pickup: [1.45, 0.4], van: [1.45, 0.45], hover: [1.35, 0.3, 0.14], wagon: [1.3, 0.85], cart: [1, 0.9], carriage: [1.3, 0.6] };
+const VEHICLES = { modern: ['sedan', 'pickup', 'van'], future: ['hover'], west: ['wagon'], victorian: ['carriage'], medieval: ['cart'], castle: ['cart'], japan: ['cart'] };
+
 // 3D view. Everything is merged into one mesh per material, with world-space UVs so textures
 // tile at the same scale on any wall. The camera is created once and never reset.
 let world;
 // texture name -> tiles covered by one repeat
 const SCALE = { brick: 2.6, stone: 2.8, plaster: 3, timber: 2, planks: 2, boards: 2, cobble: 2.4, paving: 2.6, asphalt: 4,
-  concrete: 3, grass: 5, dirt: 4, soil: 5, tile: 2, slate: 2, thatch: 2.5, metal: 2.4, corrugated: 2 };
+  concrete: 3, grass: 5, dirt: 4, soil: 5, tile: 2, slate: 2, thatch: 2.5, metal: 2.4, corrugated: 2,
+  composite: 3, graphite: 3, copper: 2.6, ceramic: 2, hex: 2.4, greenwall: 2.8, slats: 2, solar: 2, redbrick: 2.6, rubble: 3, ashlar: 2.8 };
 
 async function setup(el) {
   const THREE = await import('three');
   const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
-  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.autoUpdate = false; // the town never moves: shadows are redrawn only on rebuild
@@ -22,8 +26,6 @@ async function setup(el) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#a9cbe6');
   scene.fog = new THREE.Fog('#a9cbe6', 130, 330);
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
-  scene.environmentIntensity = 0.35;
   const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 500);
   camera.position.set(36, 45, 90);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -54,17 +56,31 @@ async function setup(el) {
     materials.set(name, new THREE.MeshStandardMaterial({ ...maps[name], vertexColors: true, side: THREE.DoubleSide }));
   }));
   Object.assign(materials.get('grass'), { roughnessMap: null, roughness: 1 }); // the scan glints like wet grass up close
+  Object.assign(materials.get('copper'), { metalness: 0.45 });
+  Object.assign(materials.get('solar'), { metalness: 0.5 });
   materials.get('metal').color.setScalar(3.2); // the scanned plates are very dark
   const flat = (name, props) => materials.set(name, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...props }));
   flat('paint', { roughness: 0.8 });
-  flat('glass', { roughness: 0.08, metalness: 0.85, envMapIntensity: 2.5 });
-  flat('car', { roughness: 0.22, metalness: 0.45, envMapIntensity: 1.6 });
+  flat('glass', { roughness: 0.15, metalness: 0.6, envMapIntensity: 1.4 });
   flat('smoke', { roughness: 1, transparent: true, opacity: 0.28, depthWrite: false });
   flat('fire', { color: '#000000', emissive: '#ff7a18', emissiveIntensity: 2.4 });
   flat('water', { roughness: 0.12, metalness: 0.4, envMapIntensity: 2, normalMap: maps.concrete.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
   flat('lamp', { color: '#000000', emissive: '#ffb45a', emissiveIntensity: 1.7 }); // lit windows at night
   flat('glow', { color: '#000000', emissive: '#22e0ff', emissiveIntensity: 2.2 });
   flat('leaf', { roughness: 1, map: leafTexture(THREE), alphaTest: 0.5, side: THREE.FrontSide });
+
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const gltf = new GLTFLoader(), models = {};
+  await Promise.all(Object.keys(PROPS).map(async name => {
+    const { scene: model } = await gltf.loadAsync(`models/${name}.glb`);
+    model.updateMatrixWorld(true);
+    model.traverse(o => {
+      if (!o.isMesh) return;
+      o.material.metalness = 0.1;
+      o.material.roughness = PROPS[name][1];
+      models[name] = { geometry: o.geometry.applyMatrix4(o.matrixWorld), material: o.material };
+    });
+  }));
 
   const resize = () => {
     if (!el.clientWidth) return;
@@ -75,13 +91,12 @@ async function setup(el) {
   };
   new ResizeObserver(resize).observe(el);
   resize();
-  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, draw, group: null };
+  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, draw, group: null };
 }
 
 // Collects triangles per material. UVs come from world position, projected along the face normal.
 function builder(THREE, materials, lit = 0) {
   const batches = new Map(), colors = new Map();
-  let curved = false; // true while adding a free-form shape
   const rgb = t => colors.get(t) || colors.set(t, new THREE.Color(t)).get(t);
   // One mesh per material per 24-tile square, so whatever is off screen is skipped.
   const batch = (mat, [x, , z]) => {
@@ -94,7 +109,7 @@ function builder(THREE, materials, lit = 0) {
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map(Math.abs);
     const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
     // At night a share of the panes light up; both triangles of a pane share their first corner.
-    if (mat === 'glass' && lit && !curved) { // vehicle glass is triangles, not panes: leave it dark
+    if (mat === 'glass' && lit) {
       const h = Math.sin(a[0] * 12.9898 + a[1] * 78.233 + a[2] * 37.719) * 43758.5453;
       if (h - Math.floor(h) < lit) mat = 'lamp';
     }
@@ -144,10 +159,8 @@ function builder(THREE, materials, lit = 0) {
   // Any three.js geometry, scaled and moved.
   function shape(mat, tint, geometry, x, y, z, sx = 1, sy = 1, sz = 1) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry, p = g.attributes.position;
-    curved = true;
     for (let i = 0; i < p.count; i += 3)
       tri(mat, tint, ...[i, i + 1, i + 2].map(k => [x + p.getX(k) * sx, y + p.getY(k) * sy, z + p.getZ(k) * sz]));
-    curved = false;
   }
   function build() {
     const group = new THREE.Group();
@@ -180,6 +193,8 @@ function house(k, town, b, i, geo) {
   const landmarkRoof = town.era === 'medieval' || town.era === 'victorian' ? undefined : LANDMARK_ROOFS[b.name];
   const style = b.landmark ? { roof: landmarkRoof || era.roof, pitch: 0.5 } : pick(fits.length ? fits : HOUSES[town.era].slice(-1), 0);
   const t = { ...era, ...style };
+  for (const key of ['glass', 'glow']) // a list means each building picks its own colour
+    if (Array.isArray(t[key])) t[key] = t[key][Math.floor(rnd(key === 'glass' ? 61 : 62) * t[key].length)];
   const floors = !b.landmark && !built ? Math.min(b.floors, t.max) : b.floors + (b.name === 'Keep' ? 1 : 0);
   const [wall, clean] = b.landmark ? t.landmarkWall : pick(t.walls, 1);
   const war = town.condition === 'wartorn';
@@ -410,35 +425,6 @@ function house(k, town, b, i, geo) {
 
 // Cars are side outlines extruded across their width with rounded edges.
 // Outline: [x, y] points, or [controlX, controlY, x, y] for a curve. Length runs along x, nose at +x.
-function carParts(THREE) {
-  const solid = (pts, width, bevel) => {
-    const s = new THREE.Shape();
-    pts.forEach((p, i) => i === 0 ? s.moveTo(...p) : p.length === 4 ? s.quadraticCurveTo(...p) : s.lineTo(...p));
-    const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 8 });
-    g.translate(0, 0, -(width - bevel * 2) / 2);
-    return { x: g, z: g.clone().rotateY(-Math.PI / 2) };
-  };
-  const body = [[-0.64, 0.17], [0.62, 0.17], [0.69, 0.19, 0.67, 0.3], [0.64, 0.38, 0.4, 0.4], [-0.55, 0.42], [-0.68, 0.4, -0.66, 0.28], [-0.66, 0.18, -0.64, 0.17]];
-  const kinds = [ // sedan, hatchback, pickup, van
-    { cabin: [[-0.42, 0.4], [0.3, 0.4], [0.14, 0.58, 0.06, 0.61], [-0.2, 0.63], [-0.3, 0.6, -0.42, 0.4]], roof: [-0.24, 0.08] },
-    { cabin: [[-0.62, 0.4], [0.28, 0.4], [0.1, 0.62, -0.02, 0.64], [-0.46, 0.65], [-0.6, 0.62, -0.62, 0.4]], roof: [-0.46, -0.02] },
-    { cabin: [[-0.1, 0.4], [0.34, 0.4], [0.22, 0.63, 0.14, 0.66], [-0.08, 0.66], [-0.1, 0.4]], roof: [-0.08, 0.15] },
-    { cabin: [[-0.63, 0.4], [0.48, 0.4], [0.36, 0.7, 0.24, 0.74], [-0.58, 0.75], [-0.65, 0.72, -0.63, 0.4]], roof: [-0.56, 0.24] },
-  ];
-  const disc = (r, w) => {
-    const g = new THREE.CylinderGeometry(r, r, w, 14).rotateX(Math.PI / 2);
-    return { x: g, z: g.clone().rotateY(-Math.PI / 2) };
-  };
-  return {
-    cars: kinds.map(k => {
-      const y = k.cabin[3].at(-1);
-      return { body: solid(body, 0.64, 0.07), cabin: solid(k.cabin, 0.56, 0.05),
-        roof: solid([[k.roof[0], y - 0.015], [k.roof[1], y - 0.015], [k.roof[1] - 0.03, y + 0.025], [k.roof[0] + 0.03, y + 0.025]], 0.55, 0.02) };
-    }),
-    tyre: disc(0.16, 0.11), hub: disc(0.08, 0.12),
-  };
-}
-
 // A burnt-out building: the walls come from the map tiles; this adds fallen beams and smoke.
 function ruin(k, town, b, i) {
   const r = n => { const v = Math.sin(i * 91.7 + n * 47.3 + town.seed) * 43758.5453; return v - Math.floor(v); };
@@ -458,9 +444,9 @@ function ruin(k, town, b, i) {
 
 // sky top, horizon, sun colour, sun strength, sun height, sky light, ground light, fill, reflections
 const LIGHTS = {
-  day:    ['#4f8ad0', '#d4e4f0', '#ffe9c4', 3.2, 55, '#cfe4ff', '#5a4c38', 1, 0.35],
-  sunset: ['#3c5688', '#f4b07a', '#ff9648', 3.8, 26, '#b4c0ff', '#4a3428', 0.8, 0.3],
-  night:  ['#050a1a', '#1e2c4c', '#90b0ff', 0.9, 48, '#4a5c90', '#16120e', 0.8, 0.12],
+  day:    ['#4f8ad0', '#d4e4f0', '#ffe9c4', 3.2, 55, '#cfe4ff', '#5a4c38', 1, 0.6],
+  sunset: ['#3c5688', '#f4b07a', '#ff9648', 3.8, 26, '#b4c0ff', '#4a3428', 0.8, 0.5],
+  night:  ['#050a1a', '#1e2c4c', '#90b0ff', 0.9, 48, '#4a5c90', '#16120e', 1.1, 0.35],
 };
 const skies = new Map();
 function sky(THREE, top, horizon) {
@@ -477,12 +463,35 @@ function sky(THREE, top, horizon) {
   return skies.get(key);
 }
 
+// What glass, water and paintwork reflect: a smooth sky over dull ground. Anything with bright
+// spots in it (a studio room) makes windows flash on and off as you walk past.
+const reflections = new Map();
+function environment(THREE, renderer, top, horizon) {
+  const key = top + horizon;
+  if (!reflections.has(key)) {
+    const c = Object.assign(document.createElement('canvas'), { width: 64, height: 32 }), g = c.getContext('2d');
+    const fill = g.createLinearGradient(0, 0, 0, 32);
+    fill.addColorStop(0, top);
+    fill.addColorStop(0.45, horizon);
+    fill.addColorStop(0.55, '#6c6456');
+    fill.addColorStop(1, '#2e2a24');
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 64, 32);
+    const t = Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace, mapping: THREE.EquirectangularReflectionMapping });
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    reflections.set(key, pmrem.fromEquirectangular(t).texture);
+    pmrem.dispose();
+    t.dispose();
+  }
+  return reflections.get(key);
+}
+
 let loading;
 async function show3d(el, town, roofsOn, light = 'day') {
   world = await (loading ||= setup(el));
   const { THREE, scene, materials } = world;
   if (world.group) {
-    world.group.children.forEach(m => m.geometry.dispose());
+    world.group.children.forEach(m => m.isInstancedMesh ? m.dispose() : m.geometry.dispose()); // models are reused
     scene.remove(world.group);
   }
   const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0), t = TEMPLATES[town.era], era = town.era;
@@ -493,8 +502,6 @@ async function show3d(el, town, roofsOn, light = 'day') {
     barrel: new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
     wheel: new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2),
     dome: new THREE.SphereGeometry(0.5, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    pod: new THREE.SphereGeometry(0.5, 16, 10),
-    ...carParts(THREE),
   };
   k.puff = geo.leaves;
   const at = (x, y) => town.tiles[y]?.[x];
@@ -504,6 +511,7 @@ async function show3d(el, town, roofsOn, light = 'day') {
   // Repeatable random stream per tile, for scenery.
   const rng = (x, y) => { let n = 0; return () => noise(x + 0.37, y + 0.71, ++n); };
 
+  const parked = [];
   k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
   town.tiles.forEach((row, y) => row.forEach((tile, x) => {
     const X = x + 0.5, Z = y + 0.5;
@@ -561,37 +569,14 @@ async function show3d(el, town, roofsOn, light = 'day') {
         k.tube('timber', '#3a2e28', [X, 0.4, Z], [X + (noise(x, y, 11) - 0.5) * 1.1, 0.9, Z + (noise(x, y, 12) - 0.5) * 1.1], 0.06, 0.02);
       } else tree(k, geo, era, rng(x, y), X, Z);
     } else if (tile === T.COVER) {
-      const paint = war ? ['#3c302a', '#54382a', '#2a2a2c'][Math.floor(noise(x, y) * 3)] : ['#c22f2a', '#2a5fb0', '#e8e8e4', '#23262c', '#e0a820', '#2e7d5b', '#9aa0a8'][Math.floor(noise(x, y) * 7)];
-      const wheels = (w, d, r) => { for (const i of [-w, w]) for (const j of [-d, d]) k.shape('paint', '#222224', geo.wheel, X + i, r / 2, Z + j, r, r, 0.14); };
-      // Park along the street: cars point the way the road runs.
+      // Park along the street: vehicles point the way the road runs.
       const road = id => id === T.ROAD || id === T.BRIDGE || id === T.COVER;
       const ew = road(at(x - 1, y)) && road(at(x + 1, y)) ? true : road(at(x, y - 1)) && road(at(x, y + 1)) ? false : noise(x, y, 4) < 0.5;
-      const axis = ew ? 'x' : 'z';
-      if (era === 'modern') {
-        const car = geo.cars[Math.floor(noise(x, y, 5) * geo.cars.length)];
-        const put = (mat, col, g, along, y0, across, sx = 1, sy = 1, sz = 1) =>
-          k.shape(mat, col, g, X + (ew ? along : across), y0, Z + (ew ? across : along), sx, sy, sz);
-        put('car', paint, car.body[axis], 0, 0, 0);
-        put('glass', '#31465a', car.cabin[axis], 0, 0, 0);
-        put('car', paint, car.roof[axis], 0, 0, 0);
-        for (const l of [-0.44, 0.44]) for (const w of [-0.33, 0.33]) {
-          put('paint', '#18181a', geo.tyre[axis], l, 0.16, w);
-          put('car', '#d8dce0', geo.hub[axis], l, 0.16, w * 1.04);
-        }
-        for (const w of [-0.2, 0.2]) {
-          put('paint', '#fff4c0', geo.leaves, 0.69, 0.33, w, 0.07, 0.09, 0.09);
-          put('paint', '#c01818', geo.leaves, -0.69, 0.34, w, 0.07, 0.09, 0.09);
-        }
-      } else if (era === 'future') { // hover pods
-        const long = ew ? [1.35, 0.7] : [0.7, 1.35];
-        k.shape('car', paint, geo.pod, X, 0.42, Z, long[0], 0.34, long[1]);
-        k.shape('glass', '#48d0e8', geo.pod, X, 0.54, Z, long[0] * 0.55, 0.34, long[1] * 0.7);
-        k.shape('glow', '#22e0ff', geo.barrel, X, 0.18, Z, 0.5, 0.05, 0.5);
-      } else if ((era === 'victorian' || era === 'west' || era === 'japan') && noise(x, y, 3) < 0.5) {
-        k.box('planks', '#b08a60', X, 0.3, Z, 1.05, 0.3, 0.6);
-        if (era === 'west') k.shape('paint', '#efe6d0', geo.wheel, X, 0.62, Z, 0.68, 0.72, 0.56); // covered wagon
-        wheels(0.28, 0.36, 0.5);
-      } else if (noise(x, y, 3) < 0.55) {
+      const list = VEHICLES[era];
+      if (list && (era === 'modern' || era === 'future' || noise(x, y, 3) < 0.45)) {
+        const name = list[Math.floor(noise(x, y, 5) * list.length)];
+        parked.push({ name, x: X, z: Z, turn: (ew ? 0 : Math.PI / 2) + (noise(x, y, 7) < 0.5 ? Math.PI : 0) });
+      } else if (noise(x, y, 6) < 0.55) {
         k.shape('planks', '#b08860', geo.barrel, X, 0.38, Z, 0.62, 0.76, 0.62);
         for (const h of [0.14, 0.6]) k.shape('paint', '#3c342c', geo.barrel, X, h, Z, 0.65, 0.06, 0.65);
       } else {
@@ -656,11 +641,29 @@ async function show3d(el, town, roofsOn, light = 'day') {
   if (roofsOn) town.buildings.forEach((b, i) => (b.ruined ? ruin : house)(k, town, b, i, geo));
 
   world.group = k.build();
+  // One instanced mesh per model: the shape is stored once however many are parked.
+  const pose = new THREE.Object3D(), shade = new THREE.Color(war ? '#5a4c44' : '#ffffff');
+  for (const name of Object.keys(world.models)) {
+    const here = parked.filter(p => p.name === name);
+    if (!here.length) continue;
+    const mesh = new THREE.InstancedMesh(world.models[name].geometry, world.models[name].material, here.length);
+    here.forEach((p, i) => {
+      pose.position.set(p.x, PROPS[name][2] || 0, p.z);
+      pose.rotation.y = p.turn;
+      pose.scale.setScalar(PROPS[name][0]);
+      pose.updateMatrix();
+      mesh.setMatrixAt(i, pose.matrix);
+      mesh.setColorAt(i, shade);
+    });
+    mesh.castShadow = mesh.receiveShadow = true;
+    world.group.add(mesh);
+  }
   scene.add(world.group);
   let [top, horizon, sunColor, strength, height, skyLight, groundLight, fill, reflect] = LIGHTS[light] || LIGHTS.day;
   if (war && light !== 'night') { top = '#6e6a68'; horizon = light === 'sunset' ? '#b08468' : '#a8a29a'; strength *= 0.65; }
   scene.background = sky(THREE, top, horizon);
   scene.fog.color.set(horizon);
+  scene.environment = environment(THREE, world.renderer, top, horizon);
   scene.environmentIntensity = reflect;
   world.sun.color.set(sunColor);
   world.sun.intensity = strength;

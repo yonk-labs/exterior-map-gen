@@ -4,7 +4,7 @@
 // max = tallest the style is drawn; taller buildings pick from styles that allow it. Unset fields come from the era.
 const HOUSES = {
   castle: [
-    { name: 'stone cottage', max: 2, roof: 'gable', roofs: [['slate', '#a8b0c0'], ['slate', '#c8c8c0']], pitch: 0.9, walls: [['stone', '#ffffff'], ['stone', '#c8c4bc']] },
+    { name: 'stone cottage', max: 2, roof: 'gable', roofs: [['slate', '#a8b0c0'], ['slate', '#c8c8c0']], pitch: 0.9, walls: [['rubble', '#ffffff'], ['stone', '#c8c4bc']] },
     { name: 'townhouse', max: 3, roof: 'gable', roofs: [['tile', '#c87860'], ['slate', '#8890a8']], pitch: 1, beams: true, dormers: true },
     { name: 'thatched hut', max: 1, roof: 'hip', roofs: [['thatch', '#d8c498']], pitch: 0.95 },
   ],
@@ -23,29 +23,29 @@ const HOUSES = {
   medieval: [
     { name: 'thatched cottage', max: 1, roof: 'hip', roofs: [['thatch', '#e8d6a8'], ['thatch', '#cbb78c']], pitch: 0.95, walls: [['plaster', '#f1e3c2'], ['plaster', '#f5efe0']] },
     { name: 'timber house', max: 3, roof: 'gable', roofs: [['tile', '#ffffff'], ['thatch', '#d8c498']], pitch: 0.85, beams: true, dormers: true, walls: [['plaster', '#f1e3c2'], ['plaster', '#f5efe0'], ['plaster', '#e8d0b0']] },
-    { name: 'stone house', max: 3, roof: 'gable', roofs: [['slate', '#c8c8c0'], ['tile', '#d8a890']], pitch: 0.7, walls: [['stone', '#ffffff'], ['stone', '#d0c8b8']], beams: false },
+    { name: 'stone house', max: 3, roof: 'gable', roofs: [['slate', '#c8c8c0'], ['tile', '#d8a890']], pitch: 0.7, walls: [['stone', '#ffffff'], ['rubble', '#ffffff'], ['ashlar', '#ffffff']], beams: false },
     { name: 'long barn', max: 2, roof: 'gambrel', roofs: [['thatch', '#c0a878'], ['boards', '#c8a080']], pitch: 0.9, walls: [['boards', '#c89870'], ['planks', '#b89068']], beams: false, shutters: null },
   ],
   victorian: [
     { name: 'brick terrace', max: 9, roof: 'gable', pitch: 0.5 },
-    { name: 'gothic villa', max: 2, roof: 'gable', pitch: 1.05, roofs: [['slate', '#b9c2d0']], walls: [['brick', '#ffffff'], ['stone', '#e8e0d0']], dormers: true, porch: true },
-    { name: 'mansard townhouse', max: 4, roof: 'mansard', walls: [['plaster', '#e8ddc4'], ['plaster', '#d4ddd8'], ['brick', '#c9785f']], dormers: true },
+    { name: 'gothic villa', max: 2, roof: 'gable', pitch: 1.05, roofs: [['slate', '#b9c2d0']], walls: [['redbrick', '#ffffff'], ['ashlar', '#ffffff']], dormers: true, porch: true },
+    { name: 'mansard townhouse', max: 4, roof: 'mansard', walls: [['plaster', '#e8ddc4'], ['plaster', '#d4ddd8'], ['redbrick', '#ffffff']], dormers: true },
     { name: 'workers cottage', max: 2, roof: 'hip', pitch: 0.6, roofs: [['slate', '#ffffff'], ['tile', '#d8b0a0']], porch: true },
   ],
   modern: [
     { name: 'suburban', max: 2, roof: 'gable', pitch: 0.6, roofs: [['slate', '#8890a0'], ['tile', '#b07860'], ['slate', '#a09080']], walls: [['planks', '#f4f4ee'], ['planks', '#b8d0e0'], ['planks', '#e8d8a8']], porch: true, chimney: ['brick', '#a86050'], shutters: ['#3a4a5c', '#5a3030'] },
-    { name: 'ranch', max: 1, roof: 'hip', pitch: 0.45, roofs: [['slate', '#807068'], ['tile', '#906858']], walls: [['brick', '#c07058'], ['plaster', '#e8d8c0']], porch: true },
+    { name: 'ranch', max: 1, roof: 'hip', pitch: 0.45, roofs: [['slate', '#807068'], ['tile', '#906858']], walls: [['redbrick', '#ffffff'], ['plaster', '#e8d8c0']], porch: true },
     { name: 'craftsman', max: 2, roof: 'gable', pitch: 0.42, roofs: [['slate', '#708070']], walls: [['planks', '#a8b890'], ['planks', '#c89878']], porch: true, dormers: true },
     { name: 'shed modern', max: 3, roof: 'shed', pitch: 0.28, roofs: [['corrugated', '#b0b8c0']], walls: [['plaster', '#f0f0ec'], ['boards', '#d0a880']] },
     { name: 'apartment', max: 99, roof: 'flat' },
   ],
   future: [
-    { name: 'dome home', max: 2, roof: 'dome', roofs: [['metal', '#e8f4ff'], ['plaster', '#f0ffff']] },
-    { name: 'vault house', max: 4, roof: 'vault', pitch: 0.7, roofs: [['metal', '#b8d8f0'], ['corrugated', '#d0e8e0']] },
-    { name: 'wing house', max: 4, roof: 'butterfly', pitch: 0.4, roofs: [['metal', '#c8b8f0'], ['corrugated', '#a8c8e8']] },
-    { name: 'solar house', max: 5, roof: 'shed', pitch: 0.4, roofs: [['slate', '#4060a0']] },
-    { name: 'tower', max: 99, roof: 'flat' },
-    { name: 'domed tower', max: 99, min: 5, roof: 'dome' },
+    { name: 'dome home', max: 2, roof: 'dome', roofs: [['composite', '#ffffff'], ['copper', '#ffffff'], ['greenwall', '#ffffff']], walls: [['composite', '#ffffff'], ['hex', '#ffffff']], trim: ['graphite', '#ffffff'], glow: ['#5ff0ff', '#c8ff70'] },
+    { name: 'vault house', max: 4, roof: 'vault', pitch: 0.7, roofs: [['copper', '#ffffff'], ['graphite', '#c8ccd8']], walls: [['hex', '#ffffff'], ['ceramic', '#ffffff']], trim: ['graphite', '#ffffff'], glow: ['#ffb060'] },
+    { name: 'wing house', max: 4, roof: 'butterfly', pitch: 0.4, roofs: [['solar', '#ffffff'], ['composite', '#ffffff']], walls: [['slats', '#ffffff'], ['composite', '#ffffff']], trim: ['graphite', '#ffffff'], glow: ['#ffd27a'] },
+    { name: 'solar house', max: 5, roof: 'shed', pitch: 0.4, roofs: [['solar', '#ffffff']], walls: [['greenwall', '#ffffff'], ['slats', '#ffffff']], glow: ['#c8ff70'] },
+    { name: 'tower', max: 99, roof: 'flat', walls: [['graphite', '#ffffff'], ['composite', '#ffffff'], ['copper', '#ffffff'], ['ceramic', '#ffffff'], ['greenwall', '#ffffff']], glass: ['#48d0e8', '#e8b870', '#90a0c0', '#70d8a8', '#c090d8'], glow: ['#5ff0ff', '#ff70d0', '#ffb060', '#c8ff70'] },
+    { name: 'domed tower', max: 99, min: 5, roof: 'dome', walls: [['composite', '#ffffff'], ['copper', '#ffffff'], ['hex', '#ffffff']], glass: ['#e8b870', '#70d8a8'], glow: ['#ffb060', '#5ff0ff'] },
   ],
 };
 // Roofs for named buildings; anything not listed uses the era's roof.
@@ -57,7 +57,7 @@ const LANDMARK_ROOFS = {
 };
 const TEMPLATES = {
   castle: {
-    walls: [['stone', '#ffffff'], ['plaster', '#e8dcc0'], ['stone', '#d8d0c0']],
+    walls: [['stone', '#ffffff'], ['plaster', '#e8dcc0'], ['rubble', '#ffffff'], ['ashlar', '#ffffff']],
     landmarkWall: ['stone', '#dcd4c4'],
     roof: 'gable', roofs: [['slate', '#8090b0'], ['slate', '#b8b8b0']], pitch: 0.9,
     shutters: ['#7a2c28', '#2c4466'], trim: ['timber', '#7a5a40'], chimney: ['stone', '#b8b0a0'],
@@ -88,24 +88,24 @@ const TEMPLATES = {
     ground: { road: ['dirt', '#d8c4a0'], paved: ['cobble', '#ffffff'], path: ['dirt', '#e8d8b8'] },
   },
   victorian: {
-    walls: [['brick', '#d9765c'], ['brick', '#b86a55'], ['brick', '#ffffff'], ['plaster', '#dfe3e0']],
-    landmarkWall: ['brick', '#c9785f'],
+    walls: [['brick', '#d9765c'], ['brick', '#b86a55'], ['redbrick', '#ffffff'], ['plaster', '#dfe3e0']],
+    landmarkWall: ['redbrick', '#ffffff'],
     roof: 'gable', roofs: [['slate', '#ffffff'], ['slate', '#b9c2d0'], ['tile', '#d8b0a0']], pitch: 0.55,
     sills: ['stone', '#f2ead8'], shutters: ['#2f4a3c', '#3a3f55', '#5a2e2e'], trim: ['plaster', '#f4efe2'], chimney: ['brick', '#b86a55'],
     window: [0.62, 0.85], floor: 1.4, shopfronts: true,
     ground: { road: ['cobble', '#c8c4c0'], paved: ['paving', '#e8e2d8'], path: ['paving', '#d8d0c4'] },
   },
   modern: {
-    walls: [['concrete', '#d8d4cc'], ['brick', '#b85a48'], ['plaster', '#e9e4da'], ['plaster', '#b9c8d4'], ['concrete', '#a8a8a8']],
-    landmarkWall: ['brick', '#c86850'],
+    walls: [['concrete', '#d8d4cc'], ['redbrick', '#ffffff'], ['plaster', '#e9e4da'], ['plaster', '#b9c8d4'], ['concrete', '#a8a8a8']],
+    landmarkWall: ['redbrick', '#f0e0d8'],
     roof: 'flat', roofs: [['concrete', '#8a8a8a'], ['asphalt', '#9a9a9a']],
     trim: ['concrete', '#ececec'], window: [1.15, 0.75], floor: 1.3, shopfronts: true, glassTowers: true,
     ground: { road: ['asphalt', '#8c8e92'], paved: ['concrete', '#d0ccc4'], path: ['concrete', '#c4c0b8'] },
   },
   future: {
-    walls: [['metal', '#e4ecf4'], ['plaster', '#eef4f8'], ['metal', '#b8c8e8'], ['concrete', '#f0f4f8']],
-    landmarkWall: ['metal', '#f4e8ff'],
-    roof: 'flat', roofs: [['metal', '#8fa8c0'], ['corrugated', '#d0e0f0']],
+    walls: [['composite', '#ffffff'], ['graphite', '#ffffff'], ['ceramic', '#ffffff'], ['hex', '#ffffff'], ['slats', '#ffffff']],
+    landmarkWall: ['composite', '#ffffff'],
+    roof: 'flat', roofs: [['graphite', '#c0c4d0'], ['solar', '#ffffff'], ['greenwall', '#ffffff'], ['composite', '#d8dce0']],
     trim: ['metal', '#ffffff'], window: [1.5, 0.6], floor: 1.35, glassTowers: true, glow: '#5ff0ff', glass: '#48d0e8',
     ground: { road: ['asphalt', '#56657a'], paved: ['paving', '#b8d0e8'], path: ['concrete', '#c8e4e4'] },
   },
