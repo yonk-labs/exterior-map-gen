@@ -14,6 +14,12 @@ PROPS = {
     'carriage': 'a victorian horse-drawn carriage, black enclosed cab with windows and four spoked wheels, no horses',
 }
 
+PROPS.update({
+    'sedan50': 'a 1950s american sedan with rounded body, chrome bumpers, tail fins and whitewall tires, turquoise and white two-tone paint',
+    'pickup50': 'a 1950s pickup truck with rounded fenders, running boards and wooden bed rails, faded red paint',
+    'hatch90': 'a 1990s compact hatchback car with boxy rounded body and black plastic bumpers, teal paint',
+    'minivan90': 'a 1990s family minivan with sliding door and roof rack, maroon paint',
+})
 def call(url, body=None):
     req = urllib.request.Request(url, data=body and json.dumps(body).encode(),
                                  headers={'Authorization': 'Bearer ' + os.environ['MESHY_API_KEY'], 'Content-Type': 'application/json'})

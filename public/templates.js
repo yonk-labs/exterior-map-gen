@@ -53,7 +53,7 @@ const LANDMARK_ROOFS = {
   Keep: 'flat', Chapel: 'gable', Teahouse: 'irimoya', Pagoda: 'irimoya', Forge: 'gable', Castle: 'irimoya',
   Saloon: 'gable', Sheriff: 'gable', 'General Store': 'gable', Blacksmith: 'gambrel',
   Diner: 'shed', Church: 'gable', Garage: 'vault', Market: 'gable', 'City Hall': 'hip',
-  Cantina: 'dome', Fabricator: 'vault', Depot: 'butterfly', Council: 'dome',
+  Courthouse: 'hip', 'Gas Station': 'flat', Library: 'gable', Bank: 'hip', Barber: 'flat', 'Coffee Shop': 'gable', Grocery: 'vault', 'Video Rental': 'flat', Arcade: 'flat', Mall: 'flat', Cantina: 'dome', Fabricator: 'vault', Depot: 'butterfly', Council: 'dome',
 };
 const TEMPLATES = {
   castle: {
@@ -110,4 +110,30 @@ const TEMPLATES = {
     ground: { road: ['asphalt', '#56657a'], paved: ['paving', '#b8d0e8'], path: ['concrete', '#c8e4e4'] },
   },
 };
+// The 1950s: pastel siding, chrome-era shopfronts and porches that wrap the whole front.
+HOUSES.fifties = [
+  { name: 'bungalow', max: 2, roof: 'gable', pitch: 0.55, porch: 'wide', roofs: [['slate', '#b06858'], ['tile', '#ffffff'], ['slate', '#809088']], walls: [['planks', '#bfe6da'], ['planks', '#f6d6d0'], ['planks', '#f4ecb8']] },
+  { name: 'ranch', max: 1, roof: 'hip', pitch: 0.4, porch: 'wide', roofs: [['slate', '#806860']], walls: [['redbrick', '#ffffff'], ['planks', '#cfe0f0']] },
+  { name: 'cape cod', max: 2, roof: 'gable', pitch: 0.85, dormers: true, roofs: [['slate', '#788090']], walls: [['planks', '#f8f6ee']] },
+  { name: 'walk-up', max: 99, roof: 'flat', walls: [['redbrick', '#ffffff'], ['plaster', '#f2e0c0']] },
+];
+TEMPLATES.fifties = {
+  ...TEMPLATES.modern,
+  walls: [['redbrick', '#ffffff'], ['plaster', '#f2e0c0'], ['planks', '#cfe8e0']], landmarkWall: ['plaster', '#f4ead4'],
+  trim: ['plaster', '#ffffff'], shutters: ['#2f6b6b', '#b0413a'], shopfronts: true, window: [0.75, 0.65],
+};
+// The 1990s: beige siding, strip-mall concrete and mirrored glass.
+HOUSES.nineties = [
+  { name: 'colonial', max: 3, roof: 'gable', pitch: 0.6, roofs: [['slate', '#787480']], walls: [['planks', '#e8dcc0'], ['planks', '#c8ccd0'], ['redbrick', '#e8c0b0']] },
+  { name: 'split level', max: 2, roof: 'shed', pitch: 0.3, roofs: [['slate', '#685850']], walls: [['planks', '#d8c4a0'], ['slats', '#ffffff']] },
+  { name: 'townhome', max: 3, roof: 'hip', pitch: 0.5, roofs: [['slate', '#806860']], walls: [['plaster', '#d8b8a0'], ['plaster', '#b8c4b0']] },
+  { name: 'office block', max: 99, roof: 'flat', walls: [['concrete', '#e0d8c8'], ['ashlar', '#ffffff'], ['plaster', '#c8d0d0']] },
+];
+TEMPLATES.nineties = {
+  ...TEMPLATES.modern,
+  walls: [['concrete', '#e0d8c8'], ['plaster', '#d8c4b0'], ['redbrick', '#e8c0b0']], landmarkWall: ['concrete', '#ece4d4'],
+  trim: ['plaster', '#d8e0e0'], shopfronts: true, window: [1.05, 0.7], glassTowers: true, glass: ['#5a8a9a', '#8a7a58', '#506878'],
+};
+// Share of buildings that carry an advertising wrap.
+const ADS = { fifties: 0.18, nineties: 0.35 };
 const AWNINGS = ['#a83c32', '#2f6b4f', '#2d4f86', '#c58a2a', '#6a3f72'];

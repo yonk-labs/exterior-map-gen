@@ -1,7 +1,7 @@
 // node test.js
 const assert = require('assert');
 const walk = require('./public/walk');
-const { generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA } = require('./public/town');
+const { generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA, CIVIC } = require('./public/town');
 
 const SEEDS = 1, mean = {}, floors = {};
 let runs = 0;
@@ -58,3 +58,63 @@ for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const sett
   walked++;
 }
 console.log(`ok: ${walked} walk starts`);
+
+// Civic buildings: every one asked for is built, and you can walk to its door.
+let civics = 0;
+const kinds = Object.keys(CIVIC);
+for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const setting of Object.keys(SETTINGS)) for (const size of Object.keys(SIZE_AREA)) for (const type of TYPES) for (const condition of ['intact', 'wartorn']) {
+  const town = generate({ seed: 3, era, water, setting, size, type, condition, civic: kinds });
+  const tag = `civic ${era} ${water} ${setting} ${size} ${type} ${condition}`;
+  const seen = new Set(), todo = [town.spawns.A[0]];
+  while (todo.length) {
+    const [x, y] = todo.pop();
+    if (seen.has(y * town.width + x) || !WALKABLE.has(town.tiles[y]?.[x])) continue;
+    seen.add(y * town.width + x);
+    todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  for (const kind of kinds) {
+    const b = town.buildings.find(b => b.civic === kind);
+    assert(b, tag + ': no ' + kind);
+    assert(b.ruined || seen.has(b.door[1] * town.width + b.door[0]), tag + ': ' + kind + ' door unreachable');
+  }
+  civics++;
+}
+console.log(`ok: ${civics} towns with civic buildings`);
+
+
+// On auto, places differ: none gets everything every time, and bigger places get more.
+const share = setting => {
+  let got = 0;
+  for (let seed = 0; seed < 200; seed++) got += generate({ seed, setting, civic: 'auto' }).buildings.filter(b => b.civic).length;
+  return got / 200;
+};
+const [rural, mid, city] = ['rural', 'town', 'city'].map(share);
+assert(rural < mid && mid < city && city < 4, `civic auto: rural ${rural}, town ${mid}, city ${city}`);
+console.log(`ok: civic buildings per place, rural ${rural.toFixed(1)}, town ${mid.toFixed(1)}, city ${city.toFixed(1)}`);
+
+// Neighbourhoods: fenced houses turn up, and every one of their doors can be walked to.
+for (const setting of ['rural', 'town', 'downtown', 'city']) {
+  let yards = 0, towns = 0;
+  for (let seed = 0; seed < 100; seed++) {
+    const town = generate({ seed, setting, era: 'fifties', civic: 'auto' }); // what the page asks for
+    const seen = new Set(), todo = [town.spawns.A[0]];
+    while (todo.length) {
+      const [x, y] = todo.pop();
+      if (seen.has(y * town.width + x) || !WALKABLE.has(town.tiles[y]?.[x])) continue;
+      seen.add(y * town.width + x);
+      todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    const fenced = town.buildings.filter(b => b.yard);
+    for (const b of fenced) assert(seen.has(b.door[1] * town.width + b.door[0]), `${setting} ${seed}: fenced house unreachable`);
+    yards += fenced.length;
+    towns += !!fenced.length;
+  }
+  assert(towns >= 70, `neighbourhoods ${setting}: only ${towns}% of maps have one`);
+  console.log(`ok: neighbourhoods ${setting}: ${towns}% of maps, ${(yards / 100).toFixed(1)} fenced houses each`);
+}
+
+// ...and switching them off leaves none.
+for (const setting of ['rural', 'town', 'downtown', 'city'])
+  for (let seed = 0; seed < 50; seed++)
+    assert(!generate({ seed, setting, neighborhoods: false }).buildings.some(b => b.yard), `${setting} ${seed}: neighbourhood while off`);
+console.log('ok: neighbourhoods switch off');

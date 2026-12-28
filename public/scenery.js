@@ -102,7 +102,7 @@ function field(k, geo, era, rand, tiles, set) {
   const crops = {
     medieval: ['wheat', 'cabbage', 'furrows', 'pasture'], castle: ['wheat', 'cabbage', 'pasture', 'furrows'],
     japan: ['paddy', 'paddy', 'cabbage'], west: ['corn', 'pasture', 'wheat'], victorian: ['wheat', 'corn', 'cabbage', 'pasture'],
-    modern: ['corn', 'wheat', 'cabbage', 'pasture'], future: ['hydro'],
+    modern: ['corn', 'wheat', 'cabbage', 'pasture'], fifties: ['corn', 'wheat', 'pasture'], nineties: ['corn', 'wheat', 'cabbage'], future: ['hydro'],
   }[era];
   const crop = crops[Math.floor(rand() * crops.length)];
   for (const [x, y] of tiles) {
@@ -171,7 +171,7 @@ function field(k, geo, era, rand, tiles, set) {
       k.shape('thatch', '#e8c868', geo.wheel, hx + 0.5, 0.28, hy + 0.5, 0.56, 0.56, 0.75);
     }
   } else if (crop === 'furrows' || crop === 'cabbage') {
-    if (era === 'west' || era === 'modern') { // wind pump
+    if (era === 'west' || era === 'modern' || era === 'fifties') { // wind pump
       const [x, y] = spot(), X = x + 0.5, Z = y + 0.5;
       for (const [a, b] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) k.tube('timber', '#9a8060', [X + a, 0, Z + b], [X, 2.8, Z], 0.05, 0.04);
       for (let i = 0; i < 8; i++) {

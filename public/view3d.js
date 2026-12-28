@@ -1,6 +1,22 @@
-// Vehicle models (made with tools/meshy_props.py): length in tiles, paint roughness, height off the ground.
-const PROPS = { sedan: [1.4, 0.4], pickup: [1.45, 0.4], van: [1.45, 0.45], hover: [1.35, 0.3, 0.14], wagon: [1.3, 0.85], cart: [1, 0.9], carriage: [1.3, 0.6] };
-const VEHICLES = { modern: ['sedan', 'pickup', 'van'], future: ['hover'], west: ['wagon'], victorian: ['carriage'], medieval: ['cart'], castle: ['cart'], japan: ['cart'] };
+// Vehicle models (tools/meshy_props.py and tools/import_uploads.py): length in tiles, paint roughness, height off the ground.
+const PROPS = {
+  cart: [1, 0.9], farmwagon: [1.7, 0.85], wagonhorse: [1.7, 0.85], stagecoach: [2, 0.7], carriage: [1.3, 0.6],
+  conv50: [1.5, 0.3], coupe50: [1.55, 0.3], truck50: [1.45, 0.45], compact60: [1.2, 0.35], muscle60: [1.45, 0.3], roadster60: [1.4, 0.3],
+  sedan: [1.4, 0.4], hatch90: [1.25, 0.4], minivan90: [1.4, 0.4], van: [1.45, 0.45],
+  sedan00: [1.4, 0.35], hatch00: [1.2, 0.35], suv00: [1.45, 0.35], pickup00: [1.55, 0.4], coupe00: [1.4, 0.3], semi: [2.6, 0.45],
+  police: [1.45, 0.35], ambulance: [1.6, 0.4], firetruck: [2.1, 0.4], humvee: [1.45, 0.8], bradley: [1.7, 0.8], abrams: [2, 0.75],
+  hover: [1.35, 0.3, 0.14],
+};
+const VEHICLES = {
+  medieval: ['cart', 'farmwagon'], castle: ['cart', 'farmwagon'], japan: ['cart'],
+  west: ['wagonhorse', 'stagecoach', 'farmwagon'], victorian: ['carriage', 'stagecoach'],
+  fifties: ['conv50', 'coupe50', 'truck50', 'compact60', 'muscle60', 'roadster60'], nineties: ['hatch90', 'minivan90', 'sedan'],
+  modern: ['sedan00', 'hatch00', 'suv00', 'pickup00', 'coupe00', 'van', 'sedan00', 'hatch00', 'suv00', 'pickup00', 'semi'],
+  future: ['hover'],
+};
+const SERVICE = { police: ['police'], fire: ['firetruck', 'firetruck', 'ambulance'] };
+const MILITARY = ['humvee', 'humvee', 'bradley', 'abrams'];
+const MOTORED = /fifties|modern|nineties|future/; // vehicles at every kerb, and war brings armour
 
 // 3D view. Everything is merged into one mesh per material, with world-space UVs so textures
 // tile at the same scale on any wall. The camera is created once and never reset.
@@ -71,9 +87,8 @@ async function setup(el) {
   flat('leaf', { roughness: 1, map: leafTexture(THREE), alphaTest: 0.5, side: THREE.FrontSide });
 
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const gltf = new GLTFLoader(), models = {};
-  await Promise.all(Object.keys(PROPS).map(async name => {
-    const { scene: model } = await gltf.loadAsync(`models/${name}.glb`);
+  const gltf = new GLTFLoader(), models = {}, pending = {};
+  const load = name => pending[name] ||= gltf.loadAsync(`models/${name}.glb`).then(({ scene: model }) => {
     model.updateMatrixWorld(true);
     model.traverse(o => {
       if (!o.isMesh) return;
@@ -81,7 +96,7 @@ async function setup(el) {
       o.material.roughness = PROPS[name][1];
       models[name] = { geometry: o.geometry.applyMatrix4(o.matrixWorld), material: o.material };
     });
-  }));
+  });
 
   const resize = () => {
     if (!el.clientWidth) return;
@@ -92,7 +107,7 @@ async function setup(el) {
   };
   new ResizeObserver(resize).observe(el);
   resize();
-  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, draw, group: null };
+  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, draw, group: null };
 }
 
 // Collects triangles per material. UVs come from world position, projected along the face normal.
@@ -183,11 +198,11 @@ function builder(THREE, materials, lit = 0) {
 }
 
 // One building from its footprint and era template.
-function house(k, town, b, i, geo) {
+function house(k, town, b, i, geo, signs) {
   const era = TEMPLATES[town.era];
   const rnd = n => { const v = Math.sin((town.seed + 1) * 12.9898 + i * 78.233 + n * 37.719) * 43758.5453; return v - Math.floor(v); };
   const pick = (list, n) => list[Math.floor(rnd(n) * list.length)];
-  const church = /Temple|Church|Shrine|Chapel/.test(b.name);
+  const church = /Temple|Church|Shrine|Chapel|Cathedral|Mission/.test(b.name);
   // Detached houses may be drawn shorter than their data so low styles still appear; city blocks keep their height.
   const built = town.setting === 'downtown' || town.setting === 'city';
   const fits = HOUSES[town.era].filter(h => (built ? h.max >= b.floors : h.max < 99 || (h.roof !== 'flat') || b.w >= 7 && rnd(30) < 0.4) && b.floors >= (h.min || 0));
@@ -215,7 +230,7 @@ function house(k, town, b, i, geo) {
     { len: D, door: dx === b.x && dy !== b.y && dy !== b.y + b.h - 1 ? dy + 0.5 - z0 : null, at: (u, o) => [x0 - o, z0 + u], flip: true },
     { len: D, door: dx === b.x + b.w - 1 && dy !== b.y && dy !== b.y + b.h - 1 ? dy + 0.5 - z0 : null, at: (u, o) => [x1 + o, z0 + u], flip: true },
   ];
-  const shop = t.shopfronts && !church && (b.landmark || (town.setting === 'downtown' || town.setting === 'city') && rnd(2) < 0.6);
+  const shop = t.shopfronts && !church && !b.civic && (b.landmark || (town.setting === 'downtown' || town.setting === 'city') && rnd(2) < 0.6);
   const shutter = t.shutters && !b.landmark && rnd(3) < 0.65 ? pick(t.shutters, 4) : null;
   const awning = pick(AWNINGS, 5);
 
@@ -411,6 +426,12 @@ function house(k, town, b, i, geo) {
       for (const [dx, dy, w, h] of [[0, 0, 0.55, 0.4], [0.2, 0.3, 0.3, 0.3], [-0.22, -0.18, 0.3, 0.25]])
         k.box('paint', '#1c1816', x + (s.flip ? 0 : dx), y + dy, z + (s.flip ? dx : 0), s.flip ? 0.09 : w, h, s.flip ? w : 0.09);
     }
+  if (b.landmark && front) signs.push({ name: b.name, civic: b.civic, at: front.at, door: front.door, y: 1.42 });
+  if (ADS[town.era] && !b.civic && !church && floors * FH > 1.2 && rnd(70) < ADS[town.era]) { // printed wrap on a blank side
+    const side = sides.find(s => s.door === null && s.len > 3);
+    if (side) signs.push({ ad: Math.floor(rnd(71) * 6), at: side.at, len: Math.min(side.len - 0.6, 3.6), top });
+  }
+  if (b.civic && front) civic.decorate(k, town, b, front, { top, x0, x1, z0, z1, wall, tint, roof, roofTint, spire: geo.spire, pole: geo.barrel });
   if (special(k, geo, town, b, { cx, cz, W, D, top, x0, x1, z0, z1, eaves })) return;
   if (church && town.era === 'future') {
     k.shape('metal', '#e8f4ff', geo.cone, cx, top + 3.2, cz, 1.6, 6.4, 1.6);
@@ -487,12 +508,16 @@ function environment(THREE, renderer, top, horizon) {
   return reflections.get(key);
 }
 
-let loading;
+let loading, latest = 0;
 async function show3d(el, town, roofsOn, light = 'day') {
+  const ticket = ++latest;
   world = await (loading ||= setup(el));
+  const fleet = [...VEHICLES[town.era], ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(town.era) ? MILITARY : [])];
+  await Promise.all(fleet.map(world.load));
+  if (ticket !== latest) return; // a newer town was asked for while models loaded
   const { THREE, scene, materials } = world;
   if (world.group) {
-    world.group.children.forEach(m => m.isInstancedMesh ? m.dispose() : m.geometry.dispose()); // models are reused
+    world.group.children.forEach(m => m.isInstancedMesh ? m.dispose() : m.userData.shared || m.geometry.dispose()); // models and signs are reused
     scene.remove(world.group);
   }
   const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0), t = TEMPLATES[town.era], era = town.era;
@@ -526,7 +551,7 @@ async function show3d(el, town, roofsOn, light = 'day') {
     else if (surface === T.BRIDGE) {
       top('planks', '#c8a878', 0.02);
       k.box('timber', '#9a7a58', X, -0.2, Z, 1, 0.2, 1);
-      const [mat, tint] = era === 'modern' || era === 'future' ? ['concrete', '#c8ccd0'] : era === 'japan' ? ['paint', '#b03428'] : era === 'castle' ? ['stone', '#c8c0b0'] : ['timber', '#8a6a48'];
+      const [mat, tint] = /fifties|modern|nineties|future/.test(era) ? ['concrete', '#c8ccd0'] : era === 'japan' ? ['paint', '#b03428'] : era === 'castle' ? ['stone', '#c8c0b0'] : ['timber', '#8a6a48'];
       for (const s of [-1, 1]) {
         if (at(x, y + s) === T.WATER) { k.box(mat, tint, X, 0.4, Z + s * 0.45, 1, 0.08, 0.1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + o, 0, Z + s * 0.45, 0.1, 0.42, 0.1); }
         if (at(x + s, y) === T.WATER) { k.box(mat, tint, X + s * 0.45, 0.4, Z, 0.1, 0.08, 1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + s * 0.45, 0, Z + o, 0.1, 0.42, 0.1); }
@@ -573,8 +598,9 @@ async function show3d(el, town, roofsOn, light = 'day') {
       // Park along the street: vehicles point the way the road runs.
       const road = id => id === T.ROAD || id === T.BRIDGE || id === T.COVER;
       const ew = road(at(x - 1, y)) && road(at(x + 1, y)) ? true : road(at(x, y - 1)) && road(at(x, y + 1)) ? false : noise(x, y, 4) < 0.5;
-      const list = VEHICLES[era];
-      if (list && (era === 'modern' || era === 'future' || noise(x, y, 3) < 0.45)) {
+      const station = town.buildings.find(b => b.parking?.[0] === x && b.parking?.[1] === y);
+      const list = station ? SERVICE[station.civic] : war && MOTORED.test(era) && noise(x, y, 2) < 0.4 ? MILITARY : VEHICLES[era];
+      if (station || MOTORED.test(era) || noise(x, y, 3) < 0.45) {
         const name = list[Math.floor(noise(x, y, 5) * list.length)];
         parked.push({ name, x: X, z: Z, turn: (ew ? 0 : Math.PI / 2) + (noise(x, y, 7) < 0.5 ? Math.PI : 0) });
       } else if (noise(x, y, 6) < 0.55) {
@@ -585,7 +611,7 @@ async function show3d(el, town, roofsOn, light = 'day') {
         k.box('planks', '#b89468', X + 0.2, 0, Z + 0.22, 0.4, 0.4, 0.4);
       }
     } else if (tile === T.FENCE) {
-      const [mat, tint] = era === 'future' ? ['metal', '#d0e0f0'] : ['timber', '#b89878'];
+      const [mat, tint] = era === 'future' ? ['metal', '#d0e0f0'] : /fifties|nineties|modern|victorian/.test(era) ? ['paint', '#e8e4d8'] : ['timber', '#b89878']; // white pickets in later eras
       k.box(mat, tint, X, 0, Z, 0.16, 0.72, 0.16);
       for (const h of [0.28, 0.55]) {
         if (at(x + 1, y) === T.FENCE) k.box(mat, tint, x + 1, h, Z, 1, 0.09, 0.07);
@@ -639,9 +665,12 @@ async function show3d(el, town, roofsOn, light = 'day') {
     }
     field(k, geo, era, rng(x, y), tiles, isField);
   }));
-  if (roofsOn) town.buildings.forEach((b, i) => (b.ruined ? ruin : house)(k, town, b, i, geo));
+  const signs = [];
+  if (roofsOn) town.buildings.forEach((b, i) => (b.ruined ? ruin : house)(k, town, b, i, geo, signs));
 
   world.group = k.build();
+  world.group.userData.era = town.era;
+  for (const s of signs) (s.ad === undefined ? civic.sign : civic.wrap)(THREE, world.group, s);
   // One instanced mesh per model: the shape is stored once however many are parked.
   const pose = new THREE.Object3D(), shade = new THREE.Color(war ? '#5a4c44' : '#ffffff');
   for (const name of Object.keys(world.models)) {

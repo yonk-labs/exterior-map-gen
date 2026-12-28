@@ -9,9 +9,11 @@ const ERAS = {
   medieval:  { floors: [1, 2], names: ['Inn', 'Temple', 'Smithy', 'Market', 'Hall'] },
   castle:    { floors: [1, 2], names: ['Tavern', 'Chapel', 'Armory', 'Market', 'Keep'], sizes: { Keep: [11, 13, 9, 10] } },
   japan:     { floors: [1, 2], names: ['Teahouse', 'Pagoda', 'Forge', 'Market', 'Castle'], sizes: { Castle: [10, 12, 8, 9], Pagoda: [8, 9, 8, 9] } },
-  west:      { floors: [1, 2], names: ['Saloon', 'Church', 'Blacksmith', 'General Store', 'Sheriff'] },
-  victorian: { floors: [2, 3], names: ['Pub', 'Church', 'Foundry', 'Shop', 'Town Hall'] },
-  modern:    { floors: [1, 3], names: ['Diner', 'Church', 'Garage', 'Market', 'City Hall'] },
+  west:      { floors: [1, 2], names: ['Saloon', 'Bank', 'Blacksmith', 'General Store', 'Sheriff'] },
+  victorian: { floors: [2, 3], names: ['Pub', 'Library', 'Foundry', 'Shop', 'Town Hall'] },
+  modern:    { floors: [1, 3], names: ['Diner', 'Bank', 'Garage', 'Market', 'City Hall'] },
+  fifties:   { floors: [1, 2], names: ['Diner', 'Barber', 'Gas Station', 'Grocery', 'City Hall'] },
+  nineties:  { floors: [1, 3], names: ['Video Rental', 'Coffee Shop', 'Arcade', 'Mall', 'City Hall'] },
   future:    { floors: [2, 5], names: ['Cantina', 'Shrine', 'Fabricator', 'Depot', 'Council'] },
 };
 const SIZES = [[9, 11, 7, 8], [7, 9, 8, 9], [6, 8, 5, 6], [6, 8, 5, 6], [9, 11, 6, 7]]; // minW maxW minH maxH
@@ -31,9 +33,30 @@ const SETTINGS = {
   downtown: { grid: true, street: 2, bw: 14, bh: 14, lot: [5, 8], tall: 0.6, fill: { low: 0.55, medium: 0.8, high: 1 } },
   city:     { grid: true, street: 3, bw: 20, bh: 14, lot: [6, 10], tall: 1, fill: { low: 0.65, medium: 0.85, high: 1 } },
 };
-const TALL = { castle: 2, japan: 2, west: 2, medieval: 2, victorian: 3, modern: 7, future: 10 }; // extra floors in a big city
+const TALL = { castle: 2, japan: 2, west: 2, medieval: 2, victorian: 3, modern: 7, fifties: 3, nineties: 6, future: 10 }; // extra floors in a big city
 
-function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', water = 'none', size = 'standard', condition = 'intact' } = {}) {
+const MOTOR = ['fifties', 'modern', 'nineties']; // eras with cars parked at the kerb
+
+// 'auto': how likely each place is to have church, courthouse, police and fire.
+const CIVIC_ODDS = { rural: [0.6, 0.05, 0.15, 0.2], town: [0.55, 0.35, 0.6, 0.5], downtown: [0.45, 0.6, 0.8, 0.7], city: [0.8, 0.8, 0.95, 0.9] };
+function autoCivic(seed, setting, size) {
+  const small = size === 'small' ? 0.6 : 1;
+  return Object.keys(CIVIC).filter((kind, i) => {
+    const v = Math.sin((seed + 1) * 91.17 + i * 47.93) * 43758.5453; // its own dice, so the streets don't change
+    return v - Math.floor(v) < CIVIC_ODDS[setting][i] * small;
+  });
+}
+
+// Optional civic buildings, named to suit the era.
+const CIVIC = {
+  church: { medieval: 'Cathedral', castle: 'Cathedral', japan: 'Great Shrine', west: 'Church', victorian: 'Church', modern: 'Church', fifties: 'Church', nineties: 'Church', future: 'Cathedral' },
+  court:  { medieval: 'Courthouse', castle: 'Magistrate', japan: 'Magistrate', west: 'Courthouse', victorian: 'Courthouse', modern: 'Courthouse', fifties: 'Courthouse', nineties: 'Courthouse', future: 'Tribunal' },
+  police: { medieval: 'Watch House', castle: 'Guardhouse', japan: 'Guardhouse', west: 'Jail', victorian: 'Police', modern: 'Police', fifties: 'Police', nineties: 'Police', future: 'Security' },
+  fire:   { medieval: 'Fire Watch', castle: 'Fire Watch', japan: 'Fire Tower', west: 'Fire Hall', victorian: 'Fire Station', modern: 'Fire Station', fifties: 'Fire Station', nineties: 'Fire Station', future: 'Rescue Hub' },
+};
+const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
+
+function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true } = {}) {
   const area = SIZE_AREA[size], W = Math.round(72 * Math.sqrt(area)), H = Math.round(52 * Math.sqrt(area));
   const E = ERAS[era], P = DENSITY[density], S = SETTINGS[setting], at = (f, n) => Math.round(f * n);
   let s = seed >>> 0; // mulberry32
@@ -142,6 +165,9 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     return true;
   };
 
+  if (civic === 'auto') civic = autoCivic(seed, setting, size);
+  const civicName = Object.fromEntries(civic.map(kind => [setting === 'city' && CIVIC[kind][era] === 'Church' ? 'Cathedral' : CIVIC[kind][era], kind]));
+  const names = [...E.names, ...Object.keys(civicName)];
   const buildings = [];
   // spread 0..1 = how far from the square the building may start.
   function place(name, [minW, maxW, minH, maxH], spread, landmark) {
@@ -195,11 +221,54 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     buildings.push({ name, landmark, x, y: top, w, h, floors, door: [dx, dy] });
   }
 
+  // Residential streets: rows of like-sized houses, each in a fenced yard with a gate onto the street.
+  function suburbs(quota) {
+    let made = 0;
+    const YW = 7, YH = 7; // one yard, fences shared with the neighbours
+    for (let n = 0; n < 2500 && quota > 0; n++) {
+      const k = n < 300 ? 4 : n < 700 ? 3 : 2, both = n < 1300;
+      const wide = k * YW + 1, high = (both ? 2 : 1) * YH + 1;
+      if (W - wide < 4 || H - high < 4) continue;
+      const x0 = int(2, W - wide - 2), y0 = int(2, H - high - 2), s = y0 + YH; // the street runs along row s
+      if (wall && (x0 <= wall.x0 || y0 <= wall.y0 || x0 + wide > wall.x1 || y0 + high > wall.y1)) continue;
+      if (!grassOnly(x0, y0, x0 + wide - 1, y0 + high - 1)) continue;
+      // The new street has to meet an existing road within a few tiles of either end.
+      let link;
+      for (const [from, step] of [[x0 - 1, -1], [x0 + wide, 1]]) {
+        const run = [];
+        for (let c = from; run.length < 10; c += step) {
+          if (g[s][c] === T.ROAD) { link ||= run; break; }
+          if (g[s][c] !== T.GRASS) break;
+          run.push(c);
+        }
+      }
+      if (!link) continue;
+      for (const c of link) g[s][c] = T.ROAD;
+      for (let c = x0; c < x0 + wide; c++) g[s][c] = T.ROAD;
+      for (const up of both ? [true, false] : [true])
+        for (let i = 0; i < k; i++) {
+          const x = x0 + i * YW, top = up ? y0 : s + 1;
+          for (let r = top; r < top + YH; r++)
+            for (let c = x; c <= x + YW; c++)
+              if (r === top || r === top + YH - 1 || c === x || c === x + YW) g[r][c] = T.FENCE;
+          const w = int(4, 5), h = 4, hx = x + 1 + int(0, 6 - w), hy = up ? top + 1 : top + 2;
+          const dx = hx + int(1, w - 2), dy = up ? hy + h - 1 : hy;
+          g[up ? dy + 1 : dy - 1][dx] = T.PATH;
+          g[up ? dy + 2 : dy - 2][dx] = T.PATH; // the gate
+          stamp('House', false, hx, hy, w, h, dx, dy, int(E.floors[0], Math.min(E.floors[0] + 1, E.floors[1])) + P.extraFloor);
+          buildings[buildings.length - 1].yard = true;
+          made++;
+        }
+      quota--;
+    }
+    return made;
+  }
+
   if (!S.grid) {
-    const dims = (name) => (E.sizes?.[name] || SIZES[E.names.indexOf(name)]).map(n => area < 1 ? Math.max(5, n - 2) : n);
-    for (const name of [...E.names].sort((a, b) => !!E.sizes?.[b] - !!E.sizes?.[a]))
+    const dims = (name) => (E.sizes?.[name] || CIVIC_SIZES[civicName[name]] || SIZES[names.indexOf(name)]).map(n => area < 1 ? Math.max(5, n - 2) : n);
+    for (const name of [...names].sort((a, b) => !!E.sizes?.[b] - !!E.sizes?.[a]))
       for (let n = 0; n < 2500 && !place(name, dims(name), Math.min(1, 0.3 + n / 900), true); n++);
-    let houses = 0;
+    let houses = !neighborhoods ? 0 : suburbs(Math.round((setting === 'rural' ? 1 : 2) * Math.max(area, 0.6)));
     const cap = Math.round((S.houses ? S.houses[density] : P.houses) * area);
     for (let n = 0; n < P.tries * area && houses < cap; n++)
       if (place('House', HOUSE, Math.min(1, (setting === 'rural' ? 0.8 : 0.35) + (n / (P.tries * area)) * 1.3), false)) houses++;
@@ -230,7 +299,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
       const rows = ih >= 10 ? [[b.y + 1, ih >> 1, true], [b.y + 1 + (ih >> 1), ih - (ih >> 1), false]] : [[b.y + 1, ih, b.y > midY]];
       for (const [top, h, up] of rows)
         for (let x = b.x + 1, left = iw; left >= 4;) {
-          let w = Math.min(left, int(S.lot[0], S.lot[1]));
+          let w = Math.min(left, civic.length && area < 1 ? 4 : int(S.lot[0], S.lot[1])); // small maps: narrow lots so everything fits
           if (left - w < 5) w = left;
           lots.push({ x, top, w, h, up, d: Math.hypot(x + w / 2 - cx, top + h / 2 - midY) });
           x += w; left -= w;
@@ -238,26 +307,63 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     });
     lots.sort((a, b) => a.d - b.d);
     lots.forEach((l, i) => {
-      const landmark = i < E.names.length;
+      const landmark = i < names.length;
       if (!landmark && rand() > S.fill[density]) { // empty lot becomes a pocket park
         for (let r = l.top; r < l.top + l.h; r++) for (let c = l.x; c < l.x + l.w; c++) g[r][c] = T.GRASS;
         return;
       }
+      // Away from the middle, roomy lots become a house with a fenced yard.
+      if (neighborhoods && !landmark && l.d > W * 0.18 && l.w >= 6 && l.h >= 6) {
+        for (let r = l.top; r < l.top + l.h; r++)
+          for (let c = l.x; c < l.x + l.w; c++)
+            g[r][c] = r === l.top || r === l.top + l.h - 1 || c === l.x || c === l.x + l.w - 1 ? T.FENCE : T.GRASS;
+        const front = l.h >= 7 ? 2 : 1, h = l.h - 1 - front, hy = l.up ? l.top + front : l.top + 1;
+        const dx = l.x + 2, dy = l.up ? hy : hy + h - 1;
+        for (let r = l.up ? l.top : dy + 1; r <= (l.up ? dy - 1 : l.top + l.h - 1); r++) g[r][dx] = T.PATH;
+        stamp('House', false, l.x + 1, hy, l.w - 2, h, dx, dy, int(E.floors[0], E.floors[1]));
+        buildings[buildings.length - 1].yard = true;
+        return;
+      }
       const extra = Math.round(TALL[era] * S.tall * (0.3 + rand() * 0.7) * Math.max(0.4, 1 - l.d / 50));
-      stamp(landmark ? E.names[i] : 'House', landmark, l.x, l.top, l.w, l.h,
+      stamp(landmark ? names[i] : 'House', landmark, l.x, l.top, l.w, l.h,
         l.x + int(1, Math.min(l.w - 2, 2)), l.up ? l.top : l.top + l.h - 1,
         int(E.floors[0], E.floors[1]) + P.extraFloor + extra);
     });
-    for (const name of E.names) // water or walls left too few lots: fit the rest in wherever there is room
+    for (const name of names) // water or walls left too few lots: fit the rest in wherever there is room
       for (let n = 0; n < 3000 && !buildings.some(b => b.name === name); n++)
         place(name, [5, 7, 5, 6], Math.min(1, 0.3 + n / 1200), true);
   }
 
   // Cramped maps (walls plus water): anything still missing is built smaller, with a tighter gap.
-  for (const name of E.names)
+  for (const name of names)
     for (let n = 0; n < 6000 && !buildings.some(b => b.name === name); n++)
       place(name, [4, 6, 4, 5], 1, false);
-  for (const b of buildings) if (E.names.includes(b.name)) b.landmark = true;
+  // No room left at all (tiny, walled and wet): the outermost house takes the job.
+  for (const name of names)
+    if (!buildings.some(b => b.name === name)) {
+      const spare = buildings.filter(b => b.name === 'House').pop()
+        || (civicName[name] && buildings.filter(b => E.names.includes(b.name)).pop());
+      if (spare) spare.name = name;
+    }
+  for (const b of buildings) if (names.includes(b.name)) { b.landmark = true; if (civicName[b.name]) b.civic = civicName[b.name]; }
+
+  // Police cars and fire engines wait at the kerb nearest their station, leaving a lane free.
+  const isRoad = (c, r) => g[r]?.[c] === T.ROAD;
+  for (const b of buildings) {
+    if (!MOTOR.includes(era) || (b.civic !== 'police' && b.civic !== 'fire')) continue;
+    const [dx, dy] = b.door;
+    let best;
+    for (let r = dy - 9; r <= dy + 9; r++)
+      for (let c = dx - 9; c <= dx + 9; c++) {
+        const d = Math.hypot(c - dx, r - dy);
+        const near = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+        // Grass or road on every side, so it can never stand across a path or a door.
+        if (isRoad(c, r) && (!best || d < best.d) && near.every(([x, y]) => isRoad(c + x, r + y) || g[r + y]?.[c + x] === T.GRASS)
+          && near.some(([x, y]) => !isRoad(c + x, r + y) && isRoad(c - x, r - y)))
+          best = { c, r, d };
+      }
+    if (best) { g[best.r][best.c] = T.COVER; b.parking = [best.c, best.r]; }
+  }
 
   // Fenced fields (yards, lots or farm domes depending on era) on the outskirts.
   let fields = 0;
@@ -281,7 +387,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     return true;
   };
   // Kerbside cover only takes one lane of a street, so the other lane stays open.
-  if (S.grid || era === 'modern')
+  if (S.grid || MOTOR.includes(era))
     for (let r = 2; r < H - 2; r++)
       for (let c = 2; c < W - 2; c++) {
         if (g[r][c] !== T.ROAD || rand() > 0.12) continue;
@@ -294,7 +400,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   for (let r = 1; r < H - 1; r++)
     for (let c = 1; c < W - 1; c++) {
       if (clear(c, r, T.PLAZA) && rand() < 0.16) g[r][c] = T.COVER;
-      else if (era !== 'modern' && clear(c, r, T.GRASS) && rand() < 0.07) g[r][c] = T.COVER;
+      else if (!MOTOR.includes(era) && clear(c, r, T.GRASS) && rand() < 0.07) g[r][c] = T.COVER;
     }
 
   for (let r = 0; r < H; r++)
@@ -360,4 +466,4 @@ function lineOfSight(town, ax, ay, bx, by) {
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA };
+  module.exports = { CIVIC, generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA };
