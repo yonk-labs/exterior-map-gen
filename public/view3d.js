@@ -81,6 +81,7 @@ async function setup(el) {
 // Collects triangles per material. UVs come from world position, projected along the face normal.
 function builder(THREE, materials, lit = 0) {
   const batches = new Map(), colors = new Map();
+  let curved = false; // true while adding a free-form shape
   const rgb = t => colors.get(t) || colors.set(t, new THREE.Color(t)).get(t);
   // One mesh per material per 24-tile square, so whatever is off screen is skipped.
   const batch = (mat, [x, , z]) => {
@@ -93,7 +94,7 @@ function builder(THREE, materials, lit = 0) {
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map(Math.abs);
     const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
     // At night a share of the panes light up; both triangles of a pane share their first corner.
-    if (mat === 'glass' && lit) {
+    if (mat === 'glass' && lit && !curved) { // vehicle glass is triangles, not panes: leave it dark
       const h = Math.sin(a[0] * 12.9898 + a[1] * 78.233 + a[2] * 37.719) * 43758.5453;
       if (h - Math.floor(h) < lit) mat = 'lamp';
     }
@@ -143,8 +144,10 @@ function builder(THREE, materials, lit = 0) {
   // Any three.js geometry, scaled and moved.
   function shape(mat, tint, geometry, x, y, z, sx = 1, sy = 1, sz = 1) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry, p = g.attributes.position;
+    curved = true;
     for (let i = 0; i < p.count; i += 3)
       tri(mat, tint, ...[i, i + 1, i + 2].map(k => [x + p.getX(k) * sx, y + p.getY(k) * sy, z + p.getZ(k) * sz]));
+    curved = false;
   }
   function build() {
     const group = new THREE.Group();
