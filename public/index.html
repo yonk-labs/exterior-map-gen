@@ -25,6 +25,7 @@
   <label>View <select id="view"><option value="map">Map</option><option value="tactical">Tactical</option><option value="3d">3D</option></select></label>
   <label id="lightBox" hidden>Light <select id="light"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
   <label id="roofsBox" hidden><input id="roofs" type="checkbox" checked> Roofs</label>
+  <label id="walkBox" hidden><input id="walk" type="checkbox"> Walk</label>
   <button id="save">Export JSON</button>
   <span id="info" role="status"></span>
 </nav>
@@ -40,6 +41,7 @@
 <script src="templates.js"></script>
 <script src="scenery.js"></script>
 <script src="view3d.js"></script>
+<script src="walk.js"></script>
 <script>
 // Indexed by tile id (see T in town.js).
 const THEMES = {
@@ -52,7 +54,7 @@ const THEMES = {
   future:    ['#4f7d68','#2e3a4a','#7fd6d0','#c9d2d8','#dfe6ee','#7ee8ff','#2f7a62','#2b6f96','#55708c','#9fb0bd','#3f8f7a','#8ef0c8','#f0a83c','#556b86','#8a827a','#5a4a3a'],
 };
 const S = 13, ctx = map.getContext('2d');
-let town, hover = null;
+let town, hover = null, built;
 
 for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [water, WATERS, 'none'], [size, Object.keys(SIZE_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
   const names = { small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West' };
@@ -96,12 +98,15 @@ function draw2d() {
 
 async function render() {
   const is3d = view.value === '3d';
-  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = lightBox.hidden = !is3d;
+  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = lightBox.hidden = walkBox.hidden = !is3d;
   const count = `${town.buildings.length} buildings`;
   info.textContent = count + (view.value === 'tactical' ? ' · hover to see line of sight' : '');
   if (!is3d) return draw2d();
   try {
-    await show3d(view3d, town, roofs.checked, light.value);
+    const key = [roofs.checked, light.value].join();
+    if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value); built = { town, key }; }
+    walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
+    if (walk.checked) info.textContent = 'WASD or arrows to move · drag to look · Shift to run · Esc to leave';
   } catch (e) {
     info.textContent = '3D failed to load (needs the local server, plus internet for three.js): ' + (e.message || e.type);
   }
@@ -113,6 +118,7 @@ function rebuild() {
 }
 condition.onchange = setting.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
 view.onchange = roofs.onchange = light.onchange = render;
+walk.onchange = () => { walk.blur(); render(); };
 next.onclick = () => { seed.value = +seed.value + 1; rebuild(); };
 map.onmousemove = e => {
   if (view.value !== 'tactical') return;
@@ -134,6 +140,7 @@ save.onclick = () => {
 for (const [k, v] of new URLSearchParams(location.search)) {
   const el = { condition, setting, water, size, era, density, type, seed, view, light }[k];
   if (el) el.value = v;
+  if (k === 'walk') walk.checked = v === '1';
 }
 rebuild();
 </script>

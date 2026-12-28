@@ -53,6 +53,7 @@ async function setup(el) {
     maps[name] = { map: color, normalMap: normal, roughnessMap: rough };
     materials.set(name, new THREE.MeshStandardMaterial({ ...maps[name], vertexColors: true, side: THREE.DoubleSide }));
   }));
+  Object.assign(materials.get('grass'), { roughnessMap: null, roughness: 1 }); // the scan glints like wet grass up close
   materials.get('metal').color.setScalar(3.2); // the scanned plates are very dark
   const flat = (name, props) => materials.set(name, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...props }));
   flat('paint', { roughness: 0.8 });

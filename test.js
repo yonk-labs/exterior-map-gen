@@ -1,5 +1,6 @@
 // node test.js
 const assert = require('assert');
+const walk = require('./public/walk');
 const { generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA } = require('./public/town');
 
 const SEEDS = 1, mean = {}, floors = {};
@@ -39,3 +40,21 @@ assert(mean.low < mean.medium && mean.medium < mean.high, 'density must change b
 assert(floors.town < floors.downtown && floors.downtown < floors.city, 'bigger settings must build taller');
 console.log('mean floors', Object.entries(floors).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
 console.log(`ok: ${runs} towns. mean buildings low ${mean.low.toFixed(1)}, medium ${mean.medium.toFixed(1)}, high ${mean.high.toFixed(1)}`);
+
+// Walk mode: you start on a street with room to move, and can't start or end up inside a wall.
+let walked = 0;
+for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const setting of Object.keys(SETTINGS)) for (const condition of ['intact', 'wartorn']) for (const roofs of [true, false]) {
+  const town = generate({ seed: 7, era, water, setting, condition }), at = walk.spawn(town, roofs);
+  const tag = `walk ${era} ${water} ${setting} ${condition} roofs=${roofs}`;
+  assert(!walk.blocked(town, at.x, at.z, roofs), tag + ': spawn is blocked');
+  const seen = new Set(), todo = [[Math.floor(at.x), Math.floor(at.z)]];
+  while (todo.length) {
+    const [x, y] = todo.pop();
+    if (seen.has(y * town.width + x) || walk.solid(town, x, y, roofs)) continue;
+    seen.add(y * town.width + x);
+    todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  assert(seen.size > 200, tag + ': boxed in, only ' + seen.size + ' tiles');
+  walked++;
+}
+console.log(`ok: ${walked} walk starts`);
