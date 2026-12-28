@@ -409,6 +409,18 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
       if (g[r][c] === T.GRASS && rand() < (S.grid ? 0.12 : edge ? (setting === 'rural' ? 0.5 : 0.3) : (setting === 'rural' ? 0.08 : 0.04))) g[r][c] = T.TREE;
     }
 
+  // Motor eras: the square is a car park, neat rows of stalls with aisles between.
+  let lot = null;
+  if (MOTOR.includes(era)) {
+    lot = { x: sq.x, y: sq.y, w: sq.w, h: sq.h };
+    for (let r = sq.y; r < sq.y + sq.h; r++)
+      for (let c = sq.x; c < sq.x + sq.w; c++) {
+        if (g[r][c] !== T.PLAZA && g[r][c] !== T.COVER) continue;
+        const stall = (r - sq.y) % 3 === 1 && r < sq.y + sq.h - 1 && c > sq.x && c < sq.x + sq.w - 1;
+        g[r][c] = stall && rand() < 0.75 ? T.COVER : T.PLAZA;
+      }
+  }
+
   // Attackers enter from the west end of the main street; defenders hold the far side.
   const spawn = (x0) => {
     const out = [];
@@ -448,7 +460,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     }
   }
 
-  return { seed, era, density, type, setting, water, size, condition, width: W, height: H, tiles: g, buildings, spawns };
+  return { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns };
 }
 
 // Bresenham line of sight. Endpoints are ordered so A sees B exactly when B sees A.

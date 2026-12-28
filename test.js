@@ -118,3 +118,23 @@ for (const setting of ['rural', 'town', 'downtown', 'city'])
   for (let seed = 0; seed < 50; seed++)
     assert(!generate({ seed, setting, neighborhoods: false }).buildings.some(b => b.yard), `${setting} ${seed}: neighbourhood while off`);
 console.log('ok: neighbourhoods switch off');
+
+// The square in a motor-era town is a car park: cars only in the stall rows, and there are some.
+for (const era of ['fifties', 'nineties', 'modern'])
+  for (const setting of ['town', 'downtown', 'city'])
+    for (let seed = 0; seed < 30; seed++) {
+      const town = generate({ seed, era, setting }), L = town.lot;
+      let cars = 0;
+      for (let r = L.y; r < L.y + L.h; r++)
+        for (let c = L.x; c < L.x + L.w; c++)
+          if (town.tiles[r][c] === T.COVER) { cars++; assert((r - L.y) % 3 === 1, `${era} ${setting} ${seed}: car off the rows`); }
+      assert(cars > 0 || L.w < 3 || L.h < 3, `${era} ${setting} ${seed}: empty car park`);
+    }
+console.log('ok: car parks');
+
+// Parked bodies stop you walking in, but never trap you.
+const { free } = require('./public/walk.js');
+const road = { tiles: [[1, 1, 1, 1, 1]], buildings: [], bodies: [[2, 0, 3, 1]] };
+assert(!free(road, { x: 0.5, z: 0.5 }, 1.9, 0.5, true), 'walked into a car');
+assert(free(road, { x: 2.5, z: 0.5 }, 2.6, 0.5, true), 'stuck inside a car');
+console.log('ok: vehicle bodies');

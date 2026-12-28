@@ -1,19 +1,24 @@
-// Vehicle models (tools/meshy_props.py and tools/import_uploads.py): length in tiles, paint roughness, height off the ground.
+// Vehicle models (tools/meshy_props.py and tools/import_uploads.py): height in tiles, paint roughness, height off the ground.
+// Walk mode's eye (.72) is a person's, so a tile is about 2.3 m: a 1.5 m sedan is .65 tall.
 const PROPS = {
-  cart: [1, 0.9], farmwagon: [1.7, 0.85], wagonhorse: [1.7, 0.85], stagecoach: [2, 0.7], carriage: [1.3, 0.6],
-  conv50: [1.5, 0.3], coupe50: [1.55, 0.3], truck50: [1.45, 0.45], compact60: [1.2, 0.35], muscle60: [1.45, 0.3], roadster60: [1.4, 0.3],
-  sedan: [1.4, 0.4], hatch90: [1.25, 0.4], minivan90: [1.4, 0.4], van: [1.45, 0.45],
-  sedan00: [1.4, 0.35], hatch00: [1.2, 0.35], suv00: [1.45, 0.35], pickup00: [1.55, 0.4], coupe00: [1.4, 0.3], semi: [2.6, 0.45],
-  police: [1.45, 0.35], ambulance: [1.6, 0.4], firetruck: [2.1, 0.4], humvee: [1.45, 0.8], bradley: [1.7, 0.8], abrams: [2, 0.75],
-  hover: [1.35, 0.3, 0.14],
+  cart: [.6, .9], farmwagon: [.87, .85], wagonhorse: [1.1, .85], stagecoach: [1.17, .7], carriage: [.95, .6],
+  conv50: [.62, .3], coupe50: [.65, .3], truck50: [.78, .45], compact60: [.65, .35], muscle60: [.6, .3], roadster60: [.6, .3],
+  sedan: [.65, .4], hatch90: [.7, .4], minivan90: [.78, .4], van: [.9, .45],
+  sedan00: [.65, .35], hatch00: [.65, .35], suv00: [.76, .35], pickup00: [.78, .4], coupe00: [.58, .3], semi: [1.55, .45],
+  police: [.65, .35], ambulance: [1.1, .4], firetruck: [1.35, .4], humvee: [.85, .8], bradley: [1.25, .8], abrams: [1.05, .75],
+  hover: [.6, .3, .14],
 };
 const VEHICLES = {
   medieval: ['cart', 'farmwagon'], castle: ['cart', 'farmwagon'], japan: ['cart'],
   west: ['wagonhorse', 'stagecoach', 'farmwagon'], victorian: ['carriage', 'stagecoach'],
-  fifties: ['conv50', 'coupe50', 'truck50', 'compact60', 'muscle60', 'roadster60'], nineties: ['hatch90', 'minivan90', 'sedan'],
-  modern: ['sedan00', 'hatch00', 'suv00', 'pickup00', 'coupe00', 'van', 'sedan00', 'hatch00', 'suv00', 'pickup00', 'semi'],
+  fifties: ['conv50', 'coupe50', 'truck50', 'compact60', 'muscle60', 'roadster60'],
   future: ['hover'],
 };
+// Modern and 1990s streets share one mix.
+VEHICLES.modern = VEHICLES.nineties = ['sedan00', 'hatch00', 'suv00', 'pickup00', 'coupe00', 'van', 'sedan', 'hatch90', 'minivan90', 'sedan00', 'suv00', 'pickup00', 'semi'];
+// An emergency vehicle now and then in traffic, station or not (about one in eight).
+VEHICLES.modern.push('police', 'ambulance'); // the same list the 1990s use
+VEHICLES.fifties.push('police'); // ponytail: modern-shaped, swap in period models when there are some
 const SERVICE = { police: ['police'], fire: ['firetruck', 'firetruck', 'ambulance'] };
 const MILITARY = ['humvee', 'humvee', 'bradley', 'abrams'];
 const MOTORED = /fifties|modern|nineties|future/; // vehicles at every kerb, and war brings armour
@@ -94,7 +99,10 @@ async function setup(el) {
       if (!o.isMesh) return;
       o.material.metalness = 0.1;
       o.material.roughness = PROPS[name][1];
-      models[name] = { geometry: o.geometry.applyMatrix4(o.matrixWorld), material: o.material };
+      const geometry = o.geometry.applyMatrix4(o.matrixWorld);
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox; // models are 1 long: the scale is also the length in tiles
+      models[name] = { geometry, material: o.material, scale: PROPS[name][0] / max.y, wide: max.z - min.z };
     });
   });
 
@@ -545,7 +553,9 @@ async function show3d(el, town, roofsOn, light = 'day') {
     const nextTo = id => [at(x + 1, y), at(x - 1, y), at(x, y + 1), at(x, y - 1)].includes(id);
     // Cover sits on the surface it was placed on.
     let surface = tile;
-    if (tile === T.COVER) surface = nextTo(T.ROAD) ? T.ROAD : nextTo(T.PLAZA) ? T.PLAZA : T.GRASS;
+    const L = town.lot, inLot = L && x >= L.x && x < L.x + L.w && y >= L.y && y < L.y + L.h && (tile === T.PLAZA || tile === T.COVER);
+    if (inLot) surface = T.PLAZA;
+    else if (tile === T.COVER) surface = nextTo(T.ROAD) ? T.ROAD : nextTo(T.PLAZA) ? T.PLAZA : T.GRASS;
 
     if (surface === T.WATER) top('water', '#3f7fa8', -0.45);
     else if (surface === T.BRIDGE) {
@@ -559,7 +569,11 @@ async function show3d(el, town, roofsOn, light = 'day') {
       if ((x + y) % 3 === 0) k.box('stone', '#8a8478', X, -1, Z, 0.45, 0.85, 0.45);
     } else if (surface === T.ROAD) top(...(built && era === 'medieval' ? t.ground.paved : t.ground.road));
     else if (surface === T.PATH) top(...t.ground.path, 0.005);
-    else if (surface === T.PLAZA) top(...t.ground.paved, built ? 0.04 : 0.01);
+    else if (inLot) {
+      top(...t.ground.road, 0.01);
+      if ((y - L.y) % 3 === 1 && y < L.y + L.h - 1 && x > L.x && x < L.x + L.w - 1) // painted stall lines
+        for (const at of x === L.x + L.w - 2 ? [x, x + 0.96] : [x]) k.box('paint', '#e8e8e0', at + 0.02, 0.01, Z, 0.04, 0.006, 1.5);
+    } else if (surface === T.PLAZA) top(...t.ground.paved, built ? 0.04 : 0.01);
     else if (surface === T.FLOOR || surface === T.WALL || surface === T.DOOR) top('boards', '#e0c8a8', 0.03);
     else if (surface === T.CRATER) {
       top('dirt', '#5a4634', -0.06);
@@ -599,10 +613,12 @@ async function show3d(el, town, roofsOn, light = 'day') {
       const road = id => id === T.ROAD || id === T.BRIDGE || id === T.COVER;
       const ew = road(at(x - 1, y)) && road(at(x + 1, y)) ? true : road(at(x, y - 1)) && road(at(x, y + 1)) ? false : noise(x, y, 4) < 0.5;
       const station = town.buildings.find(b => b.parking?.[0] === x && b.parking?.[1] === y);
-      const list = station ? SERVICE[station.civic] : war && MOTORED.test(era) && noise(x, y, 2) < 0.4 ? MILITARY : VEHICLES[era];
+      let list = station ? SERVICE[station.civic] : war && MOTORED.test(era) && noise(x, y, 2) < 0.4 ? MILITARY : VEHICLES[era];
+      if (inLot) list = list.filter(n => world.models[n].scale <= 2.2); // nothing longer than a stall
       if (station || MOTORED.test(era) || noise(x, y, 3) < 0.45) {
         const name = list[Math.floor(noise(x, y, 5) * list.length)];
-        parked.push({ name, x: X, z: Z, turn: (ew ? 0 : Math.PI / 2) + (noise(x, y, 7) < 0.5 ? Math.PI : 0) });
+        const flip = noise(x, y, 7) < 0.5 ? Math.PI : 0;
+        parked.push({ name, x: X, z: Z, y: inLot ? 0.012 : surface === T.PLAZA ? 0.045 : 0, turn: (inLot || !ew ? Math.PI / 2 : 0) + flip });
       } else if (noise(x, y, 6) < 0.55) {
         k.shape('planks', '#b08860', geo.barrel, X, 0.38, Z, 0.62, 0.76, 0.62);
         for (const h of [0.14, 0.6]) k.shape('paint', '#3c342c', geo.barrel, X, h, Z, 0.65, 0.06, 0.65);
@@ -671,6 +687,12 @@ async function show3d(el, town, roofsOn, light = 'day') {
   world.group = k.build();
   world.group.userData.era = town.era;
   for (const s of signs) (s.ad === undefined ? civic.sign : civic.wrap)(THREE, world.group, s);
+  // Walk mode collides with the bodies too: they reach past their own tile.
+  town.bodies = parked.map(p => {
+    const { scale, wide } = world.models[p.name], along = scale / 2 - 0.08, across = scale * wide / 2 - 0.08;
+    const [hx, hz] = Math.abs(Math.cos(p.turn)) > 0.5 ? [along, across] : [across, along];
+    return [p.x - hx, p.z - hz, p.x + hx, p.z + hz];
+  });
   // One instanced mesh per model: the shape is stored once however many are parked.
   const pose = new THREE.Object3D(), shade = new THREE.Color(war ? '#5a4c44' : '#ffffff');
   for (const name of Object.keys(world.models)) {
@@ -678,9 +700,9 @@ async function show3d(el, town, roofsOn, light = 'day') {
     if (!here.length) continue;
     const mesh = new THREE.InstancedMesh(world.models[name].geometry, world.models[name].material, here.length);
     here.forEach((p, i) => {
-      pose.position.set(p.x, PROPS[name][2] || 0, p.z);
+      pose.position.set(p.x, p.y + (PROPS[name][2] || 0), p.z);
       pose.rotation.y = p.turn;
-      pose.scale.setScalar(PROPS[name][0]);
+      pose.scale.setScalar(world.models[name].scale);
       pose.updateMatrix();
       mesh.setMatrixAt(i, pose.matrix);
       mesh.setColorAt(i, shade);

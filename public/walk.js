@@ -11,6 +11,11 @@
   const blocked = (town, x, z, roofs) =>
     [-R, R].some(i => [-R, R].some(j => solid(town, Math.floor(x + i), Math.floor(z + j), roofs)));
 
+  // Is (x, z) inside a parked vehicle?
+  const bumps = (town, x, z) => !!town.bodies?.some(([x0, z0, x1, z1]) => x + R > x0 && x - R < x1 && z + R > z0 && z - R < z1);
+  // A body only stops you on the way in, so you can never get stuck inside one.
+  const free = (town, at, x, z, roofs) => !blocked(town, x, z, roofs) && (!bumps(town, x, z) || bumps(town, at.x, at.z));
+
   // The street tile nearest the middle, facing the longest clear view.
   function spawn(town, roofs) {
     let best;
@@ -23,7 +28,7 @@
     return { x: best.x, z: best.z, yaw };
   }
 
-  if (typeof module !== 'undefined') { module.exports = { solid, blocked, spawn }; return; }
+  if (typeof module !== 'undefined') { module.exports = { solid, blocked, spawn, free }; return; }
 
   const keys = new Set(), MOVES = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   let world, town, roofs, el, at, saved, pitch = 0, last = 0, hooked = false;
@@ -46,8 +51,8 @@
     const f = held('w', 'arrowup') - held('s', 'arrowdown'), s = held('d') - held('a');
     const v = SPEED * (held('shift') ? 2 : 1) * dt / (Math.hypot(f, s) || 1);
     const dx = (Math.sin(at.yaw) * f - Math.cos(at.yaw) * s) * v, dz = (Math.cos(at.yaw) * f + Math.sin(at.yaw) * s) * v;
-    if (!blocked(town, at.x + dx, at.z, roofs)) at.x += dx; // one axis at a time, so you slide along walls
-    if (!blocked(town, at.x, at.z + dz, roofs)) at.z += dz;
+    if (free(town, at, at.x + dx, at.z, roofs)) at.x += dx; // one axis at a time, so you slide along walls
+    if (free(town, at, at.x, at.z + dz, roofs)) at.z += dz;
     look();
     requestAnimationFrame(step);
   }
