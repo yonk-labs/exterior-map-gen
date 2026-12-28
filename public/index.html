@@ -3,11 +3,12 @@
 <meta charset="utf-8">
 <title>Town generator</title>
 <style>
-  body { margin: 0; padding: 12px; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
+  body { margin: 0; padding: 12px; box-sizing: border-box; min-height: 100vh; display: flex; flex-direction: column; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
   nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
   canvas { display: block; max-width: 100%; }
-  #view3d { width: 100%; height: calc(100vh - 80px); }
-  #view3d canvas { max-width: none; }
+  #map { align-self: flex-start; }
+  #view3d { flex: 1; min-height: 320px; position: relative; }
+  #view3d canvas { position: absolute; max-width: none; }
   input[type=number] { width: 80px; }
   [hidden] { display: none !important; }
 </style>
@@ -22,6 +23,7 @@
   <button id="next">New town</button>
   <label>Condition <select id="condition"><option value="intact">Intact</option><option value="wartorn">War-torn</option></select></label>
   <label>View <select id="view"><option value="map">Map</option><option value="tactical">Tactical</option><option value="3d">3D</option></select></label>
+  <label id="lightBox" hidden>Light <select id="light"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
   <label id="roofsBox" hidden><input id="roofs" type="checkbox" checked> Roofs</label>
   <button id="save">Export JSON</button>
   <span id="info" role="status"></span>
@@ -94,12 +96,12 @@ function draw2d() {
 
 async function render() {
   const is3d = view.value === '3d';
-  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = !is3d;
+  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = lightBox.hidden = !is3d;
   const count = `${town.buildings.length} buildings`;
   info.textContent = count + (view.value === 'tactical' ? ' · hover to see line of sight' : '');
   if (!is3d) return draw2d();
   try {
-    await show3d(view3d, town, roofs.checked);
+    await show3d(view3d, town, roofs.checked, light.value);
   } catch (e) {
     info.textContent = '3D failed to load (needs the local server, plus internet for three.js): ' + (e.message || e.type);
   }
@@ -110,13 +112,15 @@ function rebuild() {
   render();
 }
 condition.onchange = setting.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
-view.onchange = roofs.onchange = render;
+view.onchange = roofs.onchange = light.onchange = render;
 next.onclick = () => { seed.value = +seed.value + 1; rebuild(); };
 map.onmousemove = e => {
   if (view.value !== 'tactical') return;
   const r = map.getBoundingClientRect();
   const x = Math.floor((e.clientX - r.left) / r.width * town.width), y = Math.floor((e.clientY - r.top) / r.height * town.height);
-  hover = WALKABLE.has(town.tiles[y]?.[x]) ? [x, y] : null;
+  const at = WALKABLE.has(town.tiles[y]?.[x]) ? [x, y] : null;
+  if (String(at) === String(hover)) return; // same tile: nothing to redraw
+  hover = at;
   draw2d();
 };
 save.onclick = () => {
@@ -128,7 +132,7 @@ save.onclick = () => {
 };
 // ?era=future&view=3d opens a specific town.
 for (const [k, v] of new URLSearchParams(location.search)) {
-  const el = { condition, setting, water, size, era, density, type, seed, view }[k];
+  const el = { condition, setting, water, size, era, density, type, seed, view, light }[k];
   if (el) el.value = v;
 }
 rebuild();

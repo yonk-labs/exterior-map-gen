@@ -9,7 +9,12 @@ async function setup(el) {
   const THREE = await import('three');
   const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
   const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.shadowMap.autoUpdate = false; // the town never moves: shadows are redrawn only on rebuild
+  // Draw only when something changed, so a still view costs nothing.
+  let queued = false;
+  const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; renderer.render(scene, camera); }); } };
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -25,6 +30,7 @@ async function setup(el) {
   controls.target.set(36, 0, 28);
   controls.maxPolarAngle = Math.PI * 0.48;
   controls.update();
+  controls.addEventListener('change', draw);
   const sun = new THREE.DirectionalLight('#ffe9c4', 3);
   sun.position.set(80, 55, 55);
   sun.target.position.set(36, 0, 26);
@@ -32,7 +38,8 @@ async function setup(el) {
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, far: 220 });
-  scene.add(sun, sun.target, new THREE.HemisphereLight('#cfe4ff', '#5a4c38', 1));
+  const hemi = new THREE.HemisphereLight('#cfe4ff', '#5a4c38', 1);
+  scene.add(sun, sun.target, hemi);
 
   const loader = new THREE.TextureLoader();
   const materials = new Map(), maps = {};
@@ -53,7 +60,8 @@ async function setup(el) {
   flat('car', { roughness: 0.22, metalness: 0.45, envMapIntensity: 1.6 });
   flat('smoke', { roughness: 1, transparent: true, opacity: 0.28, depthWrite: false });
   flat('fire', { color: '#000000', emissive: '#ff7a18', emissiveIntensity: 2.4 });
-  flat('water', { roughness: 0.05, metalness: 0.4, envMapIntensity: 2 });
+  flat('water', { roughness: 0.12, metalness: 0.4, envMapIntensity: 2, normalMap: maps.concrete.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
+  flat('lamp', { color: '#000000', emissive: '#ffb45a', emissiveIntensity: 1.7 }); // lit windows at night
   flat('glow', { color: '#000000', emissive: '#22e0ff', emissiveIntensity: 2.2 });
   flat('leaf', { roughness: 1, map: leafTexture(THREE), alphaTest: 0.5, side: THREE.FrontSide });
 
@@ -62,32 +70,44 @@ async function setup(el) {
     renderer.setSize(el.clientWidth, el.clientHeight);
     camera.aspect = el.clientWidth / el.clientHeight;
     camera.updateProjectionMatrix();
+    draw();
   };
   new ResizeObserver(resize).observe(el);
   resize();
-  renderer.setAnimationLoop(() => renderer.render(scene, camera));
-  return { THREE, scene, camera, controls, sun, materials, group: null };
+  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, draw, group: null };
 }
 
 // Collects triangles per material. UVs come from world position, projected along the face normal.
-function builder(THREE, materials) {
-  const batches = new Map(), color = new THREE.Color();
-  const batch = m => batches.get(m) || batches.set(m, { p: [], uv: [], c: [] }).get(m);
+function builder(THREE, materials, lit = 0) {
+  const batches = new Map(), colors = new Map();
+  const rgb = t => colors.get(t) || colors.set(t, new THREE.Color(t)).get(t);
+  // One mesh per material per 24-tile square, so whatever is off screen is skipped.
+  const batch = (mat, [x, , z]) => {
+    const key = `${mat} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
+    return batches.get(key) || batches.set(key, { mat, p: [], uv: [], c: [] }).get(key);
+  };
+  const solid = m => !['glass', 'lamp', 'glow', 'fire', 'water', 'smoke'].includes(m);
   function tri(mat, tint, a, b, c) {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map(Math.abs);
     const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
-    const out = batch(mat), s = SCALE[mat] || 2;
+    // At night a share of the panes light up; both triangles of a pane share their first corner.
+    if (mat === 'glass' && lit) {
+      const h = Math.sin(a[0] * 12.9898 + a[1] * 78.233 + a[2] * 37.719) * 43758.5453;
+      if (h - Math.floor(h) < lit) mat = 'lamp';
+    }
+    const out = batch(mat, a), s = SCALE[mat] || 2;
+    const wall = i !== 0 || j !== 2 ? solid(mat) : false;
     [a, b, c].forEach((p, n) => {
-      color.set(Array.isArray(tint) ? tint[n] : tint);
-      out.p.push(...p); out.uv.push(p[i] / s, p[j] / s); out.c.push(color.r, color.g, color.b);
+      const color = rgb(Array.isArray(tint) ? tint[n] : tint);
+      const k = wall ? 0.6 + 0.4 * Math.min(1, Math.max(0, p[1]) / 1.3) : 1; // darker where walls meet the ground
+      out.p.push(...p); out.uv.push(p[i] / s, p[j] / s); out.c.push(color.r * k, color.g * k, color.b * k);
     });
   }
   // A cut-out card with its own lighting normal, visible from both sides.
   function card(mat, tint, c, u, v, n) {
-    const out = batch(mat), len = Math.hypot(...n);
+    const out = batch(mat, c), len = Math.hypot(...n), color = rgb(tint);
     out.n ||= [];
-    color.set(tint);
     const corner = (i, j) => [0, 1, 2].map(a => c[a] + u[a] * i + v[a] * j);
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [1, 1], [1, 1], [-1, -1], [-1, 1]]) {
       out.p.push(...corner(i, j));
@@ -127,7 +147,7 @@ function builder(THREE, materials) {
   }
   function build() {
     const group = new THREE.Group();
-    for (const [mat, { p, uv, c, n }] of batches) {
+    for (const { mat, p, uv, c, n } of batches.values()) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -141,7 +161,7 @@ function builder(THREE, materials) {
     }
     return group;
   }
-  return { tri, quad, box, shape, card, tube, build, Color: THREE.Color };
+  return { tri, quad, box, shape, card, tube, build, night: lit > 0, Color: THREE.Color };
 }
 
 // One building from its footprint and era template.
@@ -207,7 +227,7 @@ function house(k, town, b, i, geo) {
           continue;
         }
         const wy = y + (FH - wh) / 2 + 0.06, trim = t.sills || t.trim;
-        place(t.paper ? 'paint' : 'glass', t.paper || '#6f8aa0', u, wy, ww, wh, 0.05);
+        place(t.paper && !k.night ? 'paint' : 'glass', t.paper || '#6f8aa0', u, wy, ww, wh, 0.05);
         for (const sx of [-1, 0, 1]) place(t.trim[0], t.trim[1], u + sx * ww / 2, wy, sx ? 0.08 : 0.04, wh, 0.1);
         place(t.trim[0], t.trim[1], u, wy + wh * 0.52, ww, 0.04, 0.08);
         place(trim[0], trim[1], u, wy - 0.08, ww + 0.2, 0.09, 0.17);
@@ -432,15 +452,36 @@ function ruin(k, town, b, i) {
   }
 }
 
+// sky top, horizon, sun colour, sun strength, sun height, sky light, ground light, fill, reflections
+const LIGHTS = {
+  day:    ['#4f8ad0', '#d4e4f0', '#ffe9c4', 3.2, 55, '#cfe4ff', '#5a4c38', 1, 0.35],
+  sunset: ['#3c5688', '#f4b07a', '#ff9648', 3.8, 26, '#b4c0ff', '#4a3428', 0.8, 0.3],
+  night:  ['#050a1a', '#1e2c4c', '#90b0ff', 0.9, 48, '#4a5c90', '#16120e', 0.8, 0.12],
+};
+const skies = new Map();
+function sky(THREE, top, horizon) {
+  const key = top + horizon;
+  if (!skies.has(key)) {
+    const c = Object.assign(document.createElement('canvas'), { width: 2, height: 256 }), g = c.getContext('2d');
+    const fill = g.createLinearGradient(0, 0, 0, 256);
+    fill.addColorStop(0, top);
+    fill.addColorStop(0.55, horizon);
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 2, 256);
+    skies.set(key, Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace }));
+  }
+  return skies.get(key);
+}
+
 let loading;
-async function show3d(el, town, roofsOn) {
+async function show3d(el, town, roofsOn, light = 'day') {
   world = await (loading ||= setup(el));
   const { THREE, scene, materials } = world;
   if (world.group) {
     world.group.children.forEach(m => m.geometry.dispose());
     scene.remove(world.group);
   }
-  const k = builder(THREE, materials), t = TEMPLATES[town.era], era = town.era;
+  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0), t = TEMPLATES[town.era], era = town.era;
   const geo = {
     spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
     cone: new THREE.ConeGeometry(0.5, 1, 9),
@@ -575,12 +616,12 @@ async function show3d(el, town, roofsOn) {
     if (tile === T.PLAZA && !['medieval', 'castle', 'west'].includes(era) && at(x - 1, y) !== T.PLAZA && at(x, y - 1) !== T.PLAZA) {
       if (era === 'japan') { // stone lantern
         k.box('stone', '#c8c4b8', X - 0.3, 0, Z - 0.3, 0.18, 0.7, 0.18);
-        k.box('paint', '#f8d890', X - 0.3, 0.7, Z - 0.3, 0.3, 0.28, 0.3);
+        k.box(k.night ? 'lamp' : 'paint', '#f8d890', X - 0.3, 0.7, Z - 0.3, 0.3, 0.28, 0.3);
         k.shape('stone', '#a8a498', geo.spire, X - 0.3, 1.14, Z - 0.3, 0.62, 0.32, 0.62);
         return;
       }
       k.box('paint', '#2c2e32', X - 0.3, 0, Z - 0.3, 0.09, 2.1, 0.09);
-      k.box(era === 'future' ? 'glow' : 'paint', era === 'future' ? '#5ff0ff' : '#f8e0a0', X - 0.3, 2.1, Z - 0.3, 0.24, 0.24, 0.24);
+      k.box(era === 'future' ? 'glow' : k.night ? 'lamp' : 'paint', era === 'future' ? '#5ff0ff' : '#f8e0a0', X - 0.3, 2.1, Z - 0.3, 0.24, 0.24, 0.24);
     }
 
     const wallOfRuin = roofsOn && war && (tile === T.WALL || tile === T.DOOR) && town.buildings.some(b => b.ruined && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
@@ -612,10 +653,16 @@ async function show3d(el, town, roofsOn) {
 
   world.group = k.build();
   scene.add(world.group);
-  const sky = war ? '#9a948c' : '#a9cbe6';
-  scene.background.set(sky);
-  scene.fog.color.set(sky);
-  world.sun.intensity = war ? 2 : 3;
+  let [top, horizon, sunColor, strength, height, skyLight, groundLight, fill, reflect] = LIGHTS[light] || LIGHTS.day;
+  if (war && light !== 'night') { top = '#6e6a68'; horizon = light === 'sunset' ? '#b08468' : '#a8a29a'; strength *= 0.65; }
+  scene.background = sky(THREE, top, horizon);
+  scene.fog.color.set(horizon);
+  scene.environmentIntensity = reflect;
+  world.sun.color.set(sunColor);
+  world.sun.intensity = strength;
+  world.hemi.color.set(skyLight);
+  world.hemi.groundColor.set(groundLight);
+  world.hemi.intensity = fill;
   const size = `${town.width}x${town.height}`;
   if (world.size !== size) { // reframe only when the map itself changes size
     world.size = size;
@@ -625,11 +672,14 @@ async function show3d(el, town, roofsOn) {
     camera.updateProjectionMatrix();
     controls.target.set(36 * f, 0, 28 * f);
     controls.update();
-    sun.position.set(80 * f, 55 * f, 55 * f);
     sun.target.position.set(36 * f, 0, 26 * f);
     Object.assign(sun.shadow.camera, { left: -55 * f, right: 55 * f, top: 55 * f, bottom: -55 * f, far: 220 * f });
     sun.shadow.camera.updateProjectionMatrix();
     scene.fog.near = 130 * f;
     scene.fog.far = 330 * f;
   }
+  const f = town.width / 72;
+  world.sun.position.set(80 * f, height * f, 55 * f);
+  world.renderer.shadowMap.needsUpdate = true;
+  world.draw();
 }
