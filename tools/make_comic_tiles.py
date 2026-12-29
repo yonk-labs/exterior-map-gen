@@ -8,10 +8,11 @@ from PIL import Image, ImageOps
 SHEETS = {
     'ground': ('grass', 'pave', 'asphalt', 'water'), 'walls': ('redbrick', 'ochre', 'bluebrick', 'limestone'), 'roofs': ('tar', 'steel', 'shingle', 'planks'),
     'med_ground': ('cobble', 'dirt', 'thatch', 'slate'), 'med_walls': ('plaster', 'castle', 'field', 'oak'),
+    'jp': ('kawara', 'shikkui', 'cedar', 'sand'),
     'fut_walls': ('hull', 'navy', 'copper', 'teal'), 'fut_ground': ('hexpave', 'road', 'solar', 'mint'),
 }
-ORGANIC = {'grass', 'asphalt', 'water', 'tar', 'dirt', 'plaster'}  # no straight pattern, so edges can be cross-faded
-ROWS = {'thatch', 'slate'}  # overlapping rows: never turned upside down
+ORGANIC = {'grass', 'asphalt', 'water', 'tar', 'dirt', 'plaster', 'shikkui', 'sand'}  # no straight pattern, so edges can be cross-faded
+ROWS = {'thatch', 'slate', 'kawara'}  # overlapping rows: never turned upside down
 
 def blend(a, width=48):
     """Fade each edge into the opposite one so the tile repeats without a seam."""

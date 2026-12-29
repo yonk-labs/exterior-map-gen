@@ -7,7 +7,7 @@ const BLOCKS_SIGHT = new Set([T.WALL, T.DOOR, T.TREE, T.RAMPART]); // doors coun
 // Landmark names run in the same order as SIZES. floors = [min, max].
 // A drawn era is its base era drawn differently: same streets, names and buildings.
 // The value is the prefix of its own textures (c_ comic, t_ toon, e_ cel).
-const DRAWN = { comic: 'c', comicmedieval: 'c', comicfuture: 'c', toon: 't', cel: 'e' };
+const DRAWN = { comic: 'c', comicmedieval: 'c', comicjapan: 'c', comicfuture: 'c', toon: 't', cel: 'e' };
 const BASE = { toon: 'modern', cel: 'comic' };
 const baseEra = era => BASE[era] || era.replace(/^comic(?=.)/, '');
 const PLAYER_COLOURS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#ec407a',
@@ -47,6 +47,7 @@ const ERAS = {
   future:    { floors: [2, 5], names: ['Cantina', 'Shrine', 'Fabricator', 'Depot', 'Council'] },
 };
 ERAS.comicmedieval = ERAS.medieval;
+ERAS.comicjapan = ERAS.japan;
 ERAS.comicfuture = ERAS.future;
 ERAS.toon = ERAS.modern;
 ERAS.cel = ERAS.comic;

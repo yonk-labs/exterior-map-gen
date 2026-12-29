@@ -78,6 +78,7 @@ const THEMES = {
   comicfuture: ['#58c0a0','#4a5a70','#c8c0d8','#e8e4d8','#2e4a78','#f2a23c','#28806a','#3c98c8','#d87838','#d8d0e0','#58b898','#8ef0d8','#f0a83c','#607090','#8a827a','#5a4a3a'],
   toon:      ['#7cc850','#6a7080','#f0dcb0','#d89a58','#c04838','#ffc83c','#3a9a48','#3ab0e0','#b87840','#f4d8ac','#c8c850','#fff4dc','#e04838','#98a0a8','#b8a890','#705a48'],
   cel:       ['#8ab850','#6a7282','#e8cca0','#c89058','#b84830','#f2b83c','#3a7a40','#3a90c0','#a8703c','#ecd0a4','#c0b048','#f4ead2','#d04030','#8a8a90','#a89880','#6a5a50'],
+  comicjapan: ['#8ec04a','#d8c090','#d8c8a0','#c89058','#3c3430','#e8584c','#e888ac','#3c88b8','#a83c28','#c8c0a8','#90b848','#6a3a28','#8a5a30','#8a8680','#a89880','#6a5a50'],
   comic:     ['#8ec04a','#7a8290','#f2d0a4','#c89058','#a83c28','#f2c23c','#2f7a3a','#3c88b8','#a8703c','#f0d2a8','#b8b048','#f4ead2','#c8342c','#8a8a90','#a89880','#6a5a50'],
   modern:    ['#6a9150','#45474b','#a9a9a4','#b9a78d','#8d8f93','#e7c65a','#35602f','#3d78a8','#5a5c60','#bdbbb4','#8aa35a','#d8d8d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
   fifties:   ['#6a9150','#4c4e52','#b4b0a4','#c0a888','#9a8a80','#e7a85a','#35602f','#3d78a8','#6a6460','#c8c4b8','#8aa35a','#e8e0d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
@@ -91,7 +92,7 @@ const civicBoxes = [...document.querySelectorAll('[name=civic]')];
 for (let n = 1; n <= 16; n++) players.add(new Option(n, n));
 
 for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [water, WATERS, 'none'], [size, Object.keys(SIZE_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
-  const names = { toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
+  const names = { comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
   list.forEach(v => el.add(new Option(names[v] || v[0].toUpperCase() + v.slice(1), v)));
   el.value = value;
 }
@@ -104,6 +105,7 @@ function comicFills(size, look) {
     toon: city('t'), cel: city('e'),
     comic: city('c'),
     comicmedieval: { c_grass: [T.GRASS], c_dirt: [T.ROAD, T.PATH], c_cobble: [T.PLAZA], c_water: [T.WATER], c_planks: [T.FLOOR, T.BRIDGE], c_castle: [T.WALL] },
+    comicjapan: { c_grass: [T.GRASS], c_sand: [T.ROAD, T.PATH], c_cobble: [T.PLAZA], c_water: [T.WATER], c_planks: [T.FLOOR, T.BRIDGE], c_cedar: [T.WALL] },
     comicfuture: { c_grass: [T.GRASS], c_road: [T.ROAD], c_hexpave: [T.PATH, T.PLAZA, T.FLOOR, T.BRIDGE], c_water: [T.WATER], c_navy: [T.WALL] },
   }[look];
   const fills = {};
@@ -123,7 +125,7 @@ function draw2d() {
   map.style.maxWidth = gridKind.value === 'off' ? '' : 'none'; // and shrinking to fit would undo it: scroll instead
   map.width = town.width * S; map.height = town.height * S;
   const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
-  const comic = town.era in DRAWN, cars = comic && town.era !== 'comicmedieval' && town.setting !== 'alley';
+  const comic = town.era in DRAWN, cars = comic && /comic|modern|future/.test(baseEra(town.era)) && town.setting !== 'alley';
   const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); if (comic && !fill.startsWith?.('rgb')) ink(1.5); };
   const ink = width => { ctx.lineWidth = width; ctx.strokeStyle = '#1a1018'; ctx.stroke(); };
   const drawn = comic ? comicFills(S, town.era) : {};

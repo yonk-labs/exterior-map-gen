@@ -34,6 +34,7 @@ const SCALE = { brick: 2.6, stone: 2.8, plaster: 3, timber: 2, planks: 2, boards
   // drawn comic tiles, loaded only for that era
   c_grass: 5, c_pave: 4, c_asphalt: 5, c_water: 5, c_redbrick: 2.6, c_ochre: 2.6, c_bluebrick: 2.6, c_limestone: 3, c_tar: 4, c_steel: 3, c_shingle: 2.4, c_planks: 2.6,
   c_cobble: 3, c_dirt: 4, c_thatch: 3, c_slate: 2.4, c_plaster: 4, c_castle: 3, c_field: 2.8, c_oak: 2.6,
+  c_kawara: 2.4, c_shikkui: 4, c_cedar: 2.6, c_sand: 4,
   c_hull: 3.2, c_navy: 3.2, c_copper: 3.2, c_teal: 3, c_hexpave: 4, c_road: 5, c_solar: 3, c_mint: 4 };
 // The toon and cel sets repeat the comic city's tiles under their own prefix.
 const REDRAWN = ['grass', 'pave', 'asphalt', 'water', 'redbrick', 'ochre', 'bluebrick', 'limestone', 'tar', 'steel', 'shingle', 'planks'];
@@ -43,6 +44,8 @@ const SWAPS = {
   comic: { grass: 'c_grass', water: 'c_water', concrete: 'c_pave', boards: 'c_planks' },
   comicmedieval: { grass: 'c_grass', water: 'c_water', boards: 'c_planks', planks: 'c_planks', timber: 'c_oak', plaster: 'c_plaster',
     stone: 'c_castle', ashlar: 'c_castle', rubble: 'c_field', brick: 'c_redbrick', cobble: 'c_cobble', paving: 'c_cobble', dirt: 'c_dirt', thatch: 'c_thatch', slate: 'c_slate', tile: 'c_shingle' },
+  comicjapan: { grass: 'c_grass', water: 'c_water', tile: 'c_kawara', slate: 'c_kawara', thatch: 'c_thatch', plaster: 'c_shikkui', boards: 'c_cedar', planks: 'c_planks',
+    timber: 'c_oak', stone: 'c_castle', ashlar: 'c_castle', rubble: 'c_field', cobble: 'c_cobble', paving: 'c_cobble', dirt: 'c_sand' },
   comicfuture: { grass: 'c_grass', water: 'c_water', composite: 'c_hull', concrete: 'c_hull', graphite: 'c_navy', copper: 'c_copper', slats: 'c_copper',
     ceramic: 'c_teal', hex: 'c_teal', paving: 'c_hexpave', asphalt: 'c_road', solar: 'c_solar', metal: 'c_mint', boards: 'c_hexpave' },
   toon: { grass: 't_grass', water: 't_water', concrete: 't_pave', paving: 't_pave', asphalt: 't_asphalt', boards: 't_planks', brick: 't_redbrick', redbrick: 't_redbrick',
