@@ -39,12 +39,19 @@ async function setup(el) {
   renderer.shadowMap.autoUpdate = false; // the town never moves: shadows are redrawn only on rebuild
   // Draw only when something changed, so a still view costs nothing.
   let queued = false;
+  // Grass and flowers thin out with distance: all of them close up, few from far above, where a blade is under a pixel.
+  const thin = () => scene.traverse(m => {
+    if (!m.userData.full) return;
+    const far = Math.max(1, camera.position.distanceTo(m.boundingSphere.center) - m.boundingSphere.radius);
+    m.count = Math.round(m.userData.full * Math.max(m.userData.floor, Math.min(1, 12 / far)));
+  });
   const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; renderer.render(scene, camera); }); } };
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   el.append(renderer.domElement);
   const scene = new THREE.Scene();
+  scene.onBeforeRender = thin; // inside render, so no path can skip it
   scene.background = new THREE.Color('#a9cbe6');
   scene.fog = new THREE.Fog('#a9cbe6', 130, 330);
   const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 500);
@@ -149,11 +156,17 @@ async function setup(el) {
   };
   new ResizeObserver(resize).observe(el);
   resize();
-  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, draw, group: null };
+  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, draw, texture, group: null };
 }
 
 // Collects triangles per material. UVs come from world position, projected along the face normal.
-function builder(THREE, materials, lit = 0, low = false) {
+function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 'lush') {
+  const planted = new Map(); // 'kind chunkX chunkZ' -> placements
+  function plant(kind, x, z, size, turn, tint) {
+    const key = `${kind} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
+    if (!planted.has(key)) planted.set(key, []);
+    planted.get(key).push([x, z, size, turn, tint]);
+  }
   const batches = new Map(), colors = new Map();
   const rgb = t => colors.get(t) || colors.set(t, new THREE.Color(t)).get(t);
   // One mesh per material per 24-tile square, so whatever is off screen is skipped.
@@ -235,9 +248,25 @@ function builder(THREE, materials, lit = 0, low = false) {
       mesh.receiveShadow = true;
       group.add(mesh);
     }
+    const at = new THREE.Object3D(), color = new THREE.Color();
+    for (const [key, list] of planted) {
+      const mesh = new THREE.InstancedMesh(plants.geometry[key.split(' ')[0]], plants.material, list.length);
+      const order = v => Math.sin(v[0] * 12.9898 + v[1] * 78.233) * 43758.5453 % 1;
+      list.sort((a, b) => order(a) - order(b));
+      list.forEach(([x, z, size, turn, tint], i) => {
+        at.position.set(x, 0, z); at.rotation.y = turn; at.scale.setScalar(size); at.updateMatrix();
+        mesh.setMatrixAt(i, at.matrix);
+        mesh.setColorAt(i, color.set(tint));
+      });
+      mesh.receiveShadow = true; // too small to be worth casting one
+      mesh.computeBoundingSphere(); // so off-screen patches are skipped
+      mesh.userData.full = list.length;
+      mesh.userData.floor = key.startsWith('clump ') ? 0.08 : 0.4; // flowers stay: their colour carries further
+      group.add(mesh);
+    }
     return group;
   }
-  return { tri, quad, box, shape, card, tube, build, low, night: lit > 0, Color: THREE.Color };
+  return { tri, quad, box, shape, card, tube, build, low, plant, plants, bare: grass === 'off', night: lit > 0, Color: THREE.Color };
 }
 
 // One building from its footprint and era template.
@@ -553,7 +582,7 @@ function environment(THREE, renderer, top, horizon) {
 }
 
 let loading, latest = 0;
-async function show3d(el, town, roofsOn, light = 'day', level = 'high') {
+async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush') {
   const low = level === 'low';
   const ticket = ++latest;
   world = await (loading ||= setup(el));
@@ -566,7 +595,12 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high') {
     world.group.children.forEach(m => m.isInstancedMesh ? m.dispose() : m.userData.shared || m.geometry.dispose()); // models and signs are reused
     scene.remove(world.group);
   }
-  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low), t = TEMPLATES[town.era], era = town.era;
+  if (grass === 'lush' && !world.plants) {
+    const [map, normalMap, roughnessMap] = await Promise.all(['color', 'normal', 'rough'].map(f => world.texture('foliage', f)));
+    map.colorSpace = THREE.SRGBColorSpace;
+    world.plants ||= plantShapes(THREE, { map, normalMap, roughnessMap });
+  }
+  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass), t = TEMPLATES[town.era], era = town.era;
   const geo = {
     spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
     cone: new THREE.ConeGeometry(0.5, 1, 9),
@@ -636,7 +670,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high') {
       const mat = era === 'west' ? 'dirt' : 'grass';
       k.tri(mat, [c[0], c[1], c[2]], [x, 0, y], [x, 0, y + 1], [x + 1, 0, y + 1]);
       k.tri(mat, [c[0], c[2], c[3]], [x, 0, y], [x + 1, 0, y + 1], [x + 1, 0, y]);
-      if (!k.low && surface === T.GRASS && tile !== T.TREE && tile !== T.RAMPART) tufts(k, era, rng(x, y), x, y);
+      if (surface === T.GRASS && tile !== T.TREE && tile !== T.RAMPART) tufts(k, era, rng(x, y), x, y);
     }
     // Banks under anything bordering water.
     if (surface !== T.WATER && surface !== T.BRIDGE && nextTo(T.WATER)) k.box('stone', '#8a8478', X, -0.6, Z, 1, 0.59, 1);

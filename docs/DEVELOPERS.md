@@ -30,6 +30,7 @@ The generator uses its own seeded random numbers, so a seed repeats exactly. Add
 - All static geometry is merged into one mesh per material per 24-tile square.
 - Vehicles are instanced: one stored copy per model.
 - Nothing renders unless something changed, and shadows are computed once per town.
+- Lush grass and flowers are instanced too (`plantShapes` and `meadow` in `scenery.js`). Just before each render, distant patches draw fewer of them.
 
 ## Tests
 

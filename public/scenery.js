@@ -81,8 +81,107 @@ function tree(k, geo, era, rand, x, z) {
   crown(k, rand, palette, top[0], 1.85 * s, top[2], 0.8 * s, 0.65 * s, k.low ? 12 : 34, (k.low ? 1.05 : 0.68) * s); // Low: fewer, bigger leaf cards
 }
 
+// The plants High quality draws: one stored copy of each, repeated across the map.
+function plantShapes(THREE, maps) {
+  const make = build => {
+    const p = [], c = [], n3 = [], uvs = [], color = new THREE.Color();
+    const tri = (points, tints, uv) => {
+      // the true face, leaned towards the sky: enough shape for the maps to catch light, never black
+      const [a, b, d] = points, e = b.map((v, i) => v - a[i]), f = d.map((v, i) => v - a[i]);
+      const face = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+      const size = Math.hypot(...face) || 1, side = face[1] < 0 ? -1 : 1;
+      const lean = face.map((v, i) => v / size * side * 0.6 + (i === 1 ? 0.75 : 0)), len = Math.hypot(...lean);
+      points.forEach((v, i) => { p.push(...v); uvs.push(...uv[i]); n3.push(...lean.map(q => q / len)); color.set(tints[i]); c.push(color.r, color.g, color.b); });
+    };
+    let n = 0;
+    const rand = () => (Math.sin(++n * 91.7) * 43758.5453 % 1 + 1) % 1; // fixed shapes, no seed needed
+    // a bent blade: two segments, darker at the root
+    const blade = (x, z, a, h, lean, w, low, mid, tip) => {
+      const c0 = Math.cos(a), s0 = Math.sin(a), at = (out, y, half) => [-half, half].map(d => [x + c0 * out - s0 * d, y, z + s0 * out + c0 * d]);
+      const [a0, b0] = at(0, 0, w), [a1, b1] = at(lean * 0.35, h * 0.65, w * 0.65), [t] = at(lean, h, 0);
+      const la = [0, 0], lb = [0.5, 0], ha = [0.09, 0.65], hb = [0.41, 0.65], end = [0.25, 1]; // left half of the foliage maps
+      tri([a0, b0, b1], [low, low, mid], [la, lb, hb]); tri([a0, b1, a1], [low, mid, mid], [la, hb, ha]); tri([a1, b1, t], [mid, mid, tip], [ha, hb, end]);
+    };
+    // a flower head seen mostly from above: petals around a raised centre
+    const head = (x, y, z, r, petals, petal, centre) => {
+      const heart = [0.75, 0], one = [0.55, 0.8], point = [0.75, 1], two = [0.95, 0.8]; // right half of the maps
+      for (let i = 0; i < petals; i++) {
+        const a = i / petals * Math.PI * 2, b = a + Math.PI * 2 / petals;
+        const rim = (t, m) => [x + Math.cos(t) * r * m, y + r * 0.55 * m, z + Math.sin(t) * r * m]; // cupped, to show from eye height
+        tri([[x, y, z], rim(a, 0.75), rim((a + b) / 2, 1.15)], [centre, petal, petal], [heart, one, point]);
+        tri([[x, y, z], rim((a + b) / 2, 1.15), rim(b, 0.75)], [centre, petal, petal], [heart, point, two]);
+        tri([[x, y + r * 0.6, z], [x + Math.cos(a) * r * 0.3, y + r * 0.2, z + Math.sin(a) * r * 0.3], [x + Math.cos(b) * r * 0.3, y + r * 0.2, z + Math.sin(b) * r * 0.3]], [centre, centre, centre], [one, point, two]);
+      }
+    };
+    build({ blade, head, rand });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(n3, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    return g;
+  };
+  // tints are multiplied by each clump's own colour, so blades are drawn in greys here
+  const clump = make(({ blade, rand }) => {
+    for (let i = 0; i < 9; i++) {
+      const a = rand() * Math.PI * 2, r = rand() * 0.09;
+      blade(Math.cos(a) * r, Math.sin(a) * r, a + (rand() - 0.5), 0.07 + rand() * 0.11, 0.02 + rand() * 0.07, 0.014 + rand() * 0.008, '#6a6a6a', '#c8c8c8', '#ffffff');
+    }
+  });
+  const flower = (petals, r, petal, centre, stems = 3) => make(({ blade, head, rand }) => {
+    for (let i = 0; i < stems; i++) {
+      const x = (rand() - 0.5) * 0.14, z = (rand() - 0.5) * 0.14, h = 0.11 + rand() * 0.07;
+      blade(x, z, rand() * 6.3, h, 0.01, 0.006, '#3c5c24', '#5c8430', '#6c9838');
+      blade(x, z, rand() * 6.3, h * 0.55, 0.05, 0.016, '#3c5c24', '#5c8430', '#78a840'); // leaf
+      head(x + 0.008, h, z, r * (0.8 + rand() * 0.4), petals, petal, centre);
+    }
+  });
+  const spike = make(({ blade, head, rand }) => {
+    for (let i = 0; i < 4; i++) {
+      const x = (rand() - 0.5) * 0.14, z = (rand() - 0.5) * 0.14, h = 0.14 + rand() * 0.08;
+      blade(x, z, rand() * 6.3, h, 0.015, 0.006, '#3c5c24', '#5c8430', '#6c9838');
+      for (let j = 0; j < 4; j++) head(x + 0.012, h - j * 0.022, z, 0.014 + j * 0.003, 3, j % 2 ? '#7a5cc8' : '#9a7ae0', '#5a3ca0');
+    }
+  });
+  const material = new THREE.MeshStandardMaterial({ ...maps, vertexColors: true, side: THREE.DoubleSide, roughness: 1 });
+  // three flips the normal on back faces; keep the skyward one, and build the normal map's frame on it
+  material.onBeforeCompile = shader => shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+    `#include <normal_fragment_begin>
+    normal = normalize(vNormal);
+    #ifdef USE_NORMALMAP_TANGENTSPACE
+      tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv);
+    #endif`);
+  return {
+    material,
+    geometry: {
+      clump, spike, daisy: flower(9, 0.042, '#fbf7ea', '#f0b820'), poppy: flower(5, 0.046, '#d8402c', '#2a1c18'),
+      buttercup: flower(5, 0.028, '#f8d424', '#e09818', 5), pink: flower(6, 0.036, '#f08cb8', '#fbe070'),
+      glow: flower(6, 0.03, '#70f0ff', '#e8ffff'),
+    },
+  };
+}
+
+// High quality: patchy meadow, with flowers growing in drifts.
+function meadow(k, era, rand, x, z) {
+  const noise = (a, b) => (Math.sin(x * a + z * b) + Math.sin(z * a * 1.3 - x * b * 0.7) + Math.sin((x + z) * (a + b) * 0.4)) / 3;
+  const lush = noise(0.37, 0.21), dry = era === 'west';
+  const greens = dry ? ['#c8b068', '#a89458', '#b8a86c'] : era === 'future' ? ['#70d0a8', '#58b89c', '#8ce0bc'] : ['#86b044', '#9cc250', '#6c9a38', '#b0c45c'];
+  const clumps = dry ? (rand() < 0.3 ? 2 : 0) : Math.round(7 + lush * 3);
+  for (let i = 0; i < clumps; i++) {
+    const size = (dry ? 0.9 : 1 + lush * 0.4) * (0.75 + rand() * 0.55);
+    k.plant('clump', x + rand(), z + rand(), size, rand() * 6.3, greens[Math.floor(rand() * greens.length)]);
+  }
+  const drift = noise(0.53, -0.44);
+  const kinds = dry ? ['poppy', 'buttercup'] : era === 'future' ? ['glow', 'spike'] : era === 'japan' ? ['pink', 'daisy', 'spike'] : ['daisy', 'buttercup', 'poppy', 'spike', 'pink'];
+  const kind = kinds[Math.floor((noise(0.11, 0.09) + 1) * 7) % kinds.length];
+  const count = drift > (dry ? 0.6 : 0.18) ? 2 + Math.floor(rand() * 3) : rand() < (dry ? 0.02 : 0.12) ? 1 : 0;
+  for (let i = 0; i < count; i++) k.plant(kind, x + rand(), z + rand(), 0.8 + rand() * 0.45, rand() * 6.3, '#ffffff');
+}
+
 // Blades, and the odd flower, on a grass tile.
 function tufts(k, era, rand, x, z) {
+  if (k.bare) return;
+  if (k.plants) return meadow(k, era, rand, x, z);
   const dry = era === 'west';
   const count = dry ? (rand() < 0.25 ? 2 : 0) : 5;
   for (let i = 0; i < count; i++) {
@@ -117,7 +216,8 @@ function field(k, geo, era, rand, tiles, set) {
       }
     } else if (crop === 'pasture') {
       ground('grass', '#d8e8a8', 0.005);
-      tufts(k, era, rand, x, y);
+      let n = x * 7919 + y * 1049;
+      tufts(k, era, () => (Math.sin(++n) * 43758.5453 % 1 + 1) % 1, x, y);
     } else if (crop === 'hydro') {
       ground('metal', '#a8b8c8', 0.005);
       k.box('metal', '#e0e8f0', X, 0, Z, 0.95, 0.18, 0.55);

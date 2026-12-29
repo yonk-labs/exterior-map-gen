@@ -95,4 +95,13 @@ save('solar', paint(rgb('#1c2f63'), 0.85 + r * 0.3 + noise(96) * 0.1, seam | wir
 # red brick with pale mortar
 seam, r, u, v = panels(8, 16, 4)
 save('redbrick', paint(rgb('#9c4a36'), 0.75 + r * 0.45 + noise(96) * 0.15, seam, rgb('#c9bca8')), 1.0 - seam + noise(64) * 0.3, 0.8 + noise(32) * 0.15)
+# foliage for High grass and flowers: left half a blade (midrib, parallel veins), right half a petal (finer, softer)
+u, v = (x % (N // 2)) / (N // 2), 1 - y / N
+left = x < N // 2
+midrib = np.exp(-((u - 0.5) / 0.035) ** 2)
+veins = np.abs(np.sin(u * np.pi * np.where(left, 9, 17)))
+grain = noise(64) * 0.5 + noise(192) * 0.5
+height = np.where(left, veins * 0.35 + midrib, veins * 0.2) + grain * 0.15
+tone = np.where(left, 214 + veins * 26 + midrib * 40 + grain * 22 - 16, 238 + veins * 14 + grain * 8 - 6)
+save('foliage', np.dstack([tone] * 3), height, np.where(left, 0.42 + grain * 0.2 + veins * 0.08, 0.62 + grain * 0.12), 4)
 print('textures written')

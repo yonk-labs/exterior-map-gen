@@ -39,6 +39,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | View | Map, Tactical, 3D | |
 | Light (3D) | Day, Sunset, Night | |
 | Quality (3D) | Auto, High, Medium, Low | See below |
+| Grass & flowers (3D) | Auto, Lush (PBR), Simple, Off | See below |
 | Roofs (3D) | on, off | Off shows the floor plans |
 | Walk (3D) | on, off | Street-level view |
 
@@ -73,10 +74,13 @@ Walls, doors, trees and town walls block sight. Fences, water, parked vehicles a
 |---|---|
 | High | Nothing |
 | Medium | Lighter vehicle models, flat textures (no bumps or shine), softer shadows, slightly softer picture |
-| Low | All of Medium's, plus no shadows, no grass tufts, no window sills or shutters, simpler trees |
+| Low | All of Medium's, plus no shadows, no grass plants (unless you choose them), no window sills or shutters, simpler trees |
 
 **Auto** is Low on touch devices and High elsewhere. On a Huge modern big city, High draws about 605,000 triangles.
 Setting **Vehicles** to 10% cuts more on top of any level.
+
+**Grass & flowers** can be chosen on its own. **Lush** has curved grass clumps and flowers with PBR textures, thinning out with distance.
+**Simple** has plain grass blades, and **Off** leaves the ground texture only. **Auto** follows Quality: Lush on High, Simple on Medium, Off on Low.
 
 ## Walk mode
 
@@ -140,6 +144,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `grid` | `off square hex` |
 | `walk` | `1` |
 | `quality` | `auto high medium low` |
+| `plants` | `auto lush simple off` |
 | `vehicles` | `1 0.5 0.1` |
 | `civic` | any of `church,court,police,fire` (empty for none) |
 | `neighborhoods` | `0` turns them off |
