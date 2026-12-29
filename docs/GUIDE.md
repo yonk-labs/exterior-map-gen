@@ -24,7 +24,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
@@ -57,6 +57,10 @@ Chances on Auto (lower on Small maps):
 | Big city | 80% | 80% | 95% | 90% |
 
 Names follow the era: the police station is a *Jail* in the West, a *Guardhouse* in a castle town and *Security* in the future.
+
+## Street and alley battles
+
+Long narrow maps to fight through from one end to the other: team A starts at the west end, team B at the east. A **street** is 6 tiles wide with sidewalks; an **alley** is 4 wide. The corridor bends every dozen or so tiles, so nobody can shoot its whole length, and the back yards are fenced off. **Size** changes the length. **River**, **Canals** and **Lake** become bridges to fight over, and **Coast** adds a waterfront. **Layout: Crossroads** adds a cross street. In **War-torn** maps only front walls fall. **Walk** starts at team A's end.
 
 ## Views
 
@@ -135,7 +139,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | Parameter | Values |
 |---|---|
 | `era` | `medieval castle japan west victorian fifties nineties comic comicmedieval comicfuture modern future` |
-| `setting` | `rural town downtown city` |
+| `setting` | `rural town downtown city street alley` |
 | `water` | `none river canals lake coast` |
 | `size` | `small standard large huge` |
 | `density` | `low medium high` |

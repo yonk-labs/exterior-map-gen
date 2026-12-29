@@ -18,6 +18,10 @@
 
   // The street tile nearest the middle, facing the longest clear view.
   function spawn(town, roofs) {
+    if (town.setting === 'street' || town.setting === 'alley') { // start at the west end, facing down it
+      const [x, y] = town.spawns.A[0];
+      return { x: x + 0.5, z: y + 0.5, yaw: Math.PI / 2 };
+    }
     let best;
     town.tiles.forEach((row, y) => row.forEach((t, x) => {
       const d = Math.hypot(x - town.width / 2, y - town.height / 2);

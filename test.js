@@ -206,6 +206,29 @@ for (const era of ['modern', 'west', 'medieval']) {
     assert(Math.hypot(players[0][0] - players[1][0], players[0][1] - players[1][1]) > Math.hypot(W, H) * 0.6, `${id}: players 1 and 2 too close`);
     checked++;
   }
-  assert(tightest >= 6, `starts only ${tightest.toFixed(1)} tiles apart`);
+  assert(tightest >= 4, `starts only ${tightest.toFixed(1)} tiles apart`); // alleys are narrow, so 16 stand closer there
   console.log(`ok: 16 player starts on ${checked} towns, never closer than ${tightest.toFixed(1)} tiles`);
+}
+
+// Street and alley: teams at opposite ends, a way through, and no shot from one end to the other.
+{
+  let checked = 0;
+  for (const setting of ['street', 'alley']) for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const size in SIZE_AREA) for (const condition of ['intact', 'wartorn']) for (const type of TYPES) for (let seed = 1; seed <= 3; seed++) {
+    const town = generate({ seed, era, water, setting, size, type, condition }), { tiles, width: W, height: H, spawns } = town;
+    const id = `${setting} ${seed} ${era} ${water} ${size} ${type} ${condition}`;
+    assert(W >= H * 2, `${id}: not long and narrow`);
+    assert(spawns.A.every(([x]) => x < 10) && spawns.B.every(([x]) => x > W - 11), `${id}: teams not at the ends`);
+    const seen = new Set(), todo = [spawns.A[0]];
+    while (todo.length) {
+      const [x, y] = todo.pop();
+      if (seen.has(y * W + x) || !WALKABLE.has(tiles[y]?.[x])) continue;
+      seen.add(y * W + x);
+      todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    for (const [x, y] of spawns.B) assert(seen.has(y * W + x), `${id}: no way through`);
+    assert(![...seen].some(i => tiles[Math.floor(i / W)][i % W] === T.GRASS), `${id}: a way round behind the buildings`);
+    for (const a of spawns.A) for (const b of spawns.B) assert(!lineOfSight(town, ...a, ...b), `${id}: can shoot end to end`);
+    checked++;
+  }
+  console.log(`ok: ${checked} street and alley maps run end to end with no long shot`);
 }

@@ -61,13 +61,16 @@ const SETTINGS = {
   town:     {},
   downtown: { grid: true, street: 2, bw: 14, bh: 14, lot: [5, 8], tall: 0.6, fill: { low: 0.55, medium: 0.8, high: 1 } },
   city:     { grid: true, street: 3, bw: 20, bh: 14, lot: [6, 10], tall: 1, fill: { low: 0.65, medium: 0.85, high: 1 } },
+  // Long narrow battle maps: one corridor with buildings down both sides, fought from end to end.
+  street:   { strip: { depth: 7, road: 6, walk: 1 }, tall: 0.15 },
+  alley:    { strip: { depth: 6, road: 4, walk: 0 }, tall: 0.3 },
 };
 const TALL = { castle: 2, japan: 2, west: 2, medieval: 2, victorian: 3, modern: 7, comic: 5, fifties: 3, nineties: 6, future: 10 }; // extra floors in a big city
 
 const MOTOR = ['fifties', 'modern', 'nineties', 'comic']; // eras with cars parked at the kerb
 
 // 'auto': how likely each place is to have church, courthouse, police and fire.
-const CIVIC_ODDS = { rural: [0.6, 0.05, 0.15, 0.2], town: [0.55, 0.35, 0.6, 0.5], downtown: [0.45, 0.6, 0.8, 0.7], city: [0.8, 0.8, 0.95, 0.9] };
+const CIVIC_ODDS = { rural: [0.6, 0.05, 0.15, 0.2], town: [0.55, 0.35, 0.6, 0.5], downtown: [0.45, 0.6, 0.8, 0.7], city: [0.8, 0.8, 0.95, 0.9], street: [0.35, 0.2, 0.45, 0.35], alley: [0.1, 0.05, 0.2, 0.15] };
 function autoCivic(seed, setting, size) {
   const small = size === 'small' ? 0.6 : 1;
   return Object.keys(CIVIC).filter((kind, i) => {
@@ -86,8 +89,12 @@ const CIVIC = {
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 
 function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1 } = {}) {
-  const area = SIZE_AREA[size], W = Math.round(72 * Math.sqrt(area)), H = Math.round(52 * Math.sqrt(area));
-  const base = baseEra(era), E = ERAS[era], P = DENSITY[density], S = SETTINGS[setting], at = (f, n) => Math.round(f * n);
+  const S = SETTINGS[setting], strip = S.strip, area = SIZE_AREA[size];
+  // In a strip the size is its length; how wide it is depends only on what runs down it.
+  const W = Math.round((strip ? 112 : 72) * Math.sqrt(area));
+  const H = strip ? 2 * (strip.depth + strip.walk) + strip.road + 8 + (water === 'coast' ? 6 : 0) : Math.round(52 * Math.sqrt(area));
+  const base = baseEra(era), E = ERAS[era], P = DENSITY[density], at = (f, n) => Math.round(f * n);
+  const flood = strip ? 'none' : water; // a strip lays its own water
   let s = seed >>> 0; // mulberry32
   const rand = () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -112,20 +119,20 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     }
     channels.push([base - 2, base + width + 1]);
   };
-  if (water === 'river') stream(at(0.7, W) + int(0, 3), 4);
-  if (water === 'canals') {
+  if (flood === 'river') stream(at(0.7, W) + int(0, 3), 4);
+  if (flood === 'canals') {
     for (const f of [0.3, 0.72]) stream(at(f, W), 3);
     const row = at(0.2, H);
     for (let c = 0; c < W; c++) for (let r = row; r < row + 3; r++) wet(c, r);
     bands.push([row, row + 2]);
   }
-  if (water === 'lake') {
+  if (flood === 'lake') {
     const lx = at(0.78, W), ly = at(0.2, H), rx = at(0.15, W), ry = at(0.15, H);
     for (let r = 0; r < H; r++)
       for (let c = 0; c < W; c++)
         if (((c - lx) / rx) ** 2 + ((r - ly) / ry) ** 2 < 1 + (rand() - 0.5) * 0.25) wet(c, r);
   }
-  if (water === 'coast') {
+  if (flood === 'coast') {
     shore = at(area < 1 ? 0.86 : 0.8, H);
     for (let c = 0; c < W; c++)
       for (let r = shore + Math.round(Math.sin(c / 6 + (seed % 7)) * 1.4); r < H; r++) wet(c, r);
@@ -140,7 +147,9 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
 
   const cx = W >> 1;
   let midY = at(0.46, H) + int(0, 3), sq, vs = [], hs = [], sw = 2;
-  if (S.grid) {
+  if (strip) {
+    midY = 1 + strip.depth + strip.walk + 3 + (strip.road >> 1); // roads are laid with the buildings, below
+  } else if (S.grid) {
     sw = area < 1 ? 2 : S.street;
     const edge = area < 1 ? 5 : 8, bwide = area < 1 ? 12 : S.bw, btall = area < 1 ? 12 : S.bh;
     const spread = (size, block) => {
@@ -180,7 +189,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   }
 
   sq ||= { x: cx - 1, y: midY - 1, w: 2, h: 2 };
-  const wall = type === 'walled' || base === 'castle' ? { x0: area < 1 ? 2 : 6, y0: area < 1 ? 2 : 5, x1: W - (area < 1 ? 3 : 7), y1: Math.min(H - 6, shore - 2) } : null;
+  const wall = !strip && (type === 'walled' || base === 'castle') ? { x0: area < 1 ? 2 : 6, y0: area < 1 ? 2 : 5, x1: W - (area < 1 ? 3 : 7), y1: Math.min(H - 6, shore - 2) } : null;
   if (wall)
     for (let r = wall.y0; r <= wall.y1; r++)
       for (let c = wall.x0; c <= wall.x1; c++)
@@ -250,6 +259,85 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     buildings.push({ name, landmark, x, y: top, w, h, floors, door: [dx, dy] });
   }
 
+  // A street or alley from the west edge to the east. It jogs sideways every so often, so no one
+  // can shoot the whole length, and water crosses it as bridges to fight over.
+  function corridor() {
+    const { depth, road: wide, walk } = strip;
+    const crossings = ({ river: [[0.6, 4]], canals: [[0.3, 3], [0.7, 3]], lake: [[0.5, 8]] }[water] || [])
+      .map(([f, w]) => [at(f, W), at(f, W) + w - 1]);
+    const overWater = c => crossings.some(([a, b]) => c >= a && c <= b);
+    const lane = type === 'crossroads' ? [cx - 2, cx + 1] : null;
+    // The legs sit half a width either side of the middle, so two in a row share no straight line.
+    const home = 1 + depth + walk + 3, shift = wide >> 1, tops = [], ends = [];
+    for (let x = 0, side = rand() < 0.5 ? -1 : 1; x < W; side = -side) {
+      let run = int(12, 18);
+      while (overWater(x + run) || overWater(x + run + 3)) run++; // bend on dry land
+      for (let i = 0; i < run && x < W; i++, x++) {
+        const top = home + side * shift, cross = i < 3 && x >= run / 2 && tops.length; // where two legs meet
+        tops.push(cross ? Math.min(top, home - side * shift) : top);
+        ends.push((cross ? Math.max(top, home - side * shift) : top) + wide);
+      }
+    }
+    for (let c = 0; c < W; c++)
+      for (let r = tops[c] - walk; r < ends[c] + walk; r++) {
+        if (overWater(c)) { g[r][c] = T.BRIDGE; continue; }
+        g[r][c] = r >= tops[c] && r < ends[c] ? T.ROAD : T.PLAZA;
+      }
+    for (const [a, b] of crossings)
+      for (let c = a; c <= b; c++)
+        for (let r = 0; r < H; r++) if (g[r][c] !== T.BRIDGE) g[r][c] = T.WATER;
+    if (water === 'coast')
+      for (let r = H - 6; r < H; r++) for (let c = 0; c < W; c++) g[r][c] = T.WATER;
+    if (lane) for (let r = 0; r < H; r++) for (let c = lane[0]; c <= lane[1]; c++) if (g[r][c] !== T.WATER && g[r][c] !== T.BRIDGE) g[r][c] = T.ROAD;
+
+    // Lots along both sides: runs of buildings, mostly wall to wall, with the odd nook to duck into.
+    const lots = [];
+    const taken = c => overWater(c) || (lane && c >= lane[0] && c <= lane[1]);
+    for (const north of [true, false])
+      for (let x = 1; x < W - 1;) {
+        const front = c => north ? tops[c] - walk - 1 : ends[c] + walk, line = north ? tops : ends;
+        let w = 0;
+        while (w < 8 && x + w < W - 1 && !taken(x + w) && line[x + w] === line[x]) w++;
+        if (w >= 5) {
+          w = Math.min(w, int(5, 8));
+          lots.push({ x, w, north, top: north ? front(x) - depth + 1 : front(x), front: front(x) });
+          x += w;
+          if (rand() > 0.3) continue;
+          w = int(1, 2);
+        } else w = Math.max(1, w);
+        // A nook: a shallow recess with a fence across the back.
+        for (let c = x; c < x + w && c < W - 1; c++) {
+          if (taken(c)) continue;
+          const step = north ? -1 : 1;
+          for (let i = 0; i < 2; i++) g[front(c) + i * step][c] = T.PATH;
+          g[front(c) + 2 * step][c] = T.FENCE;
+        }
+        x += w;
+      }
+    // Fence off the ground behind, so the only way from end to end is down the middle.
+    const open = [T.ROAD, T.PLAZA, T.PATH, T.BRIDGE];
+    for (let r = 0; r < H; r++)
+      for (let c = 0; c < W; c++)
+        if (g[r][c] === T.GRASS && [-1, 0, 1].some(j => [-1, 0, 1].some(i => open.includes(g[r + j]?.[c + i])))) g[r][c] = T.FENCE;
+    // Landmarks go to lots picked at random, spread along the whole length.
+    const order = lots.map((l, i) => [rand(), i]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+    lots.forEach((l, i) => {
+      const name = names[order.indexOf(i)];
+      const extra = Math.round(TALL[base] * S.tall * rand());
+      const door = l.x + int(1, l.w - 2);
+      stamp(name || 'House', !!name, l.x, l.top, l.w, depth, door, l.north ? l.front : l.top, int(E.floors[0], E.floors[1]) + P.extraFloor + extra);
+    });
+
+    // Cover every few steps, swapping sides, never in front of a door.
+    for (let x = 6, side = 0; x < W - 6; x += int(4, 6), side ^= 1) {
+      const r = side ? ends[x] - 1 : tops[x];
+      const beside = [g[r - 1]?.[x], g[r + 1]?.[x], g[r][x - 1], g[r][x + 1]];
+      if (g[r][x] === T.ROAD && !beside.includes(T.DOOR) && !beside.includes(T.COVER)) g[r][x] = T.COVER;
+      const mid = tops[x] + (wide >> 1) - (side ? 1 : 0);
+      if (wide >= 6 && rand() < 0.35 && g[mid][x + 2] === T.ROAD) g[mid][x + 2] = T.COVER;
+    }
+  }
+
   // Residential streets: rows of like-sized houses, each in a fenced yard with a gate onto the street.
   function suburbs(quota) {
     let made = 0;
@@ -293,7 +381,8 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     return made;
   }
 
-  if (!S.grid) {
+  if (strip) corridor();
+  else if (!S.grid) {
     const dims = (name) => (E.sizes?.[name] || CIVIC_SIZES[civicName[name]] || SIZES[names.indexOf(name)]).map(n => area < 1 ? Math.max(5, n - 2) : n);
     for (const name of [...names].sort((a, b) => !!E.sizes?.[b] - !!E.sizes?.[a]))
       for (let n = 0; n < 2500 && !place(name, dims(name), Math.min(1, 0.3 + n / 900), true); n++);
@@ -396,7 +485,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
 
   // Fenced fields (yards, lots or farm domes depending on era) on the outskirts.
   let fields = 0;
-  for (let n = 0; n < 900 * area && fields < (S.grid ? 0 : Math.round((S.fields ? S.fields[density] : P.fields) * area)); n++) {
+  for (let n = 0; n < 900 * area && fields < (S.grid || strip ? 0 : Math.round((S.fields ? S.fields[density] : P.fields) * area)); n++) {
     const w = int(6, 11), h = int(5, 8), x = int(1, W - w - 2), top = int(1, H - h - 2);
     const far = setting === 'rural' || Math.abs(x + w / 2 - cx) > W * 0.27 || Math.abs(top + h / 2 - midY) > H * 0.28;
     if (!far || !grassOnly(x - 1, top - 1, x + w, top + h)) continue;
@@ -416,7 +505,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     return true;
   };
   // Kerbside cover only takes one lane of a street, so the other lane stays open.
-  if (S.grid || MOTOR.includes(era))
+  if (!strip && (S.grid || MOTOR.includes(era)))
     for (let r = 2; r < H - 2; r++)
       for (let c = 2; c < W - 2; c++) {
         if (g[r][c] !== T.ROAD || rand() > 0.12) continue;
@@ -429,18 +518,18 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   for (let r = 1; r < H - 1; r++)
     for (let c = 1; c < W - 1; c++) {
       if (clear(c, r, T.PLAZA) && rand() < 0.16) g[r][c] = T.COVER;
-      else if (!MOTOR.includes(era) && clear(c, r, T.GRASS) && rand() < 0.07) g[r][c] = T.COVER;
+      else if (!strip && !MOTOR.includes(era) && clear(c, r, T.GRASS) && rand() < 0.07) g[r][c] = T.COVER;
     }
 
   for (let r = 0; r < H; r++)
     for (let c = 0; c < W; c++) {
       const edge = Math.min(r, c, H - 1 - r, W - 1 - c) < 3;
-      if (g[r][c] === T.GRASS && rand() < (S.grid ? 0.12 : edge ? (setting === 'rural' ? 0.5 : 0.3) : (setting === 'rural' ? 0.08 : 0.04))) g[r][c] = T.TREE;
+      if (g[r][c] === T.GRASS && rand() < (strip ? 0.04 : S.grid ? 0.12 : edge ? (setting === 'rural' ? 0.5 : 0.3) : (setting === 'rural' ? 0.08 : 0.04))) g[r][c] = T.TREE;
     }
 
   // Motor eras: the square is a car park, neat rows of stalls with aisles between.
   let lot = null;
-  if (MOTOR.includes(era)) {
+  if (MOTOR.includes(era) && !strip) {
     lot = { x: sq.x, y: sq.y, w: sq.w, h: sq.h };
     for (let r = sq.y; r < sq.y + sq.h; r++)
       for (let c = sq.x; c < sq.x + sq.w; c++) {
@@ -469,13 +558,15 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
       b.ruined = rand() < 0.6;
       for (let r = b.y; r < b.y + b.h; r++)
         for (let c = b.x; c < b.x + b.w; c++) {
+          // In a strip only front walls fall: end walls stop long shots, back walls stop a way round.
+          if (strip && (c === b.x || c === b.x + b.w - 1 || r === (b.door[1] === b.y ? b.y + b.h - 1 : b.y))) continue;
           if (g[r][c] === T.WALL && rand() < (b.ruined ? 0.35 : 0.07)) g[r][c] = T.RUBBLE;
           else if (g[r][c] === T.FLOOR && b.ruined && rand() < 0.1) g[r][c] = T.RUBBLE;
         }
     }
     for (let r = 0; r < H; r++)
       for (let c = 0; c < W; c++)
-        if ((g[r][c] === T.RAMPART && rand() < 0.14) || (g[r][c] === T.FENCE && rand() < 0.45)) g[r][c] = T.RUBBLE;
+        if ((g[r][c] === T.RAMPART && rand() < 0.14) || (g[r][c] === T.FENCE && !strip && rand() < 0.45)) g[r][c] = T.RUBBLE;
     const soft = [T.GRASS, T.ROAD, T.PLAZA, T.PATH, T.FIELD, T.TREE];
     for (let n = 0; n < 34 * area; n++) { // shell craters with rubble thrown around them
       const x = int(2, W - 3), y = int(2, H - 3), radius = 1 + rand() * 1.4;

@@ -854,12 +854,14 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   if (world.size !== size) { // reframe only when the map itself changes size
     world.size = size;
     const f = town.width / 72, { camera, controls, sun } = world;
-    camera.position.set(36 * f, 45 * f, 90 * f);
+    const long = !!SETTINGS[town.setting].strip; // a street or alley: look square on at its middle
+    const mid = long ? town.height / 2 : 28 * f;
+    camera.position.set(36 * f, long ? 46 * f : 45 * f, long ? mid + 34 * f : 90 * f);
     camera.far = 500 * f;
     camera.updateProjectionMatrix();
-    controls.target.set(36 * f, 0, 28 * f);
+    controls.target.set(36 * f, 0, mid);
     controls.update();
-    sun.target.position.set(36 * f, 0, 26 * f);
+    sun.target.position.set(36 * f, 0, long ? mid : 26 * f);
     Object.assign(sun.shadow.camera, { left: -55 * f, right: 55 * f, top: 55 * f, bottom: -55 * f, far: 220 * f });
     sun.shadow.camera.updateProjectionMatrix();
     scene.fog.near = 130 * f;
