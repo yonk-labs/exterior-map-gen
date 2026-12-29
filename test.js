@@ -232,3 +232,29 @@ for (const era of ['modern', 'west', 'medieval']) {
   }
   console.log(`ok: ${checked} street and alley maps run end to end with no long shot`);
 }
+
+// Alley dressing: every era draws without errors, uses materials that exist, and stays on the map.
+{
+  const fs = require('fs');
+  global.window = global.window || {};
+  require('./public/alley.js');
+  const known = new Set([...fs.readFileSync('public/view3d.js', 'utf8').matchAll(/(?:flat\('(\w+)'|\b(\w+): [\d.]+[,\n ]|set\('(\w+)')/g)].map(m => m[1] || m[2] || m[3]));
+  const geo = new Proxy({}, { get: (_, name) => name });
+  let items = 0;
+  for (const era of Object.keys(ERAS)) for (const condition of ['intact', 'wartorn']) for (let seed = 1; seed <= 5; seed++) {
+    const town = generate({ seed, era, setting: 'alley', condition }), base = era.replace(/^comic(?=.)/, '');
+    let n = seed, drawn = 0;
+    const r = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    const at = (mat, x, z) => {
+      assert(known.has(mat), `${era}: no material ${mat}`);
+      assert(x > -1 && x < town.width + 1 && z > -1 && z < town.height + 1, `${era}: ${mat} drawn off the map at ${x},${z}`);
+      drawn++;
+    };
+    const k = { box: (m, t, x, y, z) => at(m, x, z), shape: (m, t, g, x, y, z) => at(m, x, z), tube: (m, t, a) => at(m, a[0], a[2]), low: false, night: false };
+    window.alley.cover(k, geo, base, r, 5.5, 5.5);
+    window.alley.dress(k, geo, town, base, r, true, 1.3);
+    assert(drawn > 100, `${era}: alley is bare`);
+    items += drawn;
+  }
+  console.log(`ok: alley dressing in ${Object.keys(ERAS).length} eras, ${items} pieces`);
+}

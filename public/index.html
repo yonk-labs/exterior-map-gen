@@ -63,6 +63,7 @@
 <script src="civic.js"></script>
 <script src="grid.js"></script>
 <script src="ink.js"></script>
+<script src="alley.js"></script>
 <script src="view3d.js"></script>
 <script src="walk.js"></script>
 <script>
@@ -118,7 +119,7 @@ function draw2d() {
   map.style.maxWidth = gridKind.value === 'off' ? '' : 'none'; // and shrinking to fit would undo it: scroll instead
   map.width = town.width * S; map.height = town.height * S;
   const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
-  const comic = town.era.startsWith('comic'), cars = town.era === 'comic' || town.era === 'comicfuture';
+  const comic = town.era.startsWith('comic'), cars = (town.era === 'comic' || town.era === 'comicfuture') && town.setting !== 'alley';
   const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); if (comic && !fill.startsWith?.('rgb')) ink(1.5); };
   const ink = width => { ctx.lineWidth = width; ctx.strokeStyle = '#1a1018'; ctx.stroke(); };
   const drawn = comic ? comicFills(S, town.era) : {};

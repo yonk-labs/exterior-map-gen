@@ -300,7 +300,7 @@ function house(k, town, b, i, geo, signs) {
   const pick = (list, n) => list[Math.floor(rnd(n) * list.length)];
   const church = /Temple|Church|Shrine|Chapel|Cathedral|Mission/.test(b.name);
   // Detached houses may be drawn shorter than their data so low styles still appear; city blocks keep their height.
-  const built = town.setting === 'downtown' || town.setting === 'city';
+  const built = ['downtown', 'city', 'alley'].includes(town.setting); // full height: fire escapes hang on it
   const fits = HOUSES[baseEra(town.era)].filter(h => (built ? h.max >= b.floors : h.max < 99 || (h.roof !== 'flat') || b.w >= 7 && rnd(30) < 0.4) && b.floors >= (h.min || 0));
   const landmarkRoof = ['medieval', 'victorian'].includes(baseEra(town.era)) ? undefined : LANDMARK_ROOFS[b.name];
   const style = b.landmark ? { roof: landmarkRoof || era.roof, pitch: 0.5 } : pick(fits.length ? fits : HOUSES[baseEra(town.era)].slice(-1), 0);
@@ -656,7 +656,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   k.puff = geo.leaves;
   const at = (x, y) => town.tiles[y]?.[x];
   const noise = (x, y, n = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7 + town.seed) * 43758.5453; return v - Math.floor(v); };
-  const built = town.setting === 'downtown' || town.setting === 'city';
+  const built = ['downtown', 'city', 'alley'].includes(town.setting); // full height: fire escapes hang on it
   const war = town.condition === 'wartorn';
   // Repeatable random stream per tile, for scenery.
   const rng = (x, y) => { let n = 0; return () => noise(x + 0.37, y + 0.71, ++n); };
@@ -731,7 +731,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
       const station = town.buildings.find(b => b.parking?.[0] === x && b.parking?.[1] === y);
       let list = station ? SERVICE[station.civic] : war && MOTORED.test(era) && noise(x, y, 2) < 0.4 ? MILITARY : VEHICLES[era];
       if (inLot) list = list.filter(n => world.models[n].scale <= 2.2); // nothing longer than a stall
-      if (station || MOTORED.test(era) || noise(x, y, 3) < 0.45) {
+      if (town.setting === 'alley' && !station) alley.cover(k, geo, era, rng(x, y), X, Z);
+      else if (station || MOTORED.test(era) || noise(x, y, 3) < 0.45) {
         const name = list[Math.floor(noise(x, y, 5) * list.length)];
         const flip = noise(x, y, 7) < 0.5 ? Math.PI : 0;
         parked.push({ name, x: X, z: Z, y: inLot ? 0.012 : surface === T.PLAZA ? 0.045 : 0, turn: (inLot || !ew ? Math.PI / 2 : 0) + flip });
@@ -799,6 +800,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   }));
   const signs = [];
   if (roofsOn) town.buildings.forEach((b, i) => (b.ruined ? ruin : house)(k, town, b, i, geo, signs));
+  if (town.setting === 'alley') alley.dress(k, geo, town, era, rng(3, 7), roofsOn, t.floor);
 
   const starts = town.players.slice(0, players);
   starts.forEach(([x, y], i) => { // a pad and a post in the player's colour

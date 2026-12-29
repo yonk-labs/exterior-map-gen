@@ -62,6 +62,8 @@ Names follow the era: the police station is a *Jail* in the West, a *Guardhouse*
 
 Long narrow maps to fight through from one end to the other: team A starts at the west end, team B at the east. A **street** is 6 tiles wide with sidewalks; an **alley** is 4 wide. The corridor bends every dozen or so tiles, so nobody can shoot its whole length, and the back yards are fenced off. **Size** changes the length. **River**, **Canals** and **Lake** become bridges to fight over, and **Coast** adds a waterfront. **Layout: Crossroads** adds a cross street. In **War-torn** maps only front walls fall. **Walk** starts at team A's end.
 
+Alleys are dressed for their era: dumpsters, trash cans, bags, cardboard, recycling bins (1970s on), drain pipes and fire escapes in the 1950s to modern cities; barrels, crates, sacks, firewood and washing lines in older ones; lanterns in Feudal Japan. The big pieces in the way are cover and block movement. The rubbish along the walls is scenery you can walk through.
+
 ## Views
 
 **Map** is the plain top-down plan.
