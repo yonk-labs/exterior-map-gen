@@ -5,8 +5,11 @@ const WALKABLE = new Set([T.GRASS, T.ROAD, T.PATH, T.FLOOR, T.DOOR, T.BRIDGE, T.
 const BLOCKS_SIGHT = new Set([T.WALL, T.DOOR, T.TREE, T.RAMPART]); // doors count as closed
 
 // Landmark names run in the same order as SIZES. floors = [min, max].
-// A comic era is its base era drawn differently: same streets, names and buildings.
-const baseEra = era => era.replace(/^comic(?=.)/, '');
+// A drawn era is its base era drawn differently: same streets, names and buildings.
+// The value is the prefix of its own textures (c_ comic, t_ toon, e_ cel).
+const DRAWN = { comic: 'c', comicmedieval: 'c', comicfuture: 'c', toon: 't', cel: 'e' };
+const BASE = { toon: 'modern', cel: 'comic' };
+const baseEra = era => BASE[era] || era.replace(/^comic(?=.)/, '');
 const PLAYER_COLOURS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#ec407a',
   '#c0ca33', '#3949ab', '#00897b', '#f4511e', '#7cb342', '#d81b60', '#6d4c41', '#546e7a'];
 // Player starts: open tiles reachable from `from`, each as far as possible from the ones before it,
@@ -45,6 +48,8 @@ const ERAS = {
 };
 ERAS.comicmedieval = ERAS.medieval;
 ERAS.comicfuture = ERAS.future;
+ERAS.toon = ERAS.modern;
+ERAS.cel = ERAS.comic;
 const SIZES = [[9, 11, 7, 8], [7, 9, 8, 9], [6, 8, 5, 6], [6, 8, 5, 6], [9, 11, 6, 7]]; // minW maxW minH maxH
 const HOUSE = [4, 7, 4, 6];
 const DENSITY = {
@@ -468,7 +473,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   // Police cars and fire engines wait at the kerb nearest their station, leaving a lane free.
   const isRoad = (c, r) => g[r]?.[c] === T.ROAD;
   for (const b of buildings) {
-    if (!MOTOR.includes(era) || (b.civic !== 'police' && b.civic !== 'fire')) continue;
+    if (!MOTOR.includes(base) || (b.civic !== 'police' && b.civic !== 'fire')) continue;
     const [dx, dy] = b.door;
     let best;
     for (let r = dy - 9; r <= dy + 9; r++)
@@ -505,7 +510,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     return true;
   };
   // Kerbside cover only takes one lane of a street, so the other lane stays open.
-  if (!strip && (S.grid || MOTOR.includes(era)))
+  if (!strip && (S.grid || MOTOR.includes(base)))
     for (let r = 2; r < H - 2; r++)
       for (let c = 2; c < W - 2; c++) {
         if (g[r][c] !== T.ROAD || rand() > 0.12) continue;
@@ -518,7 +523,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   for (let r = 1; r < H - 1; r++)
     for (let c = 1; c < W - 1; c++) {
       if (clear(c, r, T.PLAZA) && rand() < 0.16) g[r][c] = T.COVER;
-      else if (!strip && !MOTOR.includes(era) && clear(c, r, T.GRASS) && rand() < 0.07) g[r][c] = T.COVER;
+      else if (!strip && !MOTOR.includes(base) && clear(c, r, T.GRASS) && rand() < 0.07) g[r][c] = T.COVER;
     }
 
   for (let r = 0; r < H; r++)
@@ -529,7 +534,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
 
   // Motor eras: the square is a car park, neat rows of stalls with aisles between.
   let lot = null;
-  if (MOTOR.includes(era) && !strip) {
+  if (MOTOR.includes(base) && !strip) {
     lot = { x: sq.x, y: sq.y, w: sq.w, h: sq.h };
     for (let r = sq.y; r < sq.y + sq.h; r++)
       for (let c = sq.x; c < sq.x + sq.w; c++) {
@@ -609,4 +614,4 @@ function lineOfSight(town, ax, ay, bx, by) {
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { CIVIC, generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA };
+  module.exports = { DRAWN, baseEra, CIVIC, generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA };

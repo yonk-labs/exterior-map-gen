@@ -86,6 +86,8 @@
   const BRANDS = {
     fifties: [['Sunny Cola', '#c8342c'], ['Starlite Motors', '#1f7a8c'], ['Dairy Crown', '#e8b84a']],
     comic: [['KAPOW Cola', '#c8342c'], ['MIGHTY MART', '#1c5fa8'], ['Atomic Radio', '#2f7a4f']],
+    toon: [['Pop Fizz', '#e8447a'], ['Zippy Mart', '#1c9ad6'], ['Green Bean Cafe', '#3aa35a']],
+    cel: [['TURBO Cola', '#e0342c'], ['Laser Arcade', '#6a2cc8'], ['Video Planet', '#1c5fc0']],
     nineties: [['ZAP! Soda', '#7a2c8c'], ['MegaByte PCs', '#1c4f9c'], ['Radical Video', '#0f8a7a']],
   };
   const ads = new Map();

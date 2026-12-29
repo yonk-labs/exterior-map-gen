@@ -35,13 +35,20 @@ const SCALE = { brick: 2.6, stone: 2.8, plaster: 3, timber: 2, planks: 2, boards
   c_grass: 5, c_pave: 4, c_asphalt: 5, c_water: 5, c_redbrick: 2.6, c_ochre: 2.6, c_bluebrick: 2.6, c_limestone: 3, c_tar: 4, c_steel: 3, c_shingle: 2.4, c_planks: 2.6,
   c_cobble: 3, c_dirt: 4, c_thatch: 3, c_slate: 2.4, c_plaster: 4, c_castle: 3, c_field: 2.8, c_oak: 2.6,
   c_hull: 3.2, c_navy: 3.2, c_copper: 3.2, c_teal: 3, c_hexpave: 4, c_road: 5, c_solar: 3, c_mint: 4 };
-// In the comic eras these plain materials are swapped for drawn ones.
+// The toon and cel sets repeat the comic city's tiles under their own prefix.
+const REDRAWN = ['grass', 'pave', 'asphalt', 'water', 'redbrick', 'ochre', 'bluebrick', 'limestone', 'tar', 'steel', 'shingle', 'planks'];
+for (const p of ['t', 'e']) for (const n of REDRAWN) SCALE[`${p}_${n}`] = SCALE[`c_${n}`];
+// In the drawn eras these plain materials are swapped for drawn ones. 'paint' is flat colour and keeps its tint.
 const SWAPS = {
   comic: { grass: 'c_grass', water: 'c_water', concrete: 'c_pave', boards: 'c_planks' },
   comicmedieval: { grass: 'c_grass', water: 'c_water', boards: 'c_planks', planks: 'c_planks', timber: 'c_oak', plaster: 'c_plaster',
     stone: 'c_castle', ashlar: 'c_castle', rubble: 'c_field', brick: 'c_redbrick', cobble: 'c_cobble', paving: 'c_cobble', dirt: 'c_dirt', thatch: 'c_thatch', slate: 'c_slate', tile: 'c_shingle' },
   comicfuture: { grass: 'c_grass', water: 'c_water', composite: 'c_hull', concrete: 'c_hull', graphite: 'c_navy', copper: 'c_copper', slats: 'c_copper',
     ceramic: 'c_teal', hex: 'c_teal', paving: 'c_hexpave', asphalt: 'c_road', solar: 'c_solar', metal: 'c_mint', boards: 'c_hexpave' },
+  toon: { grass: 't_grass', water: 't_water', concrete: 't_pave', paving: 't_pave', asphalt: 't_asphalt', boards: 't_planks', brick: 't_redbrick', redbrick: 't_redbrick',
+    stone: 't_limestone', ashlar: 't_limestone', slate: 't_shingle', tile: 't_shingle', corrugated: 't_steel', plaster: 'paint', planks: 'paint', slats: 'paint' },
+  // cel is the comic city, so its comic tiles are exchanged one for one
+  cel: { grass: 'e_grass', water: 'e_water', concrete: 'e_pave', boards: 'e_planks', ...Object.fromEntries(REDRAWN.map(n => [`c_${n}`, `e_${n}`])) },
 };
 
 async function setup(el) {
@@ -59,7 +66,7 @@ async function setup(el) {
     m.count = Math.round(m.userData.full * Math.max(m.userData.floor, Math.min(1, 12 / far)));
   });
   let ink;
-  const paint = () => world.comic ? (ink ||= inkPass(THREE, renderer))(scene, camera, renderer.shadowMap.enabled ? 4 : 0) : renderer.render(scene, camera); // 0 = no smoothing on Low
+  const paint = () => world.comic ? (ink ||= inkPass(THREE, renderer))(scene, camera, renderer.shadowMap.enabled ? 4 : 0, world.look) : renderer.render(scene, camera); // 0 = no smoothing on Low
   const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } };
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -94,7 +101,7 @@ async function setup(el) {
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     return t;
   };
-  const scanned = Object.keys(SCALE).filter(name => !name.startsWith('c_'));
+  const scanned = Object.keys(SCALE).filter(name => !/^[cte]_/.test(name)); // drawn tiles load on demand, and have no normal maps
   await Promise.all(scanned.map(async name => {
     const map = await texture(name, 'color');
     map.colorSpace = THREE.SRGBColorSpace;
@@ -172,9 +179,9 @@ async function setup(el) {
   };
   new ResizeObserver(resize).observe(el);
   resize();
-  const world = { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, draw, paint, texture, group: null, comic: false };
-  let tiles;
-  world.comicTiles = () => tiles ||= Promise.all(Object.keys(SCALE).filter(n => n.startsWith('c_')).map(async name => {
+  const world = { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, draw, paint, texture, group: null, comic: false, look: 'comic' };
+  const tiles = {};
+  world.drawnTiles = p => tiles[p] ||= Promise.all(Object.keys(SCALE).filter(n => n.startsWith(`${p}_`)).map(async name => {
     const map = await texture(name, 'color');
     map.colorSpace = THREE.SRGBColorSpace;
     materials.set(name, new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.4 }));
@@ -199,7 +206,7 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
   };
   const solid = m => !['glass', 'lamp', 'glow', 'fire', 'water', 'smoke'].includes(m);
   function tri(mat, tint, a, b, c) {
-    if (swap[mat]) [mat, tint] = [swap[mat], '#ffffff'];
+    if (swap[mat]) [mat, tint] = [swap[mat], swap[mat] === 'paint' ? tint : '#ffffff'];
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map(Math.abs);
     const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
@@ -629,8 +636,9 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const ticket = ++latest;
   world = await (loading ||= setup(el));
   const fleet = [...VEHICLES[baseEra(town.era)], ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
-  world.comic = town.era.startsWith('comic');
-  if (world.comic) await world.comicTiles();
+  world.comic = town.era in DRAWN;
+  world.look = town.era === 'toon' || town.era === 'cel' ? town.era : 'comic';
+  if (world.comic) await world.drawnTiles(DRAWN[town.era]);
   await world.quality(level);
   await Promise.all(fleet.map(world.load));
   if (ticket !== latest) return; // a newer town was asked for while models loaded
@@ -815,7 +823,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     sign.userData.shared = true;
     world.group.add(sign);
   });
-  world.group.userData.era = baseEra(town.era);
+  world.group.userData.era = ADS[town.era] ? town.era : baseEra(town.era); // whose adverts to print
   for (const s of signs) (s.ad === undefined ? civic.sign : civic.wrap)(THREE, world.group, s);
   // Walk mode collides with the bodies too: they reach past their own tile.
   town.bodies = parked.map(p => {

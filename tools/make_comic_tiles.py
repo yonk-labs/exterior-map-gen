@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Cut 2x2 comic atlases into 512px repeating tiles. Usage: tools/make_comic_tiles.py [art-src/raw/comic]"""
-import os, sys
+"""Cut 2x2 drawn-style atlases into 512px repeating tiles. Usage: tools/make_comic_tiles.py"""
+import os
 import numpy as np
 from PIL import Image, ImageOps
 
@@ -23,8 +23,11 @@ def blend(a, width=48):
         a = a + (rolled - a) * (w[:, None, None] if axis == 0 else w[None, :, None])
     return Image.fromarray(a.astype(np.uint8))
 
-folder = sys.argv[1] if len(sys.argv) > 1 else 'art-src/raw/comic'
-for sheet, names in SHEETS.items():
+# raw folder -> texture prefix; a style only has the sheets it draws for itself
+for folder, prefix in (('art-src/raw/comic', 'c'), ('art-src/raw/toon', 't'), ('art-src/raw/cel', 'e')):
+  for sheet, names in SHEETS.items():
+    if not os.path.exists(f'{folder}/{sheet}.jpg'):
+        continue
     atlas = Image.open(f'{folder}/{sheet}.jpg').convert('RGB')
     half = atlas.width // 2
     for i, name in enumerate(names):
@@ -37,6 +40,6 @@ for sheet, names in SHEETS.items():
             tile = Image.new('RGB', (512, 512))
             for dx, dy, im in ((0, 0, q), (256, 0, ImageOps.mirror(q)), (0, 256, q if name in ROWS else ImageOps.flip(q)), (256, 256, ImageOps.mirror(q) if name in ROWS else ImageOps.flip(ImageOps.mirror(q)))):
                 tile.paste(im, (dx, dy))
-        os.makedirs(f'public/textures/c_{name}', exist_ok=True)
-        tile.save(f'public/textures/c_{name}/color.jpg', quality=86)
-print('comic tiles written')
+        os.makedirs(f'public/textures/{prefix}_{name}', exist_ok=True)
+        tile.save(f'public/textures/{prefix}_{name}/color.jpg', quality=86)
+print('drawn tiles written')

@@ -151,5 +151,5 @@ TEMPLATES.comic = {
   ground: { road: white('c_asphalt'), paved: white('c_pave'), path: ['c_pave', '#e8d4b8'] },
 };
 // Share of buildings that carry an advertising wrap.
-const ADS = { fifties: 0.18, nineties: 0.35, comic: 0.25 };
+const ADS = { fifties: 0.18, nineties: 0.35, comic: 0.25, toon: 0.2, cel: 0.25 };
 const AWNINGS = ['#a83c32', '#2f6b4f', '#2d4f86', '#c58a2a', '#6a3f72'];

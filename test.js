@@ -179,12 +179,14 @@ for (const era of ['modern', 'west', 'medieval']) {
   console.log(`ok: ${era} vehicles all ${Math.round(all / 40)}, half ${Math.round(half / 40)}, 10% ${Math.round(few / 40)}`);
 }
 
-// The comic era draws its own tiles: every one it names must be there.
+// The drawn eras have their own tiles: every one they name must be there.
 {
   const fs = require('fs'), used = new Set([...['view3d', 'templates'].map(f => fs.readFileSync(`public/${f}.js`, 'utf8')).join().matchAll(/\bc_[a-z]+/g)].map(m => m[0]));
   assert(used.size >= 12, 'comic tiles not found in the source');
   for (const name of used) assert(fs.existsSync(`public/textures/${name}/color.jpg`), `missing ${name}`);
-  console.log(`ok: ${used.size} comic tiles present`);
+  const redrawn = fs.readFileSync('public/view3d.js', 'utf8').match(/const REDRAWN = \[(.*?)\]/)[1].match(/\w+/g);
+  for (const p of ['t', 'e']) for (const n of redrawn) assert(fs.existsSync(`public/textures/${p}_${n}/color.jpg`), `missing ${p}_${n}`);
+  console.log(`ok: ${used.size} comic tiles and ${redrawn.length * 2} toon and cel tiles present`);
 }
 
 // Player starts: 16 of them on open ground, reachable, apart from each other, and the first two far apart.
@@ -242,7 +244,7 @@ for (const era of ['modern', 'west', 'medieval']) {
   const geo = new Proxy({}, { get: (_, name) => name });
   let items = 0;
   for (const era of Object.keys(ERAS)) for (const condition of ['intact', 'wartorn']) for (let seed = 1; seed <= 5; seed++) {
-    const town = generate({ seed, era, setting: 'alley', condition }), base = era.replace(/^comic(?=.)/, '');
+    const town = generate({ seed, era, setting: 'alley', condition }), base = require('./public/town').baseEra(era);
     let n = seed, drawn = 0;
     const r = () => (n = (n * 16807) % 2147483647) / 2147483647;
     const at = (mat, x, z) => {
