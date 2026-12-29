@@ -1,6 +1,8 @@
-# Town generator
+# Exterior map generator
 
 Seeded town maps for RPGs and tactical games: 2D map, tactical line of sight and a textured 3D view with a street-level walk mode.
+
+**Try it:** https://yonk-labs.github.io/exterior-map-gen/
 
 **Docs:** [user guide](docs/GUIDE.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md)
 
@@ -16,4 +18,8 @@ node test.js                                      # takes a few minutes
 - `public/walk.js`: walk mode (3D view, tick Walk: WASD or arrows, drag to look, Shift runs, Esc leaves)
 - `public/models/`: vehicles from Meshy: `tools/meshy_props.py` (API) or `tools/import_uploads.py` (web-app downloads), then `blender -b --python tools/shrink_props.py`
 - Textures are CC0 from ambientCG, listed in `public/textures/SOURCES.txt`
-- three.js loads from jsDelivr, so the 3D view needs internet access
+- three.js (MIT) is bundled in `public/vendor/three/`, so the app runs offline
+
+## License
+
+MIT, see `LICENSE`. Bundled third-party files keep their own terms: three.js (MIT) and the ambientCG textures (CC0).
