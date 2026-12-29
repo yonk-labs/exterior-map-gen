@@ -71,3 +71,7 @@ Scanned sets are CC0 from ambientCG; `tools/make_textures.py` generates the orig
 - A failed 3D load stays failed until the page is reloaded.
 - No recovery if the browser drops the WebGL context.
 - An unknown value in a link leaves the page blank or a control empty.
+
+## The comic look
+
+The Comic era is an ordinary era (`ERAS`, `HOUSES`, `TEMPLATES`) plus two extras: `public/ink.js` redraws each finished 3D frame with outlines and halftone, and `COMIC_SWAP` in `view3d.js` swaps plain materials for drawn ones. Its tiles are `public/textures/c_*`; `tools/make_comic_tiles.py` cuts them from three 2x2 atlases.

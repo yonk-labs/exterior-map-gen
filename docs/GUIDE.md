@@ -27,7 +27,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Setting | Rural, Town, Downtown, Big city | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
-| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1990s, Modern, Future | Buildings, names, vehicles, fields and ground |
+| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1990s, Modern, Comic (1970s city), Future | Buildings, names, vehicles, fields and ground |
 | Population | Low, Medium, High | How many buildings; High adds a floor |
 | Layout | Standard, Crossroads, Walled | Road shape, or a town wall with gates. Castle towns are always walled |
 | Seed | any number | Which town you get |
@@ -109,11 +109,13 @@ Cells are numbered `column,row` from `00,00` at the top left. With a grid on, th
 
 ## Things you will see
 
-**Car parks.** In 1950s, 1990s and Modern towns the central square is a car park, and police cars and fire engines wait near their stations.
+**Comic.** A 1970s city in hand-inked style: drawn brick, pavement and roof tiles on the map and in 3D, ink outlines, halftone shadows, water towers, brand-free ads and older cars. Grass & flowers is Off there unless you pick one.
+
+**Car parks.** In 1950s, 1990s, Comic and Modern towns the central square is a car park, and police cars and fire engines wait near their stations.
 
 ![A town car park](images/car-park.jpg)
 
-**War-torn.** Damage only opens ground up, so it never cuts off part of a map. In the 1950s, 1990s, Modern and Future eras it also brings military vehicles.
+**War-torn.** Damage only opens ground up, so it never cuts off part of a map. In the 1950s, 1990s, Comic, Modern and Future eras it also brings military vehicles.
 
 ![A war-torn Victorian town](images/wartorn.jpg)
 
@@ -131,7 +133,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 
 | Parameter | Values |
 |---|---|
-| `era` | `medieval castle japan west victorian fifties nineties modern future` |
+| `era` | `medieval castle japan west victorian fifties nineties comic modern future` |
 | `setting` | `rural town downtown city` |
 | `water` | `none river canals lake coast` |
 | `size` | `small standard large huge` |

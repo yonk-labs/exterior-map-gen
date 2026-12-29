@@ -21,7 +21,8 @@ VEHICLES.modern.push('police', 'ambulance'); // the same list the 1990s use
 VEHICLES.fifties.push('police'); // ponytail: modern-shaped, swap in period models when there are some
 const SERVICE = { police: ['police'], fire: ['firetruck', 'firetruck', 'ambulance'] };
 const MILITARY = ['humvee', 'humvee', 'bradley', 'abrams'];
-const MOTORED = /fifties|modern|nineties|future/; // vehicles at every kerb, and war brings armour
+VEHICLES.comic = ['muscle60', 'compact60', 'roadster60', 'coupe50', 'truck50', 'muscle60', 'compact60', 'police', 'ambulance'];
+const MOTORED = /fifties|modern|nineties|comic|future/; // vehicles at every kerb, and war brings armour
 
 // 3D view. Everything is merged into one mesh per material, with world-space UVs so textures
 // tile at the same scale on any wall. The camera is created once and never reset.
@@ -29,7 +30,11 @@ let world;
 // texture name -> tiles covered by one repeat
 const SCALE = { brick: 2.6, stone: 2.8, plaster: 3, timber: 2, planks: 2, boards: 2, cobble: 2.4, paving: 2.6, asphalt: 4,
   concrete: 3, grass: 5, dirt: 4, soil: 5, tile: 2, slate: 2, thatch: 2.5, metal: 2.4, corrugated: 2,
-  composite: 3, graphite: 3, copper: 2.6, ceramic: 2, hex: 2.4, greenwall: 2.8, slats: 2, solar: 2, redbrick: 2.6, rubble: 3, ashlar: 2.8 };
+  composite: 3, graphite: 3, copper: 2.6, ceramic: 2, hex: 2.4, greenwall: 2.8, slats: 2, solar: 2, redbrick: 2.6, rubble: 3, ashlar: 2.8,
+  // drawn comic tiles, loaded only for that era
+  c_grass: 5, c_pave: 4, c_asphalt: 5, c_water: 5, c_redbrick: 2.6, c_ochre: 2.6, c_bluebrick: 2.6, c_limestone: 3, c_tar: 4, c_steel: 3, c_shingle: 2.4, c_planks: 2.6 };
+// In the comic era these plain materials are swapped for drawn ones.
+const COMIC_SWAP = { grass: 'c_grass', water: 'c_water', concrete: 'c_pave', boards: 'c_planks' };
 
 async function setup(el) {
   const THREE = await import('three');
@@ -45,7 +50,9 @@ async function setup(el) {
     const far = Math.max(1, camera.position.distanceTo(m.boundingSphere.center) - m.boundingSphere.radius);
     m.count = Math.round(m.userData.full * Math.max(m.userData.floor, Math.min(1, 12 / far)));
   });
-  const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; renderer.render(scene, camera); }); } };
+  let ink;
+  const paint = () => world.comic ? (ink ||= inkPass(THREE, renderer))(scene, camera, renderer.shadowMap.enabled ? 4 : 0) : renderer.render(scene, camera); // 0 = no smoothing on Low
+  const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } };
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -79,7 +86,8 @@ async function setup(el) {
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     return t;
   };
-  await Promise.all(Object.keys(SCALE).map(async name => {
+  const scanned = Object.keys(SCALE).filter(name => !name.startsWith('c_'));
+  await Promise.all(scanned.map(async name => {
     const map = await texture(name, 'color');
     map.colorSpace = THREE.SRGBColorSpace;
     maps[name] = { map };
@@ -128,7 +136,7 @@ async function setup(el) {
     if (level === next) return;
     level = next;
     const plain = level !== 'high';
-    await Promise.all(Object.keys(SCALE).map(async name => {
+    await Promise.all(scanned.map(async name => {
       const m = materials.get(name), t = maps[name];
       if (!plain && !t.normalMap) [t.normalMap, t.roughnessMap] = await Promise.all([texture(name, 'normal'), texture(name, 'rough')]);
       if (plain) { t.normalMap?.dispose(); t.roughnessMap?.dispose(); } // frees graphics memory; re-uploaded if High returns
@@ -156,11 +164,18 @@ async function setup(el) {
   };
   new ResizeObserver(resize).observe(el);
   resize();
-  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, draw, texture, group: null };
+  const world = { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, draw, paint, texture, group: null, comic: false };
+  let tiles;
+  world.comicTiles = () => tiles ||= Promise.all(Object.keys(SCALE).filter(n => n.startsWith('c_')).map(async name => {
+    const map = await texture(name, 'color');
+    map.colorSpace = THREE.SRGBColorSpace;
+    materials.set(name, new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.4 }));
+  }));
+  return world;
 }
 
 // Collects triangles per material. UVs come from world position, projected along the face normal.
-function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 'lush') {
+function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 'lush', swap = {}) {
   const planted = new Map(); // 'kind chunkX chunkZ' -> placements
   function plant(kind, x, z, size, turn, tint) {
     const key = `${kind} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
@@ -176,6 +191,7 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
   };
   const solid = m => !['glass', 'lamp', 'glow', 'fire', 'water', 'smoke'].includes(m);
   function tri(mat, tint, a, b, c) {
+    if (swap[mat]) [mat, tint] = [swap[mat], '#ffffff'];
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map(Math.abs);
     const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
@@ -462,6 +478,12 @@ function house(k, town, b, i, geo, signs) {
     } else {
       for (let n = 0; n < Math.ceil(W * D / 18); n++) // rooftop plant
         k.box('concrete', '#d4d8dc', x0 + 0.8 + rnd(8 + n) * (W - 1.6), top + 0.08, z0 + 0.8 + rnd(20 + n) * (D - 1.6), 0.7, 0.45, 0.9);
+      if (t.waterTowers && rnd(41) < t.waterTowers && Math.min(W, D) >= 4) {
+        const wx = x0 + 1.2 + rnd(42) * (W - 2.4), wz = z0 + 1.2 + rnd(43) * (D - 2.4);
+        for (const [dx, dz] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) k.box('paint', '#4a2c24', wx + dx, top, wz + dz, 0.09, 0.75, 0.09);
+        k.shape('c_planks', '#e07860', geo.barrel, wx, top + 1.25, wz, 1.15, 1.0, 1.15);
+        k.shape('paint', '#7a2c24', geo.cone, wx, top + 2.0, wz, 1.3, 0.55, 1.3);
+      }
       if (floors >= 6 && rnd(40) < 0.6) {
         k.box(t.trim[0], t.trim[1], cx, top, cz, W * 0.55, 1.1, D * 0.55);
         k.box('paint', '#666a70', cx, top + 1.1, cz, 0.12, 2.4, 0.12);
@@ -587,6 +609,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const ticket = ++latest;
   world = await (loading ||= setup(el));
   const fleet = [...VEHICLES[town.era], ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(town.era) ? MILITARY : [])];
+  world.comic = town.era === 'comic';
+  if (world.comic) await world.comicTiles();
   await world.quality(level);
   await Promise.all(fleet.map(world.load));
   if (ticket !== latest) return; // a newer town was asked for while models loaded
@@ -600,7 +624,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     map.colorSpace = THREE.SRGBColorSpace;
     world.plants ||= plantShapes(THREE, { map, normalMap, roughnessMap });
   }
-  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass), t = TEMPLATES[town.era], era = town.era;
+  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, town.era === 'comic' ? COMIC_SWAP : {}), t = TEMPLATES[town.era], era = town.era;
   const geo = {
     spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
     cone: new THREE.ConeGeometry(0.5, 1, 9),
@@ -633,7 +657,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     else if (surface === T.BRIDGE) {
       top('planks', '#c8a878', 0.02);
       k.box('timber', '#9a7a58', X, -0.2, Z, 1, 0.2, 1);
-      const [mat, tint] = /fifties|modern|nineties|future/.test(era) ? ['concrete', '#c8ccd0'] : era === 'japan' ? ['paint', '#b03428'] : era === 'castle' ? ['stone', '#c8c0b0'] : ['timber', '#8a6a48'];
+      const [mat, tint] = /fifties|modern|nineties|comic|future/.test(era) ? ['concrete', '#c8ccd0'] : era === 'japan' ? ['paint', '#b03428'] : era === 'castle' ? ['stone', '#c8c0b0'] : ['timber', '#8a6a48'];
       for (const s of [-1, 1]) {
         if (at(x, y + s) === T.WATER) { k.box(mat, tint, X, 0.4, Z + s * 0.45, 1, 0.08, 0.1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + o, 0, Z + s * 0.45, 0.1, 0.42, 0.1); }
         if (at(x + s, y) === T.WATER) { k.box(mat, tint, X + s * 0.45, 0.4, Z, 0.1, 0.08, 1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + s * 0.45, 0, Z + o, 0.1, 0.42, 0.1); }
@@ -699,7 +723,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
         k.box('planks', '#b89468', X + 0.2, 0, Z + 0.22, 0.4, 0.4, 0.4);
       }
     } else if (tile === T.FENCE) {
-      const [mat, tint] = era === 'future' ? ['metal', '#d0e0f0'] : /fifties|nineties|modern|victorian/.test(era) ? ['paint', '#e8e4d8'] : ['timber', '#b89878']; // white pickets in later eras
+      const [mat, tint] = era === 'future' ? ['metal', '#d0e0f0'] : /fifties|nineties|modern|comic|victorian/.test(era) ? ['paint', '#e8e4d8'] : ['timber', '#b89878']; // white pickets in later eras
       k.box(mat, tint, X, 0, Z, 0.16, 0.72, 0.16);
       for (const h of [0.28, 0.55]) {
         if (at(x + 1, y) === T.FENCE) k.box(mat, tint, x + 1, h, Z, 1, 0.09, 0.07);

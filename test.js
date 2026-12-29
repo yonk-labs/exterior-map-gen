@@ -178,3 +178,11 @@ for (const era of ['modern', 'west', 'medieval']) {
   assert.deepStrictEqual(a.buildings, b.buildings);
   console.log(`ok: ${era} vehicles all ${Math.round(all / 40)}, half ${Math.round(half / 40)}, 10% ${Math.round(few / 40)}`);
 }
+
+// The comic era draws its own tiles: every one it names must be there.
+{
+  const fs = require('fs'), used = new Set([...['view3d', 'templates'].map(f => fs.readFileSync(`public/${f}.js`, 'utf8')).join().matchAll(/\bc_[a-z]+/g)].map(m => m[0]));
+  assert(used.size >= 12, 'comic tiles not found in the source');
+  for (const name of used) assert(fs.existsSync(`public/textures/${name}/color.jpg`), `missing ${name}`);
+  console.log(`ok: ${used.size} comic tiles present`);
+}

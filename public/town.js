@@ -11,6 +11,7 @@ const ERAS = {
   japan:     { floors: [1, 2], names: ['Teahouse', 'Pagoda', 'Forge', 'Market', 'Castle'], sizes: { Castle: [10, 12, 8, 9], Pagoda: [8, 9, 8, 9] } },
   west:      { floors: [1, 2], names: ['Saloon', 'Bank', 'Blacksmith', 'General Store', 'Sheriff'] },
   victorian: { floors: [2, 3], names: ['Pub', 'Library', 'Foundry', 'Shop', 'Town Hall'] },
+  comic:     { floors: [2, 4], names: ['Diner', 'Clinic', 'Pharmacy', 'Pawn Shop', 'Station No. 7'] },
   modern:    { floors: [1, 3], names: ['Diner', 'Bank', 'Garage', 'Market', 'City Hall'] },
   fifties:   { floors: [1, 2], names: ['Diner', 'Barber', 'Gas Station', 'Grocery', 'City Hall'] },
   nineties:  { floors: [1, 3], names: ['Video Rental', 'Coffee Shop', 'Arcade', 'Mall', 'City Hall'] },
@@ -33,9 +34,9 @@ const SETTINGS = {
   downtown: { grid: true, street: 2, bw: 14, bh: 14, lot: [5, 8], tall: 0.6, fill: { low: 0.55, medium: 0.8, high: 1 } },
   city:     { grid: true, street: 3, bw: 20, bh: 14, lot: [6, 10], tall: 1, fill: { low: 0.65, medium: 0.85, high: 1 } },
 };
-const TALL = { castle: 2, japan: 2, west: 2, medieval: 2, victorian: 3, modern: 7, fifties: 3, nineties: 6, future: 10 }; // extra floors in a big city
+const TALL = { castle: 2, japan: 2, west: 2, medieval: 2, victorian: 3, modern: 7, comic: 5, fifties: 3, nineties: 6, future: 10 }; // extra floors in a big city
 
-const MOTOR = ['fifties', 'modern', 'nineties']; // eras with cars parked at the kerb
+const MOTOR = ['fifties', 'modern', 'nineties', 'comic']; // eras with cars parked at the kerb
 
 // 'auto': how likely each place is to have church, courthouse, police and fire.
 const CIVIC_ODDS = { rural: [0.6, 0.05, 0.15, 0.2], town: [0.55, 0.35, 0.6, 0.5], downtown: [0.45, 0.6, 0.8, 0.7], city: [0.8, 0.8, 0.95, 0.9] };
@@ -49,10 +50,10 @@ function autoCivic(seed, setting, size) {
 
 // Optional civic buildings, named to suit the era.
 const CIVIC = {
-  church: { medieval: 'Cathedral', castle: 'Cathedral', japan: 'Great Shrine', west: 'Church', victorian: 'Church', modern: 'Church', fifties: 'Church', nineties: 'Church', future: 'Cathedral' },
-  court:  { medieval: 'Courthouse', castle: 'Magistrate', japan: 'Magistrate', west: 'Courthouse', victorian: 'Courthouse', modern: 'Courthouse', fifties: 'Courthouse', nineties: 'Courthouse', future: 'Tribunal' },
-  police: { medieval: 'Watch House', castle: 'Guardhouse', japan: 'Guardhouse', west: 'Jail', victorian: 'Police', modern: 'Police', fifties: 'Police', nineties: 'Police', future: 'Security' },
-  fire:   { medieval: 'Fire Watch', castle: 'Fire Watch', japan: 'Fire Tower', west: 'Fire Hall', victorian: 'Fire Station', modern: 'Fire Station', fifties: 'Fire Station', nineties: 'Fire Station', future: 'Rescue Hub' },
+  church: { medieval: 'Cathedral', castle: 'Cathedral', japan: 'Great Shrine', west: 'Church', victorian: 'Church', modern: 'Church', comic: 'Church', fifties: 'Church', nineties: 'Church', future: 'Cathedral' },
+  court:  { medieval: 'Courthouse', castle: 'Magistrate', japan: 'Magistrate', west: 'Courthouse', victorian: 'Courthouse', modern: 'Courthouse', comic: 'Courthouse', fifties: 'Courthouse', nineties: 'Courthouse', future: 'Tribunal' },
+  police: { medieval: 'Watch House', castle: 'Guardhouse', japan: 'Guardhouse', west: 'Jail', victorian: 'Police', modern: 'Police', comic: 'Police', fifties: 'Police', nineties: 'Police', future: 'Security' },
+  fire:   { medieval: 'Fire Watch', castle: 'Fire Watch', japan: 'Fire Tower', west: 'Fire Hall', victorian: 'Fire Station', modern: 'Fire Station', comic: 'Fire Station', fifties: 'Fire Station', nineties: 'Fire Station', future: 'Rescue Hub' },
 };
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 

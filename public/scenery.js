@@ -202,7 +202,7 @@ function field(k, geo, era, rand, tiles, set) {
   const crops = {
     medieval: ['wheat', 'cabbage', 'furrows', 'pasture'], castle: ['wheat', 'cabbage', 'pasture', 'furrows'],
     japan: ['paddy', 'paddy', 'cabbage'], west: ['corn', 'pasture', 'wheat'], victorian: ['wheat', 'corn', 'cabbage', 'pasture'],
-    modern: ['corn', 'wheat', 'cabbage', 'pasture'], fifties: ['corn', 'wheat', 'pasture'], nineties: ['corn', 'wheat', 'cabbage'], future: ['hydro'],
+    modern: ['corn', 'wheat', 'cabbage', 'pasture'], fifties: ['corn', 'wheat', 'pasture'], comic: ['cabbage', 'corn', 'pasture'], nineties: ['corn', 'wheat', 'cabbage'], future: ['hydro'],
   }[era];
   const crop = crops[Math.floor(rand() * crops.length)];
   for (const [x, y] of tiles) {

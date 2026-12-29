@@ -134,6 +134,22 @@ TEMPLATES.nineties = {
   walls: [['concrete', '#e0d8c8'], ['plaster', '#d8c4b0'], ['redbrick', '#e8c0b0']], landmarkWall: ['concrete', '#ece4d4'],
   trim: ['plaster', '#d8e0e0'], shopfronts: true, window: [1.05, 0.7], glassTowers: true, glass: ['#5a8a9a', '#8a7a58', '#506878'],
 };
+// Comic: a 1970s city in ink and flat colour. Its textures (c_*) are drawn tiles.
+const white = m => [m, '#ffffff'];
+HOUSES.comic = [
+  { name: 'tenement', max: 99, roof: 'flat', walls: ['c_redbrick', 'c_ochre', 'c_bluebrick'].map(white) },
+  { name: 'brownstone', max: 4, roof: 'flat', walls: [['c_redbrick', '#d8a898'], white('c_limestone')] },
+  { name: 'row house', max: 2, roof: 'gable', pitch: 0.7, roofs: ['c_shingle', 'c_steel'].map(white), walls: ['c_ochre', 'c_limestone', 'c_bluebrick'].map(white) },
+  { name: 'corner shop', max: 2, roof: 'flat', walls: ['c_limestone', 'c_redbrick'].map(white) },
+];
+TEMPLATES.comic = {
+  ...TEMPLATES.modern,
+  walls: ['c_redbrick', 'c_ochre', 'c_bluebrick', 'c_limestone'].map(white), landmarkWall: white('c_redbrick'),
+  roof: 'flat', roofs: [white('c_tar'), white('c_steel'), ['c_tar', '#e8d0b8']],
+  trim: ['paint', '#f4e8cc'], shutters: ['#c8342c', '#2f6f6a', '#e0a82c'], shopfronts: true, glassTowers: false,
+  window: [0.75, 0.7], glass: ['#8fd0e0', '#f6d878'], waterTowers: 0.5,
+  ground: { road: white('c_asphalt'), paved: white('c_pave'), path: ['c_pave', '#e8d4b8'] },
+};
 // Share of buildings that carry an advertising wrap.
-const ADS = { fifties: 0.18, nineties: 0.35 };
+const ADS = { fifties: 0.18, nineties: 0.35, comic: 0.25 };
 const AWNINGS = ['#a83c32', '#2f6b4f', '#2d4f86', '#c58a2a', '#6a3f72'];
