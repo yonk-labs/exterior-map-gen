@@ -117,7 +117,7 @@ async function setup(el) {
   };
 
   // High: everything. Medium: colour textures only, light models, softer shadows. Low (phones): no shadows either.
-  const quality = async next => {
+  const apply = async next => {
     if (level === next) return;
     level = next;
     const plain = level !== 'high';
@@ -136,6 +136,9 @@ async function setup(el) {
     materials.forEach(m => m.needsUpdate = true);
     resize();
   };
+  // One change at a time: a slow High must not finish after, and override, the Low picked later.
+  let changing = Promise.resolve();
+  const quality = next => changing = changing.catch(() => {}).then(() => apply(next));
 
   const resize = () => {
     if (!el.clientWidth) return;
