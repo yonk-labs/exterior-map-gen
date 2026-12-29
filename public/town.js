@@ -7,6 +7,30 @@ const BLOCKS_SIGHT = new Set([T.WALL, T.DOOR, T.TREE, T.RAMPART]); // doors coun
 // Landmark names run in the same order as SIZES. floors = [min, max].
 // A comic era is its base era drawn differently: same streets, names and buildings.
 const baseEra = era => era.replace(/^comic(?=.)/, '');
+const PLAYER_COLOURS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#ec407a',
+  '#c0ca33', '#3949ab', '#00897b', '#f4511e', '#7cb342', '#d81b60', '#6d4c41', '#546e7a'];
+// Player starts: open tiles reachable from `from`, each as far as possible from the ones before it,
+// so the first N are well spread for any number of players. No randomness, so it never moves a seed's map.
+function spread(g, from, n) {
+  const H = g.length, W = g[0].length, open = [T.GRASS, T.ROAD, T.PATH, T.PLAZA, T.BRIDGE];
+  const seen = new Set([from[1] * W + from[0]]), todo = [from], spots = [];
+  while (todo.length) {
+    const [x, y] = todo.pop();
+    if (open.includes(g[y][x]) && x > 0 && y > 0 && x < W - 1 && y < H - 1) spots.push([x, y]);
+    for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
+      if (WALKABLE.has(g[b]?.[a]) && !seen.has(b * W + a)) { seen.add(b * W + a); todo.push([a, b]); }
+  }
+  spots.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+  const gap = spots.map(([x, y]) => -Math.hypot(x - W / 2, y - H / 2)), out = []; // the first is the farthest from the centre
+  while (out.length < n && out.length < spots.length) {
+    let best = 0;
+    for (let i = 1; i < spots.length; i++) if (out.length ? gap[i] > gap[best] : gap[i] < gap[best]) best = i;
+    const p = spots[best];
+    out.push(p);
+    spots.forEach(([x, y], i) => { const d = Math.hypot(x - p[0], y - p[1]); gap[i] = out.length === 1 ? d : Math.min(gap[i], d); });
+  }
+  return out;
+}
 const ERAS = {
   medieval:  { floors: [1, 2], names: ['Inn', 'Temple', 'Smithy', 'Market', 'Hall'] },
   castle:    { floors: [1, 2], names: ['Tavern', 'Chapel', 'Armory', 'Market', 'Keep'], sizes: { Keep: [11, 13, 9, 10] } },
@@ -476,7 +500,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
         g[r][c] = beside(T.ROAD) ? T.ROAD : beside(T.PLAZA) ? T.PLAZA : T.GRASS;
       }
 
-  return { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns };
+  return { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns, players: spread(g, spawns.A[0], 16) };
 }
 
 // Bresenham line of sight. Endpoints are ordered so A sees B exactly when B sees A.

@@ -72,3 +72,7 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 ## Line of sight
 
 `lineOfSight(town, ax, ay, bx, by)` returns `true` if nothing between the two tiles blocks sight. It is symmetric.
+
+## Player starts
+
+`players` is a list of 16 `[x, y]` tiles, player 1 first. Each is open ground reachable from the rest of the map, and each is placed as far as possible from those before it, so for an N-player game use the first N. `spawns.A` and `spawns.B` are still there for two-team games.

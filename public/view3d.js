@@ -612,7 +612,19 @@ function environment(THREE, renderer, top, horizon) {
 }
 
 let loading, latest = 0;
-async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush') {
+const badges = [];
+// The number that floats over a player's start.
+function badge(THREE, i) {
+  if (badges[i]) return badges[i];
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), g = c.getContext('2d');
+  g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fillStyle = PLAYER_COLOURS[i]; g.fill(); g.lineWidth = 8; g.strokeStyle = '#fff'; g.stroke();
+  g.font = '900 68px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 10; g.strokeStyle = '#000'; g.strokeText(i + 1, 64, 68); g.fillStyle = '#fff'; g.fillText(i + 1, 64, 68);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return badges[i] = new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, alphaTest: 0.5, transparent: true, depthTest: false, depthWrite: false }); // seen through buildings
+}
+async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0) {
   const low = level === 'low';
   const ticket = ++latest;
   world = await (loading ||= setup(el));
@@ -788,7 +800,19 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const signs = [];
   if (roofsOn) town.buildings.forEach((b, i) => (b.ruined ? ruin : house)(k, town, b, i, geo, signs));
 
+  const starts = town.players.slice(0, players);
+  starts.forEach(([x, y], i) => { // a pad and a post in the player's colour
+    k.box('paint', PLAYER_COLOURS[i], x + 0.5, 0.01, y + 0.5, 0.85, 0.07, 0.85);
+    k.box('paint', PLAYER_COLOURS[i], x + 0.5, 0.05, y + 0.5, 0.08, 2.4, 0.08);
+  });
   world.group = k.build();
+  starts.forEach(([x, y], i) => {
+    const sign = new THREE.Sprite(badge(THREE, i));
+    sign.position.set(x + 0.5, 3.1, y + 0.5);
+    sign.scale.setScalar(1.5);
+    sign.userData.shared = true;
+    world.group.add(sign);
+  });
   world.group.userData.era = baseEra(town.era);
   for (const s of signs) (s.ad === undefined ? civic.sign : civic.wrap)(THREE, world.group, s);
   // Walk mode collides with the bodies too: they reach past their own tile.

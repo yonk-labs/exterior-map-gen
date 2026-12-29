@@ -27,6 +27,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Setting | Rural, Town, Downtown, Big city | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
+| Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
 | Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1990s, Modern, Comic (1970s city), Comic (medieval), Comic (future), Future | Buildings, names, vehicles, fields and ground |
 | Population | Low, Medium, High | How many buildings; High adds a floor |
 | Layout | Standard, Crossroads, Walled | Road shape, or a town wall with gates. Castle towns are always walled |

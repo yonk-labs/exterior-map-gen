@@ -39,6 +39,7 @@
   <label>Vehicles <select id="vehicles"><option value="1">All</option><option value="0.5">Half</option><option value="0.1">10%</option></select></label>
   <label>Condition <select id="condition"><option value="intact">Intact</option><option value="wartorn">War-torn</option></select></label>
   <label>Grid <select id="gridKind"><option value="off">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
+  <label>Players <select id="players"><option value="0">Off</option></select></label>
   <label>View <select id="view"><option value="map">Map</option><option value="tactical">Tactical</option><option value="3d">3D</option></select></label>
   <label id="lightBox" hidden>Light <select id="light"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
   <label id="qualityBox" hidden>Quality <select id="quality"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
@@ -84,6 +85,7 @@ let S = 13;
 const ctx = map.getContext('2d');
 let town, hover = null, built;
 const civicBoxes = [...document.querySelectorAll('[name=civic]')];
+for (let n = 1; n <= 16; n++) players.add(new Option(n, n));
 
 for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [water, WATERS, 'none'], [size, Object.keys(SIZE_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
   const names = { small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
@@ -161,7 +163,7 @@ function draw2d() {
     ctx.fillStyle = '#111'; ctx.fillText(b.name, x, y);
   }
   if (gridKind.value !== 'off') gridlines.draw(ctx, gridKind.value, town.width, town.height, S);
-  if (view.value !== 'tactical') return;
+  if (view.value !== 'tactical') return drawPlayers();
 
   if (hover) {
     const [hx, hy] = hover;
@@ -170,11 +172,22 @@ function draw2d() {
         if (Math.hypot(x - hx, y - hy) > 14 || !lineOfSight(town, hx, hy, x, y)) tile(x, y, 'rgba(0,0,0,.6)');
     dot(hx, hy, .5, '#fff');
   }
+  if (+players.value) return drawPlayers(); // numbered starts replace the two teams
   for (const [team, color] of [['A', '#3aa0ff'], ['B', '#ff4d4d']])
     for (const [x, y] of town.spawns[team]) {
       dot(x, y, .6, color);
       ctx.fillStyle = '#000'; ctx.fillText(team, (x + .5) * S, (y + .5) * S);
     }
+}
+
+function drawPlayers() {
+  ctx.font = `bold ${Math.max(11, S * 0.8)}px system-ui`;
+  town.players.slice(0, +players.value).forEach(([x, y], i) => {
+    ctx.beginPath(); ctx.arc((x + 0.5) * S, (y + 0.5) * S, Math.max(8, S * 0.75), 0, 7);
+    ctx.fillStyle = PLAYER_COLOURS[i]; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(i + 1, (x + 0.5) * S, (y + 0.5) * S);
+    ctx.fillStyle = '#fff'; ctx.fillText(i + 1, (x + 0.5) * S, (y + 0.5) * S);
+  });
 }
 
 async function render() {
@@ -188,8 +201,8 @@ async function render() {
   try {
     // Auto follows Quality.
   const grass = plants.value !== 'auto' ? plants.value : town.era.startsWith('comic') ? 'off' : { high: 'lush', medium: 'simple', low: 'off' }[level];
-  const key = [roofs.checked, light.value, level, grass].join();
-    if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value, level, grass); built = { town, key }; }
+  const key = [roofs.checked, light.value, level, grass, players.value].join();
+    if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value, level, grass, +players.value); built = { town, key }; }
     gridlines.lay(world, town, gridKind.value);
     walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
     if (walk.checked) info.textContent = 'WASD or arrows to move · drag to look · Shift to run · Esc to leave';
@@ -208,7 +221,7 @@ function rebuild() {
   render();
 }
 vehicles.onchange = condition.onchange = setting.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
-view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = render;
+players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = render;
 walk.onchange = () => { walk.blur(); render(); };
 next.onclick = () => { seed.value = +seed.value + 1; rebuild(); };
 map.onmousemove = e => {
@@ -238,7 +251,7 @@ if (new URLSearchParams(location.search).get('neighborhoods') === '0') hoods.che
 const wanted = new URLSearchParams(location.search).get('civic');
 if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.checked = wanted.split(',').includes(c.value)); }
 for (const [k, v] of new URLSearchParams(location.search)) {
-  const el = { condition, setting, water, size, era, density, type, seed, view, light, quality, plants, vehicles, grid: gridKind }[k];
+  const el = { condition, setting, water, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
   if (el) el.value = v;
   if (k === 'walk') walk.checked = v === '1';
 }

@@ -186,3 +186,26 @@ for (const era of ['modern', 'west', 'medieval']) {
   for (const name of used) assert(fs.existsSync(`public/textures/${name}/color.jpg`), `missing ${name}`);
   console.log(`ok: ${used.size} comic tiles present`);
 }
+
+// Player starts: 16 of them on open ground, reachable, apart from each other, and the first two far apart.
+{
+  let checked = 0, tightest = Infinity;
+  for (const era of ['medieval', 'modern']) for (const water of WATERS) for (const setting in SETTINGS) for (const size in SIZE_AREA) for (const type of TYPES) for (const condition of ['intact', 'wartorn']) for (let seed = 1; seed <= 3; seed++) {
+    const town = generate({ seed, era, water, setting, size, type, condition }), { players, tiles, width: W, height: H } = town;
+    const id = `${seed} ${era} ${water} ${setting} ${size} ${type} ${condition}`;
+    assert.strictEqual(players.length, 16, id);
+    const seen = new Set(), todo = [town.spawns.A[0]];
+    while (todo.length) {
+      const [x, y] = todo.pop();
+      if (seen.has(y * W + x) || !WALKABLE.has(tiles[y]?.[x])) continue;
+      seen.add(y * W + x);
+      todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    for (const [x, y] of players) assert(seen.has(y * W + x) && tiles[y][x] !== T.FLOOR, `${id}: bad start ${x},${y}`);
+    for (let i = 0; i < 16; i++) for (let j = 0; j < i; j++) tightest = Math.min(tightest, Math.hypot(players[i][0] - players[j][0], players[i][1] - players[j][1]));
+    assert(Math.hypot(players[0][0] - players[1][0], players[0][1] - players[1][1]) > Math.hypot(W, H) * 0.6, `${id}: players 1 and 2 too close`);
+    checked++;
+  }
+  assert(tightest >= 6, `starts only ${tightest.toFixed(1)} tiles apart`);
+  console.log(`ok: 16 player starts on ${checked} towns, never closer than ${tightest.toFixed(1)} tiles`);
+}
