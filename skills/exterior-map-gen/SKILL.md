@@ -1,0 +1,65 @@
+---
+name: exterior-map-gen
+description: Use when a game needs a town, street, alley or battle map (RPG, tactics, brawler), when reading a town JSON export, or when changing the exterior map generator - adding an era, art style, setting, vehicle or building shape, or fixing its 2D, 3D or walk views.
+---
+
+# Exterior map generator
+
+Seeded town maps with a 2D map, tactical line of sight and a textured three.js view with walk mode. Plain HTML and JavaScript, no build.
+Live: https://yonk.dev/exterior-map-gen/ · Source: https://github.com/yonk-labs/exterior-map-gen (`docs/GUIDE.md`, `docs/MAP-FORMAT.md`, `docs/DEVELOPERS.md`).
+Exteriors only: building interiors are a separate project.
+
+## Use a map in a game
+
+```js
+const { generate, lineOfSight, T, WALKABLE } = require('./public/town.js'); // no dependencies
+const town = generate({ seed: 7, era: 'japan', setting: 'alley', civic: 'auto' });
+// town.tiles[row][col], town.buildings (with door), town.spawns.A / .B, town.players (16 [x, y] starts)
+```
+
+The same options give the same map, so save the options, not the tiles. **Export JSON** on the page gives the same data.
+
+| Option | Values |
+|---|---|
+| `era` | `medieval castle japan west victorian fifties nineties modern future` |
+| drawn eras | `comic` (1970s city), `comicmedieval comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning) |
+| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east) |
+| `type` | `village crossroads castle` (page label: Layout) |
+| `water` | `none river canals lake coast` |
+| `size`, `density`, `condition` | `small standard large huge`, `low medium high`, `intact wartorn` |
+
+Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=1&players=8&quality=low&grid=hex`.
+`wonky=1` is the exaggerated cartoon buildings; it changes only the 3D drawing.
+
+## Change it
+
+| Task | Where |
+|---|---|
+| Layout rules, tiles, spawns | `public/town.js`; streets and alleys are `corridor()` |
+| Building styles | `public/templates.js` (`HOUSES`, `TEMPLATES`) |
+| Drawn art style | `DRAWN` and `BASE` in `town.js`, `SWAPS` in `view3d.js`, `LOOKS` in `ink.js`, `THEMES` and `comicFills` in `index.html` |
+| Drawn tiles | 2x2 atlas in `art-src/raw/<folder>/`, name it in `tools/make_comic_tiles.py`, add its size to `SCALE` |
+| Alley props | `public/alley.js` |
+| Exaggeration | `public/wonky.js` |
+| Vehicles, vehicle era mix | `tools/`, then `PROPS` and `VEHICLES` in `view3d.js` |
+
+To add a drawn style, copy every line that mentions `toon` in those files and adjust it; each table is keyed by era id.
+A drawn era copies a base era and only looks different. Look things up with `baseEra(town.era)`; use the raw `town.era` only for
+what belongs to the style (tiles, swaps, adverts, 2D colours).
+
+## Verify
+
+`node test.js` takes about 12 minutes: run it in the background (a 10-minute command limit kills it).
+It cannot judge looks. For any visual change, serve `public/` and screenshot the overview, street level (`walk=1`) and the flat map,
+then look at them.
+
+## Traps already hit
+
+| Trap | Rule |
+|---|---|
+| A new drawn-tile prefix 404s on `normal.jpg` and 3D dies | `setup()` must skip it: drawn tiles are colour only |
+| Page element id equal to a script's global (`wonky`) | The script wins; give them different names |
+| New random call in `town.js` | Every existing seed changes; add at the end or use a separate stream |
+| Bending or moving walls | Keep the ground line still: walk collision and doors use the tile grid |
+| War damage in streets and alleys | Only front walls may fall, or a long shot opens |
+| Era names in regexes (`/fifties|modern|.../`) | A new era must be added, or pass the base era in |

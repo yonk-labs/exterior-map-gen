@@ -260,3 +260,29 @@ for (const era of ['modern', 'west', 'medieval']) {
   }
   console.log(`ok: alley dressing in ${Object.keys(ERAS).length} eras, ${items} pieces`);
 }
+
+// Exaggerated buildings: the ground line stays put, walls are straight to head height, walls meet the roof without a gap, and nothing flies off.
+{
+  global.window = global.window || {};
+  require('./public/wonky.js');
+  let buildings = 0, furthest = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const town = generate({ seed, era: 'toon', setting: 'downtown' });
+    town.buildings.forEach((b, i) => {
+      const top = b.floors * 1.3, warp = window.wonky.warpFor(town, b, i, top);
+      for (const x of [b.x, b.x + b.w]) for (const z of [b.y, b.y + b.h]) {
+        const foot = warp([x, 0, z]);
+        assert(Math.abs(foot[0] - x) < 1e-9 && foot[1] === 0 && Math.abs(foot[2] - z) < 1e-9, 'ground floor moved');
+        const head = warp([x, Math.min(1, top * 0.6), z]);
+        assert(Math.abs(head[0] - x) < 1e-9 && Math.abs(head[2] - z) < 1e-9, 'wall bends where you walk');
+        const low = warp([x, top - 1e-6, z]), high = warp([x, top + 1e-6, z]);
+        assert(low.every((v, n) => Math.abs(v - high[n]) < 1e-3), 'gap at the eaves');
+        const eave = warp([x, top, z]);
+        furthest = Math.max(furthest, Math.abs(eave[0] - x), Math.abs(eave[2] - z));
+      }
+      buildings++;
+    });
+  }
+  assert(furthest > 0.3 && furthest < 5, `eaves move ${furthest} tiles`);
+  console.log(`ok: ${buildings} exaggerated buildings stand on their own footprints, eaves lean up to ${furthest.toFixed(1)} tiles`);
+}

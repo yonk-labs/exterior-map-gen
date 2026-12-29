@@ -120,6 +120,8 @@ Cells are numbered `column,row` from `00,00` at the top left. With a grid on, th
 
 **Toon and Cel.** **Toon** is the Modern town in a bright stylized cartoon look: chunky hand-painted tiles, thin outlines, painted clouds. **Cel** is a 1980s Saturday-morning cartoon city: flat colour, thick ink lines, film grain and clouds, laid out like the Comic city with its brownstones and older cars. Grass & flowers is off by default in every drawn style.
 
+**Exaggerated buildings.** Tick this in 3D (or add `?wonky=1`) for cartoon architecture: pot bellies, top-heavy or pinched walls, leans, twists and tall crooked roofs. It suits **Toon** best and works in every era. Walls stay straight up to head height, so doors, walking and the exported map do not change. Advertising wraps are left off, and ruins are not bent.
+
 **Car parks.** In 1950s, 1990s, Comic and Modern towns the central square is a car park, and police cars and fire engines wait near their stations.
 
 ![A town car park](images/car-park.jpg)

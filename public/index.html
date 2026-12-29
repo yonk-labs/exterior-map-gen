@@ -45,6 +45,7 @@
   <label id="qualityBox" hidden>Quality <select id="quality"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
   <label id="plantsBox" hidden>Grass &amp; flowers <select id="plants"><option value="auto">Auto</option><option value="lush">Lush (PBR)</option><option value="simple">Simple</option><option value="off">Off</option></select></label>
   <label id="roofsBox" hidden><input id="roofs" type="checkbox" checked> Roofs</label>
+  <label id="exaggerateBox" hidden><input id="exaggerate" type="checkbox"> Exaggerated buildings</label>
   <label id="walkBox" hidden><input id="walk" type="checkbox"> Walk</label>
   <button id="save">Export JSON</button>
   <span id="info" role="status"></span>
@@ -64,6 +65,7 @@
 <script src="grid.js"></script>
 <script src="ink.js"></script>
 <script src="alley.js"></script>
+<script src="wonky.js"></script>
 <script src="view3d.js"></script>
 <script src="walk.js"></script>
 <script>
@@ -199,7 +201,7 @@ function drawPlayers() {
 
 async function render() {
   const is3d = view.value === '3d';
-  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = lightBox.hidden = walkBox.hidden = qualityBox.hidden = plantsBox.hidden = !is3d;
+  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = lightBox.hidden = walkBox.hidden = qualityBox.hidden = plantsBox.hidden = exaggerateBox.hidden = !is3d;
   // Auto means Low on touch devices and High elsewhere.
   const level = quality.value !== 'auto' ? quality.value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high';
   const count = `${town.buildings.length} buildings`;
@@ -208,8 +210,8 @@ async function render() {
   try {
     // Auto follows Quality.
   const grass = plants.value !== 'auto' ? plants.value : town.era in DRAWN ? 'off' : { high: 'lush', medium: 'simple', low: 'off' }[level];
-  const key = [roofs.checked, light.value, level, grass, players.value].join();
-    if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value, level, grass, +players.value); built = { town, key }; }
+  const key = [roofs.checked, light.value, level, grass, players.value, exaggerate.checked].join();
+    if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value, level, grass, +players.value, exaggerate.checked); built = { town, key }; }
     gridlines.lay(world, town, gridKind.value);
     walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
     if (walk.checked) info.textContent = 'WASD or arrows to move · drag to look · Shift to run · Esc to leave';
@@ -228,7 +230,7 @@ function rebuild() {
   render();
 }
 vehicles.onchange = condition.onchange = setting.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
-players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = render;
+players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = exaggerate.onchange = render;
 walk.onchange = () => { walk.blur(); render(); };
 next.onclick = () => { seed.value = +seed.value + 1; rebuild(); };
 map.onmousemove = e => {
@@ -261,6 +263,7 @@ for (const [k, v] of new URLSearchParams(location.search)) {
   const el = { condition, setting, water, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
   if (el) el.value = v;
   if (k === 'walk') walk.checked = v === '1';
+  if (k === 'wonky') exaggerate.checked = v === '1';
 }
 rebuild();
 </script>

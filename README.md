@@ -4,7 +4,7 @@ Seeded town maps for RPGs and tactical games: 2D map, tactical line of sight and
 
 **Try it:** https://yonk.dev/exterior-map-gen/
 
-**Docs:** [user guide](docs/GUIDE.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md)
+**Docs:** [user guide](docs/GUIDE.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md) · [Claude Code skill](skills/exterior-map-gen/SKILL.md)
 
 ```sh
 python3 -m http.server 8077 --directory public   # then open http://localhost:8077
@@ -15,6 +15,9 @@ node test.js                                      # takes a few minutes
 - `public/view3d.js`, `scenery.js`, `templates.js`: the 3D view and editable building styles
 - `public/grid.js`: square or hex coordinates over the map, 2D and 3D
 - `public/civic.js`: courthouse, police, fire and cathedral details, and door signs
+- `public/alley.js`: what fills an alley: cover, rubbish, fire escapes, washing lines
+- `public/ink.js`: the finishing pass for the drawn art styles (comic, toon, cel)
+- `public/wonky.js`: exaggerated cartoon buildings
 - `public/walk.js`: walk mode (3D view, tick Walk: WASD or arrows, drag to look, Shift runs, Esc leaves)
 - `public/models/`: vehicles from Meshy: `tools/meshy_props.py` (API) or `tools/import_uploads.py` (web-app downloads), then `blender -b --python tools/shrink_props.py`
 - Textures are CC0 from ambientCG, listed in `public/textures/SOURCES.txt`

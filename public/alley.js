@@ -117,9 +117,10 @@
 
   // Rubbish along every building front, clear of its door; pipes, air units and fire escapes up the walls;
   // washing lines and lanterns across the gap. `roofs` off means no walls stand, so only the floor litter.
-  function dress(k, geo, town, era, r, roofs, FH) {
+  function dress(k, geo, town, era, r, roofs, FH, bendy) {
     const fronts = town.buildings.map(b => ({ b, north: b.door[1] === b.y + b.h - 1, z: b.door[1] === b.y ? b.y : b.y + b.h }));
     for (const { b, north, z } of fronts) {
+      k.warp = bendy && !b.ruined ? wonky.warpFor(town, b, town.buildings.indexOf(b), b.floors * FH) : null; // bend with the wall it hangs on
       if (b.door[1] !== b.y && !north) continue;
       const out = north ? 1 : -1, door = b.door[0] + 0.5, wall = z - out * 0.08; // the drawn wall sits just inside the tile
       const clearOfDoor = (x, half) => Math.abs(x - door) > half + 0.55;
@@ -159,6 +160,7 @@
             for (const y of [1.02, 1.32]) k.shape('paint', '#1c1614', geo.barrel, x, y, wall + out * 0.26, 0.13, 0.04, 0.13);
           }
     }
+    k.warp = null;
     if (!roofs || era === 'future' || era === 'nineties' || era === 'modern') return;
     // Washing strung from one side of the alley to the other.
     for (const n of fronts.filter(f => f.north && !f.b.ruined && f.b.floors >= 2)) {

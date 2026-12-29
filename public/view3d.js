@@ -210,20 +210,36 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
   const solid = m => !['glass', 'lamp', 'glow', 'fire', 'water', 'smoke'].includes(m);
   function tri(mat, tint, a, b, c) {
     if (swap[mat]) [mat, tint] = [swap[mat], swap[mat] === 'paint' ? tint : '#ffffff'];
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map(Math.abs);
-    const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
     // At night a share of the panes light up; both triangles of a pane share their first corner.
     if (mat === 'glass' && lit) {
       const h = Math.sin(a[0] * 12.9898 + a[1] * 78.233 + a[2] * 37.719) * 43758.5453;
       if (h - Math.floor(h) < lit) mat = 'lamp';
     }
-    const out = batch(mat, a), s = SCALE[mat] || 2;
+    const corners = [a, b, c].map((p, n) => [p, rgb(Array.isArray(tint) ? tint[n] : tint)]);
+    api.warp ? bend(mat, corners) : emit(mat, corners);
+  }
+  // Bending a long edge needs points along it, so cut the triangle until every edge is short.
+  function bend(mat, v, depth = 0) {
+    const len = i => Math.hypot(...v[i][0].map((q, n) => q - v[(i + 1) % 3][0][n]));
+    const l = [len(0), len(1), len(2)], i = l.indexOf(Math.max(...l));
+    if (l[i] <= 0.6 || depth > 9) return emit(mat, v, api.warp);
+    const p = v[i], q = v[(i + 1) % 3], r = v[(i + 2) % 3];
+    const mid = [p[0].map((x, n) => (x + q[0][n]) / 2), p[1]];
+    bend(mat, [p, mid, r], depth + 1);
+    bend(mat, [mid, q, r], depth + 1);
+  }
+  // Textures and shading follow the unbent shape, so they stay stuck to the surface.
+  function emit(mat, v, warp) {
+    const [a, b, c] = v.map(q => q[0]);
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]].map(Math.abs);
+    const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
+    const moved = warp ? v.map(q => warp(q[0])) : [a, b, c];
+    const out = batch(mat, moved[0]), s = SCALE[mat] || 2;
     const wall = i !== 0 || j !== 2 ? solid(mat) : false;
-    [a, b, c].forEach((p, n) => {
-      const color = rgb(Array.isArray(tint) ? tint[n] : tint);
-      const k = wall ? 0.6 + 0.4 * Math.min(1, Math.max(0, p[1]) / 1.3) : 1; // darker where walls meet the ground
-      out.p.push(...p); out.uv.push(p[i] / s, p[j] / s); out.c.push(color.r * k, color.g * k, color.b * k);
+    v.forEach(([p, color], k) => {
+      const shade = wall ? 0.6 + 0.4 * Math.min(1, Math.max(0, p[1]) / 1.3) : 1; // darker where walls meet the ground
+      out.p.push(...moved[k]); out.uv.push(p[i] / s, p[j] / s); out.c.push(color.r * shade, color.g * shade, color.b * shade);
     });
   }
   // A cut-out card with its own lighting normal, visible from both sides.
@@ -300,7 +316,8 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
     }
     return group;
   }
-  return { tri, quad, box, shape, card, tube, build, low, plant, plants, bare: grass === 'off', night: lit > 0, Color: THREE.Color };
+  const api = { tri, quad, box, shape, card, tube, build, low, plant, plants, bare: grass === 'off', night: lit > 0, Color: THREE.Color, warp: null };
+  return api; // set api.warp to bend whatever is drawn next
 }
 
 // One building from its footprint and era template.
@@ -539,8 +556,12 @@ function house(k, town, b, i, geo, signs) {
       for (const [dx, dy, w, h] of [[0, 0, 0.55, 0.4], [0.2, 0.3, 0.3, 0.3], [-0.22, -0.18, 0.3, 0.25]])
         k.box('paint', '#1c1816', x + (s.flip ? 0 : dx), y + dy, z + (s.flip ? dx : 0), s.flip ? 0.09 : w, h, s.flip ? w : 0.09);
     }
-  if (b.landmark && front) signs.push({ name: b.name, civic: b.civic, at: front.at, door: front.door, y: 1.42 });
-  if (ADS[town.era] && !b.civic && !church && floors * FH > 1.2 && rnd(70) < ADS[town.era]) { // printed wrap on a blank side
+  if (b.landmark && front) {
+    const bent = (u, o) => { const [x, z] = front.at(u, o); if (!k.warp) return [x, z]; const p = k.warp([x, 1.42, z]); return [p[0], p[2]]; };
+    const [sx, sz] = front.at(front.door, 0);
+    signs.push({ name: b.name, civic: b.civic, at: bent, door: front.door, y: k.warp ? k.warp([sx, 1.42, sz])[1] : 1.42 });
+  }
+  if (!k.warp && ADS[town.era] && !b.civic && !church && floors * FH > 1.2 && rnd(70) < ADS[town.era]) { // printed wrap on a blank side
     const side = sides.find(s => s.door === null && s.len > 3);
     if (side) signs.push({ ad: Math.floor(rnd(71) * 6), at: side.at, len: Math.min(side.len - 0.6, 3.6), top });
   }
@@ -634,7 +655,7 @@ function badge(THREE, i) {
   map.colorSpace = THREE.SRGBColorSpace;
   return badges[i] = new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, alphaTest: 0.5, transparent: true, depthTest: false, depthWrite: false }); // seen through buildings
 }
-async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0) {
+async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0, bendy = false) {
   const low = level === 'low';
   const ticket = ++latest;
   world = await (loading ||= setup(el));
@@ -810,8 +831,13 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     field(k, geo, era, rng(x, y), tiles, isField);
   }));
   const signs = [];
-  if (roofsOn) town.buildings.forEach((b, i) => (b.ruined ? ruin : house)(k, town, b, i, geo, signs));
-  if (town.setting === 'alley') alley.dress(k, geo, town, era, rng(3, 7), roofsOn, t.floor);
+  if (roofsOn) town.buildings.forEach((b, i) => {
+    if (b.ruined) return ruin(k, town, b, i);
+    k.warp = bendy ? wonky.warpFor(town, b, i, b.floors * t.floor) : null;
+    house(k, town, b, i, geo, signs);
+    k.warp = null;
+  });
+  if (town.setting === 'alley') alley.dress(k, geo, town, era, rng(3, 7), roofsOn, t.floor, bendy);
 
   const starts = town.players.slice(0, players);
   starts.forEach(([x, y], i) => { // a pad and a post in the player's colour

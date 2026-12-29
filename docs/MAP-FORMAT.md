@@ -11,6 +11,8 @@ const town = generate({ seed: 7, era: 'victorian', setting: 'town', civic: 'auto
 `size` `'standard'`, `condition` `'intact'`, `civic` `[]`, `neighborhoods` `true`, `vehicles` `1` (share of cover to keep, 0 to 1).
 Note that `civic` is empty by default here, while the web page defaults to `'auto'`.
 
+`era` also takes the drawn styles `comic comicmedieval comicjapan comicfuture toon cel`. All but `comic` give the same map as the era they copy (`cel` copies `comic`, `toon` copies `modern`). `players` is a list of 16 `[x, y]` start tiles. `setting` `street` and `alley` give long maps fought from one end to the other.
+
 ## Fields
 
 | Field | Meaning |
