@@ -5,6 +5,8 @@ const WALKABLE = new Set([T.GRASS, T.ROAD, T.PATH, T.FLOOR, T.DOOR, T.BRIDGE, T.
 const BLOCKS_SIGHT = new Set([T.WALL, T.DOOR, T.TREE, T.RAMPART]); // doors count as closed
 
 // Landmark names run in the same order as SIZES. floors = [min, max].
+// A comic era is its base era drawn differently: same streets, names and buildings.
+const baseEra = era => era.replace(/^comic(?=.)/, '');
 const ERAS = {
   medieval:  { floors: [1, 2], names: ['Inn', 'Temple', 'Smithy', 'Market', 'Hall'] },
   castle:    { floors: [1, 2], names: ['Tavern', 'Chapel', 'Armory', 'Market', 'Keep'], sizes: { Keep: [11, 13, 9, 10] } },
@@ -17,6 +19,8 @@ const ERAS = {
   nineties:  { floors: [1, 3], names: ['Video Rental', 'Coffee Shop', 'Arcade', 'Mall', 'City Hall'] },
   future:    { floors: [2, 5], names: ['Cantina', 'Shrine', 'Fabricator', 'Depot', 'Council'] },
 };
+ERAS.comicmedieval = ERAS.medieval;
+ERAS.comicfuture = ERAS.future;
 const SIZES = [[9, 11, 7, 8], [7, 9, 8, 9], [6, 8, 5, 6], [6, 8, 5, 6], [9, 11, 6, 7]]; // minW maxW minH maxH
 const HOUSE = [4, 7, 4, 6];
 const DENSITY = {
@@ -59,7 +63,7 @@ const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8
 
 function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1 } = {}) {
   const area = SIZE_AREA[size], W = Math.round(72 * Math.sqrt(area)), H = Math.round(52 * Math.sqrt(area));
-  const E = ERAS[era], P = DENSITY[density], S = SETTINGS[setting], at = (f, n) => Math.round(f * n);
+  const base = baseEra(era), E = ERAS[era], P = DENSITY[density], S = SETTINGS[setting], at = (f, n) => Math.round(f * n);
   let s = seed >>> 0; // mulberry32
   const rand = () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -152,7 +156,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   }
 
   sq ||= { x: cx - 1, y: midY - 1, w: 2, h: 2 };
-  const wall = type === 'walled' || era === 'castle' ? { x0: area < 1 ? 2 : 6, y0: area < 1 ? 2 : 5, x1: W - (area < 1 ? 3 : 7), y1: Math.min(H - 6, shore - 2) } : null;
+  const wall = type === 'walled' || base === 'castle' ? { x0: area < 1 ? 2 : 6, y0: area < 1 ? 2 : 5, x1: W - (area < 1 ? 3 : 7), y1: Math.min(H - 6, shore - 2) } : null;
   if (wall)
     for (let r = wall.y0; r <= wall.y1; r++)
       for (let c = wall.x0; c <= wall.x1; c++)
@@ -167,7 +171,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   };
 
   if (civic === 'auto') civic = autoCivic(seed, setting, size);
-  const civicName = Object.fromEntries(civic.map(kind => [setting === 'city' && CIVIC[kind][era] === 'Church' ? 'Cathedral' : CIVIC[kind][era], kind]));
+  const civicName = Object.fromEntries(civic.map(kind => [setting === 'city' && CIVIC[kind][base] === 'Church' ? 'Cathedral' : CIVIC[kind][base], kind]));
   const names = [...E.names, ...Object.keys(civicName)];
   const buildings = [];
   // spread 0..1 = how far from the square the building may start.
@@ -325,7 +329,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
         buildings[buildings.length - 1].yard = true;
         return;
       }
-      const extra = Math.round(TALL[era] * S.tall * (0.3 + rand() * 0.7) * Math.max(0.4, 1 - l.d / 50));
+      const extra = Math.round(TALL[base] * S.tall * (0.3 + rand() * 0.7) * Math.max(0.4, 1 - l.d / 50));
       stamp(landmark ? names[i] : 'House', landmark, l.x, l.top, l.w, l.h,
         l.x + int(1, Math.min(l.w - 2, 2)), l.up ? l.top : l.top + l.h - 1,
         int(E.floors[0], E.floors[1]) + P.extraFloor + extra);

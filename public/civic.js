@@ -3,7 +3,7 @@
   // front.at(u, o): u along the front wall, o out from it.
   function decorate(k, town, b, front, r) {
     const { top, x0, x1, z0, z1, wall, tint, roof, roofTint, spire, pole } = r;
-    const era = town.era, night = k.night, mid = front.len / 2, door = front.door;
+    const era = baseEra(town.era), night = k.night, mid = front.len / 2, door = front.door;
     const put = (mat, col, u, y, w, h, d, o) => {
       const [x, z] = front.at(u, o);
       k.box(mat, col, x, y, z, front.flip ? d : w, h, front.flip ? w : d);

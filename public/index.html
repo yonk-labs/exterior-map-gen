@@ -72,6 +72,8 @@ const THEMES = {
   japan:     ['#6b9050','#b8a680','#cbbd9a','#c0a472','#3c3430','#d86048','#e88aac','#3f7890','#a03c30','#c8beaa','#7aa858','#4a3428','#8a6a48','#84807a','#8a827a','#5a4a3a'],
   west:      ['#c4a268','#a8825a','#bc9c70','#a67c52','#6e4a30','#e0b050','#6a8a48','#5a8098','#8a6a48','#b89a70','#c8a850','#8a6438','#9a7040','#8a7458','#8a827a','#5a4a3a'],
   victorian: ['#62834a','#6f6a66','#9b928a','#a07d5c','#6e3b30','#d9a441','#33572f','#46687f','#77685a','#989089','#7d8c45','#2f2f2f','#8d6b3f','#5c534c','#8a827a','#5a4a3a'],
+  comicmedieval: ['#8ec04a','#a8784a','#c8a070','#c89058','#6a6660','#f2c23c','#2f7a3a','#3c88b8','#a8703c','#b8b0a0','#d8b848','#7a4a28','#8a5a30','#8a8680','#a89880','#6a5a50'],
+  comicfuture: ['#58c0a0','#4a5a70','#c8c0d8','#e8e4d8','#2e4a78','#f2a23c','#28806a','#3c98c8','#d87838','#d8d0e0','#58b898','#8ef0d8','#f0a83c','#607090','#8a827a','#5a4a3a'],
   comic:     ['#8ec04a','#7a8290','#f2d0a4','#c89058','#a83c28','#f2c23c','#2f7a3a','#3c88b8','#a8703c','#f0d2a8','#b8b048','#f4ead2','#c8342c','#8a8a90','#a89880','#6a5a50'],
   modern:    ['#6a9150','#45474b','#a9a9a4','#b9a78d','#8d8f93','#e7c65a','#35602f','#3d78a8','#5a5c60','#bdbbb4','#8aa35a','#d8d8d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
   fifties:   ['#6a9150','#4c4e52','#b4b0a4','#c0a888','#9a8a80','#e7a85a','#35602f','#3d78a8','#6a6460','#c8c4b8','#8aa35a','#e8e0d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
@@ -84,15 +86,19 @@ let town, hover = null, built;
 const civicBoxes = [...document.querySelectorAll('[name=civic]')];
 
 for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [water, WATERS, 'none'], [size, Object.keys(SIZE_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
-  const names = { small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s', comic: 'Comic (1970s city)' };
+  const names = { small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
   list.forEach(v => el.add(new Option(names[v] || v[0].toUpperCase() + v.slice(1), v)));
   el.value = value;
 }
 
 // Drawn tiles for the comic map, loaded when first needed. One texture covers four map tiles.
 const comicImages = {};
-function comicFills(size) {
-  const uses = { c_grass: [T.GRASS], c_asphalt: [T.ROAD], c_pave: [T.PATH, T.PLAZA], c_water: [T.WATER], c_planks: [T.FLOOR, T.BRIDGE], c_redbrick: [T.WALL] };
+function comicFills(size, look) {
+  const uses = {
+    comic: { c_grass: [T.GRASS], c_asphalt: [T.ROAD], c_pave: [T.PATH, T.PLAZA], c_water: [T.WATER], c_planks: [T.FLOOR, T.BRIDGE], c_redbrick: [T.WALL] },
+    comicmedieval: { c_grass: [T.GRASS], c_dirt: [T.ROAD, T.PATH], c_cobble: [T.PLAZA], c_water: [T.WATER], c_planks: [T.FLOOR, T.BRIDGE], c_castle: [T.WALL] },
+    comicfuture: { c_grass: [T.GRASS], c_road: [T.ROAD], c_hexpave: [T.PATH, T.PLAZA, T.FLOOR, T.BRIDGE], c_water: [T.WATER], c_navy: [T.WALL] },
+  }[look];
   const fills = {};
   for (const [name, ids] of Object.entries(uses)) {
     const img = comicImages[name] ||= Object.assign(new Image(), { src: `textures/${name}/color.jpg`, onload: () => view.value !== '3d' && draw2d() });
@@ -106,20 +112,25 @@ function comicFills(size) {
 
 function draw2d() {
   const colors = THEMES[town.era];
-  S = gridKind.value !== 'off' ? 28 : town.era === 'comic' ? 18 : 13; // drawn tiles and grid numbers need bigger squares
+  S = gridKind.value !== 'off' ? 28 : town.era.startsWith('comic') ? 18 : 13; // drawn tiles and grid numbers need bigger squares
   map.style.maxWidth = gridKind.value === 'off' ? '' : 'none'; // and shrinking to fit would undo it: scroll instead
   map.width = town.width * S; map.height = town.height * S;
   const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
-  const comic = town.era === 'comic';
+  const comic = town.era.startsWith('comic'), cars = town.era === 'comic' || town.era === 'comicfuture';
   const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); if (comic && !fill.startsWith?.('rgb')) ink(1.5); };
   const ink = width => { ctx.lineWidth = width; ctx.strokeStyle = '#1a1018'; ctx.stroke(); };
-  const drawn = comic ? comicFills(S) : {};
+  const drawn = comic ? comicFills(S, town.era) : {};
   town.tiles.forEach((row, y) => row.forEach((t, x) => {
     if (comic && t === T.COVER) { // a parked car or a crate, drawn on the ground it stands on
       const by = [town.tiles[y][x + 1], town.tiles[y][x - 1], town.tiles[y + 1]?.[x], town.tiles[y - 1]?.[x]];
       const under = [T.ROAD, T.PLAZA].find(id => by.includes(id)) ?? T.GRASS;
       const along = by[0] === T.COVER || by[1] === T.COVER || (under === T.ROAD && (by[0] === T.ROAD || by[1] === T.ROAD));
       tile(x, y, drawn[under] || colors[under]);
+      if (!cars) { // a barrel where there are no cars
+        ctx.fillStyle = '#b0703c'; ctx.beginPath(); ctx.arc((x + 0.5) * S, (y + 0.5) * S, S * 0.32, 0, 7); ctx.fill(); ink(1.5);
+        ctx.beginPath(); ctx.arc((x + 0.5) * S, (y + 0.5) * S, S * 0.16, 0, 7); ink(1);
+        return;
+      }
       const [w, h] = along ? [S * 0.92, S * 0.6] : [S * 0.6, S * 0.92], cx = (x + 0.5) * S, cy = (y + 0.5) * S;
       ctx.fillStyle = ['#d8362c', '#2f6fc0', '#f2b632', '#2f8a5a', '#f4ead2'][(x * 7 + y * 13) % 5];
       ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, S * 0.2); ctx.fill(); ink(1.5);
@@ -176,7 +187,7 @@ async function render() {
   if (!is3d) { document.body.classList.remove('touchwalk'); return draw2d(); }
   try {
     // Auto follows Quality.
-  const grass = plants.value !== 'auto' ? plants.value : town.era === 'comic' ? 'off' : { high: 'lush', medium: 'simple', low: 'off' }[level];
+  const grass = plants.value !== 'auto' ? plants.value : town.era.startsWith('comic') ? 'off' : { high: 'lush', medium: 'simple', low: 'off' }[level];
   const key = [roofs.checked, light.value, level, grass].join();
     if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value, level, grass); built = { town, key }; }
     gridlines.lay(world, town, gridKind.value);

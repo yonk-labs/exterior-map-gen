@@ -74,4 +74,4 @@ Scanned sets are CC0 from ambientCG; `tools/make_textures.py` generates the orig
 
 ## The comic look
 
-The Comic era is an ordinary era (`ERAS`, `HOUSES`, `TEMPLATES`) plus two extras: `public/ink.js` redraws each finished 3D frame with outlines and halftone, and `COMIC_SWAP` in `view3d.js` swaps plain materials for drawn ones. Its tiles are `public/textures/c_*`; `tools/make_comic_tiles.py` cuts them from three 2x2 atlases.
+The 1970s Comic era is an ordinary era (`ERAS`, `HOUSES`, `TEMPLATES`). Comic medieval and future reuse their base era (`baseEra` in `town.js`). All three add two extras: `public/ink.js` redraws each finished 3D frame with outlines and halftone, and `SWAPS` in `view3d.js` swaps plain materials for drawn ones. Its tiles are `public/textures/c_*`; `tools/make_comic_tiles.py` cuts them from 2x2 atlases kept in `art-src/raw/comic/` (not in git).

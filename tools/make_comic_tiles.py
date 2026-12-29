@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Cut three 2x2 comic atlases into seamless 512px tiles. Usage: tools/make_comic_tiles.py ground.jpg walls.jpg roofs.jpg"""
+"""Cut 2x2 comic atlases into 512px repeating tiles. Usage: tools/make_comic_tiles.py [art-src/raw/comic]"""
 import os, sys
 import numpy as np
 from PIL import Image, ImageOps
 
-# quadrant order: top left, top right, bottom left, bottom right
-NAMES = [('grass', 'pave', 'asphalt', 'water'), ('redbrick', 'ochre', 'bluebrick', 'limestone'), ('tar', 'steel', 'shingle', 'planks')]
-ORGANIC = {'grass', 'asphalt', 'water', 'tar'}  # no straight pattern, so edges can be cross-faded
+# atlas file -> tile names, in the order top left, top right, bottom left, bottom right
+SHEETS = {
+    'ground': ('grass', 'pave', 'asphalt', 'water'), 'walls': ('redbrick', 'ochre', 'bluebrick', 'limestone'), 'roofs': ('tar', 'steel', 'shingle', 'planks'),
+    'med_ground': ('cobble', 'dirt', 'thatch', 'slate'), 'med_walls': ('plaster', 'castle', 'field', 'oak'),
+    'fut_walls': ('hull', 'navy', 'copper', 'teal'), 'fut_ground': ('hexpave', 'road', 'solar', 'mint'),
+}
+ORGANIC = {'grass', 'asphalt', 'water', 'tar', 'dirt', 'plaster'}  # no straight pattern, so edges can be cross-faded
+ROWS = {'thatch', 'slate'}  # overlapping rows: never turned upside down
 
 def blend(a, width=48):
     """Fade each edge into the opposite one so the tile repeats without a seam."""
@@ -18,8 +23,9 @@ def blend(a, width=48):
         a = a + (rolled - a) * (w[:, None, None] if axis == 0 else w[None, :, None])
     return Image.fromarray(a.astype(np.uint8))
 
-for path, names in zip(sys.argv[1:4], NAMES):
-    atlas = Image.open(path).convert('RGB')
+folder = sys.argv[1] if len(sys.argv) > 1 else 'art-src/raw/comic'
+for sheet, names in SHEETS.items():
+    atlas = Image.open(f'{folder}/{sheet}.jpg').convert('RGB')
     half = atlas.width // 2
     for i, name in enumerate(names):
         x, y = (i % 2) * half, (i // 2) * half
@@ -29,7 +35,7 @@ for path, names in zip(sys.argv[1:4], NAMES):
         else:  # mirrored: a brick or slab pattern cannot be cross-faded
             q = tile.resize((256, 256), Image.LANCZOS)
             tile = Image.new('RGB', (512, 512))
-            for dx, dy, im in ((0, 0, q), (256, 0, ImageOps.mirror(q)), (0, 256, ImageOps.flip(q)), (256, 256, ImageOps.flip(ImageOps.mirror(q)))):
+            for dx, dy, im in ((0, 0, q), (256, 0, ImageOps.mirror(q)), (0, 256, q if name in ROWS else ImageOps.flip(q)), (256, 256, ImageOps.mirror(q) if name in ROWS else ImageOps.flip(ImageOps.mirror(q)))):
                 tile.paste(im, (dx, dy))
         os.makedirs(f'public/textures/c_{name}', exist_ok=True)
         tile.save(f'public/textures/c_{name}/color.jpg', quality=86)

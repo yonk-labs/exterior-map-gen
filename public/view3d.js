@@ -32,9 +32,17 @@ const SCALE = { brick: 2.6, stone: 2.8, plaster: 3, timber: 2, planks: 2, boards
   concrete: 3, grass: 5, dirt: 4, soil: 5, tile: 2, slate: 2, thatch: 2.5, metal: 2.4, corrugated: 2,
   composite: 3, graphite: 3, copper: 2.6, ceramic: 2, hex: 2.4, greenwall: 2.8, slats: 2, solar: 2, redbrick: 2.6, rubble: 3, ashlar: 2.8,
   // drawn comic tiles, loaded only for that era
-  c_grass: 5, c_pave: 4, c_asphalt: 5, c_water: 5, c_redbrick: 2.6, c_ochre: 2.6, c_bluebrick: 2.6, c_limestone: 3, c_tar: 4, c_steel: 3, c_shingle: 2.4, c_planks: 2.6 };
-// In the comic era these plain materials are swapped for drawn ones.
-const COMIC_SWAP = { grass: 'c_grass', water: 'c_water', concrete: 'c_pave', boards: 'c_planks' };
+  c_grass: 5, c_pave: 4, c_asphalt: 5, c_water: 5, c_redbrick: 2.6, c_ochre: 2.6, c_bluebrick: 2.6, c_limestone: 3, c_tar: 4, c_steel: 3, c_shingle: 2.4, c_planks: 2.6,
+  c_cobble: 3, c_dirt: 4, c_thatch: 3, c_slate: 2.4, c_plaster: 4, c_castle: 3, c_field: 2.8, c_oak: 2.6,
+  c_hull: 3.2, c_navy: 3.2, c_copper: 3.2, c_teal: 3, c_hexpave: 4, c_road: 5, c_solar: 3, c_mint: 4 };
+// In the comic eras these plain materials are swapped for drawn ones.
+const SWAPS = {
+  comic: { grass: 'c_grass', water: 'c_water', concrete: 'c_pave', boards: 'c_planks' },
+  comicmedieval: { grass: 'c_grass', water: 'c_water', boards: 'c_planks', planks: 'c_planks', timber: 'c_oak', plaster: 'c_plaster',
+    stone: 'c_castle', ashlar: 'c_castle', rubble: 'c_field', brick: 'c_redbrick', cobble: 'c_cobble', paving: 'c_cobble', dirt: 'c_dirt', thatch: 'c_thatch', slate: 'c_slate', tile: 'c_shingle' },
+  comicfuture: { grass: 'c_grass', water: 'c_water', composite: 'c_hull', concrete: 'c_hull', graphite: 'c_navy', copper: 'c_copper', slats: 'c_copper',
+    ceramic: 'c_teal', hex: 'c_teal', paving: 'c_hexpave', asphalt: 'c_road', solar: 'c_solar', metal: 'c_mint', boards: 'c_hexpave' },
+};
 
 async function setup(el) {
   const THREE = await import('three');
@@ -287,15 +295,15 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
 
 // One building from its footprint and era template.
 function house(k, town, b, i, geo, signs) {
-  const era = TEMPLATES[town.era];
+  const era = TEMPLATES[baseEra(town.era)];
   const rnd = n => { const v = Math.sin((town.seed + 1) * 12.9898 + i * 78.233 + n * 37.719) * 43758.5453; return v - Math.floor(v); };
   const pick = (list, n) => list[Math.floor(rnd(n) * list.length)];
   const church = /Temple|Church|Shrine|Chapel|Cathedral|Mission/.test(b.name);
   // Detached houses may be drawn shorter than their data so low styles still appear; city blocks keep their height.
   const built = town.setting === 'downtown' || town.setting === 'city';
-  const fits = HOUSES[town.era].filter(h => (built ? h.max >= b.floors : h.max < 99 || (h.roof !== 'flat') || b.w >= 7 && rnd(30) < 0.4) && b.floors >= (h.min || 0));
-  const landmarkRoof = town.era === 'medieval' || town.era === 'victorian' ? undefined : LANDMARK_ROOFS[b.name];
-  const style = b.landmark ? { roof: landmarkRoof || era.roof, pitch: 0.5 } : pick(fits.length ? fits : HOUSES[town.era].slice(-1), 0);
+  const fits = HOUSES[baseEra(town.era)].filter(h => (built ? h.max >= b.floors : h.max < 99 || (h.roof !== 'flat') || b.w >= 7 && rnd(30) < 0.4) && b.floors >= (h.min || 0));
+  const landmarkRoof = ['medieval', 'victorian'].includes(baseEra(town.era)) ? undefined : LANDMARK_ROOFS[b.name];
+  const style = b.landmark ? { roof: landmarkRoof || era.roof, pitch: 0.5 } : pick(fits.length ? fits : HOUSES[baseEra(town.era)].slice(-1), 0);
   const t = { ...era, ...style };
   for (const key of ['glass', 'glow']) // a list means each building picks its own colour
     if (Array.isArray(t[key])) t[key] = t[key][Math.floor(rnd(key === 'glass' ? 61 : 62) * t[key].length)];
@@ -528,7 +536,7 @@ function house(k, town, b, i, geo, signs) {
   }
   if (b.civic && front) civic.decorate(k, town, b, front, { top, x0, x1, z0, z1, wall, tint, roof, roofTint, spire: geo.spire, pole: geo.barrel });
   if (special(k, geo, town, b, { cx, cz, W, D, top, x0, x1, z0, z1, eaves })) return;
-  if (church && town.era === 'future') {
+  if (church && baseEra(town.era) === 'future') {
     k.shape('metal', '#e8f4ff', geo.cone, cx, top + 3.2, cz, 1.6, 6.4, 1.6);
     for (const [h, r] of [[1.4, 2.4], [2.8, 1.7], [4.2, 1.1]]) k.shape('glow', t.glow, geo.barrel, cx, top + h, cz, r, 0.09, r);
   } else if (church) { // bell tower and spire
@@ -608,8 +616,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const low = level === 'low';
   const ticket = ++latest;
   world = await (loading ||= setup(el));
-  const fleet = [...VEHICLES[town.era], ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(town.era) ? MILITARY : [])];
-  world.comic = town.era === 'comic';
+  const fleet = [...VEHICLES[baseEra(town.era)], ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
+  world.comic = town.era.startsWith('comic');
   if (world.comic) await world.comicTiles();
   await world.quality(level);
   await Promise.all(fleet.map(world.load));
@@ -624,7 +632,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     map.colorSpace = THREE.SRGBColorSpace;
     world.plants ||= plantShapes(THREE, { map, normalMap, roughnessMap });
   }
-  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, town.era === 'comic' ? COMIC_SWAP : {}), t = TEMPLATES[town.era], era = town.era;
+  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {}), era = baseEra(town.era), t = TEMPLATES[era];
   const geo = {
     spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
     cone: new THREE.ConeGeometry(0.5, 1, 9),
@@ -781,7 +789,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   if (roofsOn) town.buildings.forEach((b, i) => (b.ruined ? ruin : house)(k, town, b, i, geo, signs));
 
   world.group = k.build();
-  world.group.userData.era = town.era;
+  world.group.userData.era = baseEra(town.era);
   for (const s of signs) (s.ad === undefined ? civic.sign : civic.wrap)(THREE, world.group, s);
   // Walk mode collides with the bodies too: they reach past their own tile.
   town.bodies = parked.map(p => {
