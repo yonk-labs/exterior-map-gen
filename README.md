@@ -2,7 +2,7 @@
 
 Seeded town maps for RPGs and tactical games: 2D map, tactical line of sight and a textured 3D view with a street-level walk mode.
 
-**Try it:** https://yonk-labs.github.io/exterior-map-gen/
+**Try it:** https://yonk.dev/exterior-map-gen/
 
 **Docs:** [user guide](docs/GUIDE.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md)
 
