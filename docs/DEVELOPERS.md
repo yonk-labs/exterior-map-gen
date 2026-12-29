@@ -12,6 +12,11 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/view3d.js` | 3D scene, buildings, vehicles, lighting |
 | `public/templates.js` | Building styles per era |
 | `public/scenery.js` | Trees, fields, special landmarks |
+| `public/mainstreet.js` | Main Street facades, map labels, vehicle paint, lamps and street markings |
+| `public/outdoor.js` | Main Street outdoor lots, including the midway, screen and parking rows |
+| `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
+| `public/elm.js` | Elm Street cottage palettes, porches and picket fences |
+| `public/shopart.js` | Main Street sign designs, posters and window displays |
 | `public/civic.js` | Civic details, name signs, advertising wraps |
 | `public/walk.js` | Walk mode and collision |
 | `public/grid.js` | Square and hex coordinates |
@@ -80,6 +85,14 @@ Scanned sets are CC0 from ambientCG; `tools/make_textures.py` generates the orig
 The 1970s Comic era is an ordinary era (`ERAS`, `HOUSES`, `TEMPLATES`). Comic medieval and future reuse their base era (`baseEra` in `town.js`). All three add two extras: `public/ink.js` redraws each finished 3D frame with outlines and halftone, and `SWAPS` in `view3d.js` swaps plain materials for drawn ones. Its tiles are `public/textures/c_*`; `tools/make_comic_tiles.py` cuts them from 2x2 atlases kept in `art-src/raw/comic/` (not in git).
 
 **Toon and cel** work the same way: `DRAWN` in `town.js` names each drawn era's texture prefix, `BASE` says which city it copies (toon: modern, cel: comic), `SWAPS` in `view3d.js` picks its tiles, and `LOOKS` in `ink.js` sets its outlines, tone steps, clouds and grain. A new style is an entry in each.
+
+**Main Street** keeps `fifties` as its base and uses the `c_` texture set. Its own entries in `ERAS`, `TEMPLATES` and `VEHICLES` supply landmark names, building details and civilian traffic. The flat map and 3D view share sign artwork from `shopart.js`. Add optional locations to `ERAS.mainstreet.destinations` and give each a matching design in `shopart.js`. The design selects a facade family in `templates.js` and `mainstreet.js`. The first five optional destinations have priority on smaller maps. The mesh builder's `panel` maps a canvas onto a facade and follows the building when exaggerated shapes are on.
+
+The `outdoor` template flag routes the lot to `outdoorLots.draw` before any walls or roof are built. Depth runs inward from the door. The wheel and screen keep their ground supports in exaggerated mode. Outdoor lots are excluded from alley wall decorations.
+
+On Large and Huge Modern and 1990s maps, `sportsParks` looks for open rectangles after placing player starts. It can clear scattered trees within the chosen rectangles. The tiles stay walkable grass. The 3D renderer adds collision boxes around hoop posts and backstops.
+
+Main Street uses `mainStreet.carColor(seed, x, y)` on the map and on each civilian car instance in intact towns. The material uses the original paint hue to mask the bodywork. If you replace any of the three 1950s models, check the colour mask in `carMaterial` against both levels of detail. Emergency vehicles and war damage retain their original treatments.
 
 ## Exaggerated buildings
 

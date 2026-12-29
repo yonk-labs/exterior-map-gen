@@ -120,7 +120,7 @@ for (const setting of ['rural', 'town', 'downtown', 'city'])
 console.log('ok: neighbourhoods switch off');
 
 // The square in a motor-era town is a car park: cars only in the stall rows, and there are some.
-for (const era of ['fifties', 'nineties', 'modern'])
+for (const era of ['fifties', 'mainstreet', 'nineties', 'modern'])
   for (const setting of ['town', 'downtown', 'city'])
     for (let seed = 0; seed < 30; seed++) {
       const town = generate({ seed, era, setting }), L = town.lot;
@@ -178,6 +178,91 @@ for (const era of ['modern', 'west', 'medieval']) {
   assert.deepStrictEqual(a.buildings, b.buildings);
   console.log(`ok: ${era} vehicles all ${Math.round(all / 40)}, half ${Math.round(half / 40)}, 10% ${Math.round(few / 40)}`);
 }
+
+// Main Street changes the shop names while keeping 1950s maps interchangeable.
+{
+  const files = ['templates', 'shopart', 'mainstreet'].map(name => fs.readFileSync('public/' + name + '.js', 'utf8'));
+  const { designs, styles, carColor } = require('vm').runInNewContext(files.join('\n') + '\n;({ designs: shopArt.designs, carColor: mainStreet.carColor, styles: TEMPLATES.mainstreet.storefront })');
+  const names = [...ERAS.mainstreet.names, ...ERAS.mainstreet.destinations];
+  assert.deepStrictEqual(Object.keys(designs).sort(), names.sort());
+  const full = generate({ seed: 1957, setting: 'street', era: 'mainstreet', size: 'huge' });
+  for (const name of names) assert(full.buildings.some(b => b.name === name), 'missing ' + name);
+  const paints = seed => full.tiles.flatMap((row, y) => row.flatMap((tile, x) => tile === T.COVER ? [carColor(seed, x, y)] : []));
+  assert(new Set(paints(1957)).size >= 5);
+  assert.deepStrictEqual(paints(1957), paints(1957));
+  assert.notDeepStrictEqual(paints(1957), paints(1958));
+  for (const [name, [, family]] of Object.entries(designs)) assert(styles[family], 'no facade for ' + name);
+}
+for (const setting in SETTINGS) {
+  const options = { seed: 1957, setting, water: 'river', civic: 'auto' };
+  const original = generate({ ...options, era: 'fifties' });
+  const street = generate({ ...options, era: 'mainstreet' });
+  assert.strictEqual(street.era, 'mainstreet');
+  for (const b of original.buildings) {
+    const i = ERAS.fifties.names.indexOf(b.name);
+    if (i >= 0) b.name = ERAS.mainstreet.names[i];
+  }
+  const extra = street.buildings.filter(b => ERAS.mainstreet.destinations.includes(b.name));
+  assert(extra.every(b => b.landmark && !b.yard));
+  assert.equal(new Set(extra.map(b => b.name)).size, extra.length);
+  if (original.buildings.some(b => !b.landmark && !b.yard)) assert(extra.some(b => b.name === 'Library'));
+  if (setting === 'street') {
+    const available = original.buildings.filter(b => !b.landmark && !b.yard).length;
+    assert.equal(extra.length, Math.min(available, ERAS.mainstreet.destinations.length));
+  }
+  if (setting === 'street' || setting === 'town')
+    for (const name of ['Skyview Drive-In', "Gus's Gas", 'Maple Falls High', 'Wonder Wheel'])
+      assert(extra.some(b => b.name === name), 'missing ' + name);
+
+  for (const b of extra) { b.name = 'House'; b.landmark = false; }
+  assert.deepStrictEqual(street, { ...original, era: 'mainstreet' });
+}
+
+// Outdoor attractions stay on the ground even on deep or multi-storey lots.
+{
+  const files = ['templates','shopart','elm','outdoor','view3d'].map(name => fs.readFileSync('public/' + name + '.js', 'utf8'));
+  const { house, shopArt } = require('vm').runInNewContext(files.join('\n') + '\n;({ house, shopArt })', { ...require('./public/town') });
+  for (const key of ['board','screen','display','badge','fairSign']) shopArt[key] = () => null;
+  for (const name of ['Wonder Wheel', 'Skyview Drive-In']) for (const [w,h] of [[4,4],[6,7],[10,6]])
+    for (const door of [[1,0],[w-2,h-1],[0,1],[w-1,h-2]]) {
+      const panels = [], cars = [], tubes = [];
+      const k = {
+        box(mat,col,x,y,z,width,height,depth) {
+          assert(!(width > w-0.3 && depth > h-0.3 && height > 0.1), 'full building under ' + name);
+        },
+        tube(mat,col,a,b) { tubes.push([a,b]); },
+        panel(key) { panels.push(key); }, shape() {}, tri() {},
+      };
+      house(k, { era:'mainstreet', seed:7, setting:'city' }, { x:0,y:0,w,h,name,door,landmark:true,floors:6 }, 0, {}, [], true,
+        (x,z,turn) => cars.push([x,z,turn]));
+      assert(panels.includes(name));
+      if (name === 'Wonder Wheel') {
+        assert.equal(tubes.filter(([a,b]) => a[1] < 0.25 && b[1] > 2 && Math.abs(b[1]-a[1]) > 2 && Math.hypot(a[0]-b[0],a[2]-b[2]) > 0.9).length, 4);
+        for (const item of ['Balloon Darts','Bottle Toss','Hot Dogs']) assert(panels.includes('booth:' + item));
+      } else {
+        assert(cars.length && panels.some(key => key.startsWith('sky:')));
+        for (const [x,z,turn] of cars) {
+          assert(x > 0 && x < w && z > 0 && z < h);
+          const facing = door[0] === 0 ? 0 : door[0] === w-1 ? Math.PI : door[1] === 0 ? -Math.PI/2 : Math.PI/2;
+          assert(Math.cos(turn - facing) > 0.999);
+        }
+      }
+    }
+}
+
+for (const era of ['modern','nineties']) for (const size in SIZE_AREA) {
+  const town = generate({ seed:7, era, size, civic:'auto' });
+  if (SIZE_AREA[size] < 1.5) { assert(!town.parks); continue; }
+  assert.deepStrictEqual(town.parks.map(p => p.kind), ['baseball','basketball']);
+  const used = new Set([...town.players,...town.spawns.A,...town.spawns.B].map(([x,y]) => y*town.width+x));
+  for (const p of town.parks) for (let y = p.y; y < p.y+p.h; y++) for (let x = p.x; x < p.x+p.w; x++) {
+    assert.equal(town.tiles[y][x], T.GRASS);
+    assert(!used.has(y*town.width+x));
+    used.add(y*town.width+x);
+  }
+}
+for (const setting of ['street','alley']) assert(!generate({ era:'modern', size:'huge', setting }).parks);
+assert(!generate({ era:'mainstreet', size:'large' }).parks);
 
 // The drawn eras have their own tiles: every one they name must be there.
 {

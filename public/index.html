@@ -62,6 +62,11 @@
 <script src="templates.js"></script>
 <script src="scenery.js"></script>
 <script src="civic.js"></script>
+<script src="shopart.js"></script>
+<script src="elm.js"></script>
+<script src="sports.js"></script>
+<script src="outdoor.js"></script>
+<script src="mainstreet.js"></script>
 <script src="grid.js"></script>
 <script src="ink.js"></script>
 <script src="alley.js"></script>
@@ -83,6 +88,7 @@ const THEMES = {
   comicjapan: ['#8ec04a','#d8c090','#d8c8a0','#c89058','#3c3430','#e8584c','#e888ac','#3c88b8','#a83c28','#c8c0a8','#90b848','#6a3a28','#8a5a30','#8a8680','#a89880','#6a5a50'],
   comic:     ['#8ec04a','#7a8290','#f2d0a4','#c89058','#a83c28','#f2c23c','#2f7a3a','#3c88b8','#a8703c','#f0d2a8','#b8b048','#f4ead2','#c8342c','#8a8a90','#a89880','#6a5a50'],
   modern:    ['#6a9150','#45474b','#a9a9a4','#b9a78d','#8d8f93','#e7c65a','#35602f','#3d78a8','#5a5c60','#bdbbb4','#8aa35a','#d8d8d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
+  mainstreet: ['#758451','#826e62','#ebcb99','#bd8456','#ac4a30','#ffc440','#456630','#157977','#b07946','#e5bf91','#b7ac54','#ffe6ae','#bd3322','#655347','#ae8364','#634635'],
   fifties:   ['#6a9150','#4c4e52','#b4b0a4','#c0a888','#9a8a80','#e7a85a','#35602f','#3d78a8','#6a6460','#c8c4b8','#8aa35a','#e8e0d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
   nineties:  ['#648a50','#42444a','#a8a8a0','#b4a48c','#8a8c94','#d8c060','#35602f','#3d70a0','#5a5c60','#b8b6b0','#849a58','#c8ccd0','#6a5aa0','#7b7d80','#8a827a','#5a4a3a'],
   future:    ['#4f7d68','#2e3a4a','#7fd6d0','#c9d2d8','#dfe6ee','#7ee8ff','#2f7a62','#2b6f96','#55708c','#9fb0bd','#3f8f7a','#8ef0c8','#f0a83c','#556b86','#8a827a','#5a4a3a'],
@@ -94,7 +100,7 @@ const civicBoxes = [...document.querySelectorAll('[name=civic]')];
 for (let n = 1; n <= 16; n++) players.add(new Option(n, n));
 
 for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [water, WATERS, 'none'], [size, Object.keys(SIZE_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
-  const names = { comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
+  const names = { comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
   list.forEach(v => el.add(new Option(names[v] || v[0].toUpperCase() + v.slice(1), v)));
   el.value = value;
 }
@@ -105,7 +111,7 @@ function comicFills(size, look) {
   const city = p => ({ [`${p}_grass`]: [T.GRASS], [`${p}_asphalt`]: [T.ROAD], [`${p}_pave`]: [T.PATH, T.PLAZA], [`${p}_water`]: [T.WATER], [`${p}_planks`]: [T.FLOOR, T.BRIDGE], [`${p}_redbrick`]: [T.WALL] });
   const uses = {
     toon: city('t'), cel: city('e'),
-    comic: city('c'),
+    comic: city('c'), mainstreet: city('c'),
     comicmedieval: { c_grass: [T.GRASS], c_dirt: [T.ROAD, T.PATH], c_cobble: [T.PLAZA], c_water: [T.WATER], c_planks: [T.FLOOR, T.BRIDGE], c_castle: [T.WALL] },
     comicjapan: { c_grass: [T.GRASS], c_sand: [T.ROAD, T.PATH], c_cobble: [T.PLAZA], c_water: [T.WATER], c_planks: [T.FLOOR, T.BRIDGE], c_cedar: [T.WALL] },
     comicfuture: { c_grass: [T.GRASS], c_road: [T.ROAD], c_hexpave: [T.PATH, T.PLAZA, T.FLOOR, T.BRIDGE], c_water: [T.WATER], c_navy: [T.WALL] },
@@ -127,33 +133,49 @@ function draw2d() {
   map.style.maxWidth = gridKind.value === 'off' ? '' : 'none'; // and shrinking to fit would undo it: scroll instead
   map.width = town.width * S; map.height = town.height * S;
   const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
-  const comic = town.era in DRAWN, cars = comic && /comic|modern|future/.test(baseEra(town.era)) && town.setting !== 'alley';
+  const comic = town.era in DRAWN, cars = comic && /comic|modern|future|fifties/.test(baseEra(town.era)) && town.setting !== 'alley';
   const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); if (comic && !fill.startsWith?.('rgb')) ink(1.5); };
   const ink = width => { ctx.lineWidth = width; ctx.strokeStyle = '#1a1018'; ctx.stroke(); };
+  const main = town.era === 'mainstreet';
   const drawn = comic ? comicFills(S, town.era) : {};
+  function ground(x, y, t) {
+    tile(x, y, drawn[t] || colors[t]);
+    if (main && drawn[t]) {
+      ctx.globalAlpha = 0.55;
+      tile(x, y, colors[t]);
+      ctx.globalAlpha = 1;
+    }
+  }
   town.tiles.forEach((row, y) => row.forEach((t, x) => {
     if (comic && t === T.COVER) { // a parked car or a crate, drawn on the ground it stands on
       const by = [town.tiles[y][x + 1], town.tiles[y][x - 1], town.tiles[y + 1]?.[x], town.tiles[y - 1]?.[x]];
       const under = [T.ROAD, T.PLAZA].find(id => by.includes(id)) ?? T.GRASS;
       const along = by[0] === T.COVER || by[1] === T.COVER || (under === T.ROAD && (by[0] === T.ROAD || by[1] === T.ROAD));
-      tile(x, y, drawn[under] || colors[under]);
+      ground(x, y, under);
       if (!cars) { // a barrel where there are no cars
         ctx.fillStyle = '#b0703c'; ctx.beginPath(); ctx.arc((x + 0.5) * S, (y + 0.5) * S, S * 0.32, 0, 7); ctx.fill(); ink(1.5);
         ctx.beginPath(); ctx.arc((x + 0.5) * S, (y + 0.5) * S, S * 0.16, 0, 7); ink(1);
         return;
       }
       const [w, h] = along ? [S * 0.92, S * 0.6] : [S * 0.6, S * 0.92], cx = (x + 0.5) * S, cy = (y + 0.5) * S;
-      ctx.fillStyle = ['#d8362c', '#2f6fc0', '#f2b632', '#2f8a5a', '#f4ead2'][(x * 7 + y * 13) % 5];
+      ctx.fillStyle = main && town.condition !== 'wartorn' ? mainStreet.carColor(town.seed, x, y)
+        : ['#d8362c', '#2f6fc0', '#f2b632', '#2f8a5a', '#f4ead2'][(x * 7 + y * 13) % 5];
       ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, S * 0.2); ctx.fill(); ink(1.5);
       ctx.fillStyle = '#9fd4e6'; ctx.fillRect(cx - w / 4, cy - h / 4, w / 2, h / 2);
       return;
     }
     if (t === T.TREE || t === T.COVER) {
       tile(x, y, colors[T.GRASS]);
-      if (t === T.TREE) dot(x, y, .5, colors[t]);
+      if (main && t === T.TREE) {
+        dot(x, y, .47, colors[t]);
+        dot(x - .15, y - .09, .27, 'rgb(116,148,56)');
+        dot(x + .13, y - .16, .23, 'rgb(179,178,62)');
+      } else if (t === T.TREE) dot(x, y, .5, colors[t]);
       else { ctx.fillStyle = colors[t]; ctx.fillRect(x * S + 2, y * S + 2, S - 4, S - 4); }
-    } else tile(x, y, drawn[t] || colors[t]);
+    } else ground(x, y, t);
   }));
+  for (const p of town.parks || []) sports.map(ctx, p, town.era, S);
+  if (main) elm.map(ctx, town, S);
   if (comic) { // inked lines where one kind of thing meets another
     const kind = t => t === T.WALL || t === T.DOOR || t === T.FLOOR ? 'building' : t === T.TREE || t === T.GRASS ? 'grass' : t === T.COVER ? 'cover' : t;
     ctx.beginPath();
@@ -167,6 +189,14 @@ function draw2d() {
   ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const b of town.buildings.filter(b => b.landmark)) {
     const x = (b.x + b.w / 2) * S, y = (b.y + b.h / 2) * S, w = ctx.measureText(b.name).width + 8;
+    if (main) {
+      if (!b.civic && !b.ruined) {
+        if (outdoorLots.isOutdoor(b)) outdoorLots.map(ctx, b, S);
+        else mainStreet.mapShop(ctx, b, S);
+      }
+      mainStreet.mapSign(ctx, b, x, y, S);
+      continue;
+    }
     ctx.fillStyle = comic ? '#ffdc4a' : '#f4ead2'; ctx.fillRect(x - w / 2, y - 8, w, 15);
     if (comic) { ctx.beginPath(); ctx.rect(x - w / 2, y - 8, w, 15); ink(2); }
     ctx.fillStyle = '#111'; ctx.fillText(b.name, x, y);

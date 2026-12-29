@@ -5,10 +5,10 @@ const WALKABLE = new Set([T.GRASS, T.ROAD, T.PATH, T.FLOOR, T.DOOR, T.BRIDGE, T.
 const BLOCKS_SIGHT = new Set([T.WALL, T.DOOR, T.TREE, T.RAMPART]); // doors count as closed
 
 // Landmark names run in the same order as SIZES. floors = [min, max].
-// A drawn era is its base era drawn differently: same streets, names and buildings.
-// The value is the prefix of its own textures (c_ comic, t_ toon, e_ cel).
-const DRAWN = { comic: 'c', comicmedieval: 'c', comicjapan: 'c', comicfuture: 'c', toon: 't', cel: 'e' };
-const BASE = { toon: 'modern', cel: 'comic' };
+// Drawn variants share the base layout. Main Street gives the five landmarks local names.
+// The value selects the drawn textures (c_ comic, t_ toon, e_ cel).
+const DRAWN = { comic: 'c', comicmedieval: 'c', comicjapan: 'c', comicfuture: 'c', toon: 't', cel: 'e', mainstreet: 'c' };
+const BASE = { toon: 'modern', cel: 'comic', mainstreet: 'fifties' };
 const baseEra = era => BASE[era] || era.replace(/^comic(?=.)/, '');
 const PLAYER_COLOURS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#ec407a',
   '#c0ca33', '#3949ab', '#00897b', '#f4511e', '#7cb342', '#d81b60', '#6d4c41', '#546e7a'];
@@ -43,6 +43,13 @@ const ERAS = {
   comic:     { floors: [2, 4], names: ['Diner', 'Clinic', 'Pharmacy', 'Pawn Shop', 'Station No. 7'] },
   modern:    { floors: [1, 3], names: ['Diner', 'Bank', 'Garage', 'Market', 'City Hall'] },
   fifties:   { floors: [1, 2], names: ['Diner', 'Barber', 'Gas Station', 'Grocery', 'City Hall'] },
+  mainstreet: {
+    floors: [1, 2], names: ["Rita's Diner", 'Bijou Theater', 'WFM Radio', 'Pharmacy', 'General Store'],
+    // Extra destinations use existing lots, so even a tiny map keeps its 1950s layout.
+    destinations: ['Library', 'Skyview Drive-In', "Gus's Gas", 'Maple Falls High', 'Wonder Wheel', "Sal's Barbershop", 'Post Office', 'Spin City Records', 'Maple Falls Bank',
+      "Pip's Garage", "Hank's Hardware", 'Starlite Motel', 'Bakery', 'Florist', 'Soda Pop', 'Maple Lanes', 'Daily News', 'Clock Shop',
+      'Maple Books', 'Five & Dime', 'Gem Jewelers', "Rosa's Trading Post", 'Town Arcade', 'Hi-Fi Repair', 'Ice Cream'],
+  },
   nineties:  { floors: [1, 3], names: ['Video Rental', 'Coffee Shop', 'Arcade', 'Mall', 'City Hall'] },
   future:    { floors: [2, 5], names: ['Cantina', 'Shrine', 'Fabricator', 'Depot', 'Council'] },
 };
@@ -471,6 +478,26 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     }
   for (const b of buildings) if (names.includes(b.name)) { b.landmark = true; if (civicName[b.name]) b.civic = civicName[b.name]; }
 
+  if (E.destinations) {
+    // Keep homes with fenced gardens. Prefer central lots in town and spread shops along battle maps.
+    const lots = buildings.filter(b => !b.landmark && !b.yard);
+    const distance = b => Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - midY);
+    if (!strip) lots.sort((a, b) => distance(a) - distance(b));
+    const limit = { rural: 1, town: 9, alley: 5, city: 16, downtown: 16 }[setting] ?? E.destinations.length;
+    const count = Math.min(lots.length, limit);
+    // Shuffle only the chosen lots, with a separate stream so the rest of the map stays identical.
+    let state = seed >>> 0;
+    const priority = 5, choices = E.destinations.slice(priority);
+    for (let i = 0; i < count; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const j = i + Math.floor(state / 4294967296 * ((strip ? lots.length : count) - i));
+      [lots[i], lots[j]] = [lots[j], lots[i]];
+      // Reserve space for the library and local attractions, then sample shops without replacement.
+      lots[i].name = i < priority || count === E.destinations.length ? E.destinations[i] : choices.splice(state % choices.length, 1)[0];
+      lots[i].landmark = true;
+    }
+  }
+
   // Police cars and fire engines wait at the kerb nearest their station, leaving a lane free.
   const isRoad = (c, r) => g[r]?.[c] === T.ROAD;
   for (const b of buildings) {
@@ -597,7 +624,44 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
         g[r][c] = beside(T.ROAD) ? T.ROAD : beside(T.PLAZA) ? T.PLAZA : T.GRASS;
       }
 
-  return { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns, players: spread(g, spawns.A[0], 16) };
+  const town = { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns, players: spread(g, spawns.A[0], 16) };
+  if (area >= 1.5 && !strip && (era === 'modern' || era === 'nineties')) town.parks = sportsParks(town);
+  return town;
+}
+
+// Find recreation space after placement. Only grass and scattered trees are eligible.
+// Reserve existing starts, and use a summed-area table to check each rectangle in constant time.
+function sportsParks(town) {
+  const { width: W, height: H, tiles, players, spawns } = town;
+  const blocked = W*H, stride = W + 1, sum = new Int32Array(stride * (H + 1)), parks = [];
+  const starts = new Set([...players, ...spawns.A, ...spawns.B].map(([x,y]) => y*W + x));
+  for (let y = 0; y < H; y++) {
+    let row = 0;
+    for (let x = 0; x < W; x++) {
+      const tile = tiles[y][x];
+      row += starts.has(y*W + x) ? blocked : tile === T.GRASS ? 0 : tile === T.TREE ? 1 : blocked;
+      sum[(y+1)*stride+x+1] = sum[y*stride+x+1] + row;
+    }
+  }
+  function place(kind, sizes) {
+    for (const [w,h] of sizes) {
+      let best, score = Infinity;
+      for (let y = 1; y + h < H; y++) for (let x = 1; x + w < W; x++) {
+        const i = y*stride+x, j = i + h*stride;
+        const trees = sum[j+w] - sum[j] - sum[i+w] + sum[i];
+        if (trees > w*h*0.22 || parks.some(p => x < p.x+p.w+2 && x+w+2 > p.x && y < p.y+p.h+2 && y+h+2 > p.y)) continue;
+        const d = Math.hypot(x + w/2 - W/2, y + h/2 - H/2) + trees*0.8;
+        if (d < score) { best = { kind, x, y, w, h }; score = d; }
+      }
+      if (!best) continue;
+      parks.push(best);
+      for (let r = best.y; r < best.y+h; r++) tiles[r].fill(T.GRASS, best.x, best.x+w);
+      return;
+    }
+  }
+  place('baseball', [[12,12], [10,10], [8,8], [7,7]]);
+  place('basketball', [[12,7], [7,12], [10,6], [6,10], [8,5], [5,8], [6,5], [5,6]]);
+  return parks;
 }
 
 // Bresenham line of sight. Endpoints are ordered so A sees B exactly when B sees A.

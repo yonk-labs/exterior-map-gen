@@ -1,6 +1,7 @@
 // The drawn looks: draws the finished 3D frame again with ink outlines, flat tone steps and, per look,
 // halftone shadows (comic), painted clouds (toon, cel) or film grain (cel).
 const LOOKS = {
+  mainstreet: { line: 0.87, jumps: 0.24, steps: 8, flatten: 0.25, sat: 1.12, dots: 0, grain: 0.06, clouds: 1, paper: [1.05, 0.98, 0.86] },
   comic: { line: 1, jumps: 0.55, steps: 5, flatten: 0.55, sat: 1.25, dots: 1, grain: 0, clouds: 0, paper: [1, 0.975, 0.92] },
   toon:  { line: 0.45, jumps: 0, steps: 6, flatten: 0.4, sat: 1.4, dots: 0, grain: 0, clouds: 1, paper: [1.02, 1.01, 1] },
   cel:   { line: 0.95, jumps: 0.4, steps: 4, flatten: 0.75, sat: 1.3, dots: 0, grain: 0.045, clouds: 1, paper: [1.03, 0.99, 0.93] },

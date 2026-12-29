@@ -117,8 +117,9 @@
 
   // Rubbish along every building front, clear of its door; pipes, air units and fire escapes up the walls;
   // washing lines and lanterns across the gap. `roofs` off means no walls stand, so only the floor litter.
-  function dress(k, geo, town, era, r, roofs, FH, bendy) {
-    const fronts = town.buildings.map(b => ({ b, north: b.door[1] === b.y + b.h - 1, z: b.door[1] === b.y ? b.y : b.y + b.h }));
+  function dress(k, geo, town, era, r, roofs, FH, bendy, outdoors = []) {
+    // Outdoor attractions have no upper walls to carry fire escapes or washing lines.
+    const fronts = town.buildings.filter(b => !outdoors.includes(b)).map(b => ({ b, north: b.door[1] === b.y + b.h - 1, z: b.door[1] === b.y ? b.y : b.y + b.h }));
     for (const { b, north, z } of fronts) {
       k.warp = bendy && !b.ruined ? wonky.warpFor(town, b, town.buildings.indexOf(b), b.floors * FH) : null; // bend with the wall it hangs on
       if (b.door[1] !== b.y && !north) continue;

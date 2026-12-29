@@ -22,7 +22,7 @@ The same options give the same map, so save the options, not the tiles. **Export
 | Option | Values |
 |---|---|
 | `era` | `medieval castle japan west victorian fifties nineties modern future` |
-| drawn eras | `comic` (1970s city), `comicmedieval comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning) |
+| drawn eras | `comic` (1970s city), `comicmedieval comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning), `mainstreet` (1950s Maple Falls) |
 | `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east) |
 | `type` | `village crossroads castle` (page label: Layout) |
 | `water` | `none river canals lake coast` |
@@ -44,8 +44,7 @@ Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=
 | Vehicles, vehicle era mix | `tools/`, then `PROPS` and `VEHICLES` in `view3d.js` |
 
 To add a drawn style, copy every line that mentions `toon` in those files and adjust it; each table is keyed by era id.
-A drawn era copies a base era and only looks different. Look things up with `baseEra(town.era)`; use the raw `town.era` only for
-what belongs to the style (tiles, swaps, adverts, 2D colours).
+Drawn variants use `baseEra(town.era)` for layout rules. Main Street also overrides the 1950s landmark names, building template and traffic. Its shop art, street decorations, vehicle paint and cottage details live in `public/shopart.js`, `public/mainstreet.js`, `public/outdoor.js` and `public/elm.js`. Large and Huge Modern and 1990s maps can include `town.parks`, drawn by `public/sports.js`.
 
 ## Verify
 

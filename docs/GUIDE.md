@@ -28,7 +28,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
-| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1990s, Modern, Comic (1970s city), Comic (medieval), Comic (feudal Japan), Comic (future), Toon (modern city), Cel (1980s city), Future | Buildings, names, vehicles, fields and ground |
+| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1990s, Modern, Comic (1970s city), Comic (medieval), Comic (feudal Japan), Comic (future), Toon (modern city), Cel (1980s city), Future | Buildings, names, vehicles, fields and ground |
 | Population | Low, Medium, High | How many buildings; High adds a floor |
 | Layout | Standard, Crossroads, Walled | Road shape, or a town wall with gates. Castle towns are always walled |
 | Seed | any number | Which town you get |
@@ -116,17 +116,41 @@ Cells are numbered `column,row` from `00,00` at the top left. With a grid on, th
 
 ## Things you will see
 
+**Main Street (1950s).** Try [Street with seed 1957 in Walk mode](http://localhost:8077/?era=mainstreet&setting=street&seed=1957&view=3d&walk=1) on your local server. Look for Rita's striped awning, the Bijou's lightbulb marquee and WFM Radio. Set **Light** to **Night** to see the shop windows light up. Switching between **1950s** and **Main Street** keeps your streets, footprints and doors. Main Street gives the five landmarks local names and puts up to 25 additional destinations on available lots. The library gets the first available lot, followed by Skyview Drive-In, Gus's Gas, Maple Falls High and the Wonder Wheel fairground. Skyview has a grassy parking field with speakers and a freestanding screen. The Wonder Wheel stands on a paved midway with balloon darts, a bottle toss and food stands. These are scenery. With roofs on, their fenced lots stay closed in Walk mode. Switch to Night to see the drive-in's space movie and the lights on the wheel.
+
+Try [Town with seed 1957](http://localhost:8077/?era=mainstreet&setting=town&seed=1957&view=3d) for Elm Street cottages in the northeast and two-tone cars in the central car park. The seed and parking spot determine each civilian car’s paint colour in intact towns.
+
+| Elm Street | Main Street parking |
+|---|---|
+| ![Cottage with a covered porch and picket fence](images/elm-street.jpg) | ![Mixed paint colours on the cars at Rita's](images/mainstreet-cars.jpg) |
+
+| Skyview Drive-In | Wonder Wheel |
+|---|---|
+| ![Orbit X on the outdoor movie screen](images/skyview.jpg) | ![Ferris wheel on its own footings behind the carnival booths](images/wonder-wheel.jpg) |
+
+| Bijou Theater at night | Library by day |
+|---|---|
+| ![Bijou marquee, posters and ticket booth](images/bijou.jpg) | ![Library with book emblem and bookshelves](images/library.jpg) |
+
+![Rita's Diner and a convertible in the Main Street era](images/mainstreet.jpg)
+
 **Comic.** A 1970s city in hand-inked style: drawn brick, pavement and roof tiles on the map and in 3D, ink outlines, halftone shadows, water towers, brand-free ads and older cars. Comic (medieval), Comic (feudal Japan) and Comic (future) are the Medieval, Feudal Japan and Future towns drawn the same way. Grass & flowers is Off in comic eras unless you pick one.
 
 **Toon and Cel.** **Toon** is the Modern town in a bright stylized cartoon look: chunky hand-painted tiles, thin outlines, painted clouds. **Cel** is a 1980s Saturday-morning cartoon city: flat colour, thick ink lines, film grain and clouds, laid out like the Comic city with its brownstones and older cars. Grass & flowers is off by default in every drawn style.
 
 **Exaggerated buildings.** Tick this in 3D (or add `?wonky=1`) for cartoon architecture: pot bellies, top-heavy or pinched walls, leans, twists and tall crooked roofs. It suits **Toon** best and works in every era. Walls stay straight up to head height, so doors, walking and the exported map do not change. Advertising wraps are left off, and ruins are not bent.
 
-**Car parks.** In 1950s, 1990s, Comic and Modern towns the central square is a car park, and police cars and fire engines wait near their stations.
+**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and Huge (200%) sizes. The generator skips sports that won't fit and leaves Street and Alley battle maps alone. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
+
+| Basketball court | Baseball diamond |
+|---|---|
+| ![1990s court with painted keys and two hoops](images/basketball.jpg) | ![Baseball diamond with bases, foul lines and a backstop](images/diamond.jpg) |
+
+**Car parks.** In 1950s, Main Street, 1990s, Comic and Modern towns the central square is a car park, and police cars and fire engines wait near their stations.
 
 ![A town car park](images/car-park.jpg)
 
-**War-torn.** Damage only opens ground up, so it never cuts off part of a map. In the 1950s, 1990s, Comic, Modern and Future eras it also brings military vehicles.
+**War-torn.** Damage only opens ground up, so it never cuts off part of a map. In the 1950s, Main Street, 1990s, Comic, Modern and Future eras it also brings military vehicles.
 
 ![A war-torn Victorian town](images/wartorn.jpg)
 
@@ -144,7 +168,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 
 | Parameter | Values |
 |---|---|
-| `era` | `medieval castle japan west victorian fifties nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
+| `era` | `medieval castle japan west victorian fifties mainstreet nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
 | `setting` | `rural town downtown city street alley` |
 | `water` | `none river canals lake coast` |
 | `size` | `small standard large huge` |

@@ -12,6 +12,7 @@ const VEHICLES = {
   medieval: ['cart', 'farmwagon'], castle: ['cart', 'farmwagon'], japan: ['cart'],
   west: ['wagonhorse', 'stagecoach', 'farmwagon'], victorian: ['carriage', 'stagecoach'],
   fifties: ['conv50', 'coupe50', 'truck50', 'compact60', 'muscle60', 'roadster60'],
+  mainstreet: ['conv50', 'coupe50', 'truck50'],
   future: ['hover'],
 };
 // Modern and 1990s streets share one mix.
@@ -41,6 +42,9 @@ const REDRAWN = ['grass', 'pave', 'asphalt', 'water', 'redbrick', 'ochre', 'blue
 for (const p of ['t', 'e']) for (const n of REDRAWN) SCALE[`${p}_${n}`] = SCALE[`c_${n}`];
 // In the drawn eras these plain materials are swapped for drawn ones. 'paint' is flat colour and keeps its tint.
 const SWAPS = {
+  mainstreet: { grass: 'c_grass', concrete: 'c_limestone', brick: 'c_redbrick', redbrick: 'c_redbrick',
+    stone: 'c_limestone', ashlar: 'c_limestone', slate: 'c_shingle', tile: 'c_shingle', boards: 'c_planks',
+    timber: 'c_oak', plaster: 'paint', planks: 'paint', metal: 'c_steel', dirt: 'c_dirt' },
   comic: { grass: 'c_grass', water: 'c_water', concrete: 'c_pave', boards: 'c_planks' },
   comicmedieval: { grass: 'c_grass', water: 'c_water', boards: 'c_planks', planks: 'c_planks', timber: 'c_oak', plaster: 'c_plaster',
     stone: 'c_castle', ashlar: 'c_castle', rubble: 'c_field', brick: 'c_redbrick', cobble: 'c_cobble', paving: 'c_cobble', dirt: 'c_dirt', thatch: 'c_thatch', slate: 'c_slate', tile: 'c_shingle' },
@@ -254,6 +258,23 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
       out.n.push(n[0] / len, n[1] / len, n[2] / len);
     }
   }
+  // A whole image across one panel. Subdivide when the facade bends so the lettering follows it.
+  function panel(name, canvas, point, litSurface = false) {
+    const mat = 'sign:' + name;
+    if (!materials.has(mat)) {
+      const map = Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
+      materials.set(mat, litSurface ? new THREE.MeshStandardMaterial({ map }) : new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 }));
+    }
+    const out = batch(mat, point(0.5, 0.5)), cols = api.warp ? 16 : 1;
+    for (let i = 0; i < cols; i++) {
+      for (const [du, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+        const u = (i + du) / cols, p = point(u, v);
+        out.p.push(...(api.warp ? api.warp(p) : p));
+        out.uv.push(u, v);
+        out.c.push(1, 1, 1);
+      }
+    }
+  }
   // A tapered limb from a to b.
   function tube(mat, tint, a, b, r0, r1) {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -316,13 +337,13 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
     }
     return group;
   }
-  const api = { tri, quad, box, shape, card, tube, build, low, plant, plants, bare: grass === 'off', night: lit > 0, Color: THREE.Color, warp: null };
+  const api = { tri, quad, box, shape, card, panel, tube, build, low, plant, plants, bare: grass === 'off', night: lit > 0, Color: THREE.Color, warp: null };
   return api; // set api.warp to bend whatever is drawn next
 }
 
 // One building from its footprint and era template.
-function house(k, town, b, i, geo, signs) {
-  const era = TEMPLATES[baseEra(town.era)];
+function house(k, town, b, i, geo, signs, bendy, park) {
+  const era = TEMPLATES[town.era] || TEMPLATES[baseEra(town.era)];
   const rnd = n => { const v = Math.sin((town.seed + 1) * 12.9898 + i * 78.233 + n * 37.719) * 43758.5453; return v - Math.floor(v); };
   const pick = (list, n) => list[Math.floor(rnd(n) * list.length)];
   const church = /Temple|Church|Shrine|Chapel|Cathedral|Mission/.test(b.name);
@@ -330,21 +351,22 @@ function house(k, town, b, i, geo, signs) {
   const built = ['downtown', 'city', 'alley'].includes(town.setting); // full height: fire escapes hang on it
   const fits = HOUSES[baseEra(town.era)].filter(h => (built ? h.max >= b.floors : h.max < 99 || (h.roof !== 'flat') || b.w >= 7 && rnd(30) < 0.4) && b.floors >= (h.min || 0));
   const landmarkRoof = ['medieval', 'victorian'].includes(baseEra(town.era)) ? undefined : LANDMARK_ROOFS[b.name];
-  const style = b.landmark ? { roof: landmarkRoof || era.roof, pitch: 0.5 } : pick(fits.length ? fits : HOUSES[baseEra(town.era)].slice(-1), 0);
+  const storefront = era.storefront && b.landmark && !b.civic;
+  const shop = era.shopfronts && !era.storefront && !church && !b.civic && (b.landmark || (town.setting === 'downtown' || town.setting === 'city') && rnd(2) < 0.6);
+  const cottage = era.cottage && elm.palette(town, b, i);
+  const style = cottage ? era.cottage : storefront ? era.storefront[shopArt.designs[b.name][1]]
+    : b.landmark ? { roof: landmarkRoof || era.roof, pitch: 0.5 } : pick(fits.length ? fits : HOUSES[baseEra(town.era)].slice(-1), 0);
   const t = { ...era, ...style };
   for (const key of ['glass', 'glow']) // a list means each building picks its own colour
     if (Array.isArray(t[key])) t[key] = t[key][Math.floor(rnd(key === 'glass' ? 61 : 62) * t[key].length)];
-  const floors = !b.landmark && !built ? Math.min(b.floors, t.max) : b.floors + (b.name === 'Keep' ? 1 : 0);
-  const [wall, clean] = b.landmark ? t.landmarkWall : pick(t.walls, 1);
+  const floors = !built && t.max ? Math.min(b.floors, t.max) : b.floors + (b.name === 'Keep' ? 1 : 0);
+  const [wall, clean] = cottage ? ['paint', cottage[0]] : b.landmark ? t.landmarkWall : pick(t.walls, 1);
   const war = town.condition === 'wartorn';
   const tint = war ? '#' + new k.Color(clean).multiplyScalar(0.55 + rnd(60) * 0.2).getHexString() : clean;
   const tower = t.glassTowers && floors >= 6;
   const FH = t.floor, top = floors * FH;
   const x0 = b.x + 0.08, x1 = b.x + b.w - 0.08, z0 = b.y + 0.08, z1 = b.y + b.h - 0.08;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, W = x1 - x0, D = z1 - z0;
-  k.box('stone', '#9a948a', cx, 0, cz, W + 0.12, 0.22, D + 0.12); // plinth
-  k.box(wall, tint, cx, 0, cz, W, top, D);
-
   // Each side: place(mat, tint, along, y, width, height, depth, proud) sits a box on that face.
   const [dx, dy] = b.door;
   const sides = [
@@ -353,7 +375,12 @@ function house(k, town, b, i, geo, signs) {
     { len: D, door: dx === b.x && dy !== b.y && dy !== b.y + b.h - 1 ? dy + 0.5 - z0 : null, at: (u, o) => [x0 - o, z0 + u], flip: true },
     { len: D, door: dx === b.x + b.w - 1 && dy !== b.y && dy !== b.y + b.h - 1 ? dy + 0.5 - z0 : null, at: (u, o) => [x1 + o, z0 + u], flip: true },
   ];
-  const shop = t.shopfronts && !church && !b.civic && (b.landmark || (town.setting === 'downtown' || town.setting === 'city') && rnd(2) < 0.6);
+  const front = sides.find(s => s.door !== null);
+  if (t.outdoor) return outdoorLots.draw(k, geo, front, front.flip ? W : D, b.name, park);
+  k.warp = bendy ? wonky.warpFor(town, b, i, b.floors * FH) : null;
+  k.box('stone', '#9a948a', cx, 0, cz, W + 0.12, 0.22, D + 0.12); // plinth
+  k.box(wall, tint, cx, 0, cz, W, top, D);
+
   const shutter = t.shutters && !b.landmark && rnd(3) < 0.65 ? pick(t.shutters, 4) : null;
   const awning = pick(AWNINGS, 5);
 
@@ -366,6 +393,7 @@ function house(k, town, b, i, geo, signs) {
     const step = s.len / bays;
     const [ww, wh] = t.window;
     for (let f = 0; f < floors; f++) {
+      if ((storefront || cottage) && f === 0 && s.door !== null) continue;
       const y = f * FH;
       if (tower) { // curtain wall: a glass band per floor with thin mullions
         place('glass', t.glass || '#7fa8c8', s.len / 2, y + 0.28, s.len - 0.2, FH - 0.42, 0.06);
@@ -405,17 +433,19 @@ function house(k, town, b, i, geo, signs) {
           place(m, c, s.len - 0.12 - q * 0.09, f * FH + q * FH / 9, 0.11, 0.2, 0.08);
         }
     }
-    if (s.door !== null) {
+    if (s.door !== null && cottage) {
+      elm.porch(k, geo, s, place, top, Math.min(3.2, s.len / 2 * t.pitch), cottage, town, b.yard);
+    } else if (s.door !== null) {
       place(t.trim[0], t.trim[1], s.door, 0, 0.92, 1.2, 0.1);
       place('boards', '#c89a70', s.door, 0, 0.7, 1.08, 0.14);
       place('paint', '#d8b04a', s.door + 0.22, 0.52, 0.07, 0.07, 0.18);
       place('stone', '#cfc8ba', s.door, 0, 1.1, 0.1, 0.45);
+      if (storefront) mainStreet.shopfront(k, s, b.name, top, place, geo);
     }
     if (!t.beams) place(t.trim[0], t.trim[1], s.len / 2, top - 0.16, s.len + 0.12, 0.16, 0.12); // cornice
   }
 
   // porch on the door side
-  const front = sides.find(s => s.door !== null);
   if (t.porch && front && !b.landmark) {
     const u = Math.min(front.len - 1.1, Math.max(1.1, front.door));
     const put = (mat, col, du, y, w, h, d, o) => {
@@ -445,7 +475,7 @@ function house(k, town, b, i, geo, signs) {
     }
 
   const [roof, roofTint] = pick(t.roofs, 6);
-  const along = W >= D, L = (along ? W : D) / 2, S = (along ? D : W) / 2;
+  const along = cottage ? front.flip : W >= D, L = (along ? W : D) / 2, S = (along ? D : W) / 2;
   const P = (l, s, y) => along ? [cx + l, y, cz + s] : [cx + s, y, cz + l];
   const rise = Math.min(3.2, S * (t.pitch || 0.6));
   let shape = t.roof;
@@ -510,7 +540,7 @@ function house(k, town, b, i, geo, signs) {
     if (shape === 'dome') {
       k.shape(roof, roofTint, geo.dome, cx, top, cz, W * 0.94, Math.min(W, D) * 0.85, D * 0.94);
       if (t.glow) k.shape('glow', t.glow, geo.barrel, cx, top + 0.12, cz, Math.min(W, D) * 0.97, 0.08, Math.min(W, D) * 0.97);
-    } else {
+    } else if (!t.clearRoof) {
       for (let n = 0; n < Math.ceil(W * D / 18); n++) // rooftop plant
         k.box('concrete', '#d4d8dc', x0 + 0.8 + rnd(8 + n) * (W - 1.6), top + 0.08, z0 + 0.8 + rnd(20 + n) * (D - 1.6), 0.7, 0.45, 0.9);
       if (t.waterTowers && rnd(41) < t.waterTowers && Math.min(W, D) >= 4) {
@@ -556,7 +586,7 @@ function house(k, town, b, i, geo, signs) {
       for (const [dx, dy, w, h] of [[0, 0, 0.55, 0.4], [0.2, 0.3, 0.3, 0.3], [-0.22, -0.18, 0.3, 0.25]])
         k.box('paint', '#1c1816', x + (s.flip ? 0 : dx), y + dy, z + (s.flip ? dx : 0), s.flip ? 0.09 : w, h, s.flip ? w : 0.09);
     }
-  if (b.landmark && front) {
+  if (b.landmark && front && !storefront) {
     const bent = (u, o) => { const [x, z] = front.at(u, o); if (!k.warp) return [x, z]; const p = k.warp([x, 1.42, z]); return [p[0], p[2]]; };
     const [sx, sz] = front.at(front.door, 0);
     signs.push({ name: b.name, civic: b.civic, at: bent, door: front.door, y: k.warp ? k.warp([sx, 1.42, sz])[1] : 1.42 });
@@ -659,9 +689,10 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const low = level === 'low';
   const ticket = ++latest;
   world = await (loading ||= setup(el));
-  const fleet = [...VEHICLES[baseEra(town.era)], ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
+  const traffic = VEHICLES[town.era] || VEHICLES[baseEra(town.era)];
+  const fleet = [...traffic, ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
   world.comic = town.era in DRAWN;
-  world.look = town.era === 'toon' || town.era === 'cel' ? town.era : 'comic';
+  world.look = town.era in LOOKS ? town.era : 'comic';
   if (world.comic) await world.drawnTiles(DRAWN[town.era]);
   await world.quality(level);
   await Promise.all(fleet.map(world.load));
@@ -676,7 +707,9 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     map.colorSpace = THREE.SRGBColorSpace;
     world.plants ||= plantShapes(THREE, { map, normalMap, roughnessMap });
   }
-  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {}), era = baseEra(town.era), t = TEMPLATES[era];
+  const era = baseEra(town.era), t = TEMPLATES[town.era] || TEMPLATES[era];
+  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
+  const main = town.era === 'mainstreet';
   const geo = {
     spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
     cone: new THREE.ConeGeometry(0.5, 1, 9),
@@ -693,7 +726,9 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   // Repeatable random stream per tile, for scenery.
   const rng = (x, y) => { let n = 0; return () => noise(x + 0.37, y + 0.71, ++n); };
 
-  const parked = [];
+  const outdoors = main ? town.buildings.filter(outdoorLots.isOutdoor) : [];
+  const parked = [], parkBodies = [];
+  for (const p of town.parks || []) sports.draw(k, p, town.era, parkBodies);
   k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
   town.tiles.forEach((row, y) => row.forEach((tile, x) => {
     const X = x + 0.5, Z = y + 0.5;
@@ -705,7 +740,17 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     if (inLot) surface = T.PLAZA;
     else if (tile === T.COVER) surface = nextTo(T.ROAD) ? T.ROAD : nextTo(T.PLAZA) ? T.PLAZA : T.GRASS;
 
-    if (surface === T.WATER) top('water', '#3f7fa8', -0.45);
+    const cutaway = !roofsOn && outdoors.find(b => !b.ruined && x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h);
+    if (cutaway) {
+      top(shopArt.designs[cutaway.name][1] === 'drivein' ? 'c_grass' : 'c_pave', '#fff0cc', 0.03);
+      if (tile === T.WALL) {
+        k.box('paint', '#934e2c', X, 0, Z, 0.14, 0.58, 0.14);
+        if (x < cutaway.x+cutaway.w-1 && at(x+1,y) === T.WALL) k.box('paint','#ffdfaa',x+1,0.4,Z,1,0.08,0.08);
+        if (y < cutaway.y+cutaway.h-1 && at(x,y+1) === T.WALL) k.box('paint','#ffdfaa',X,0.4,y+1,0.08,0.08,1);
+      }
+      return;
+    }
+    if (surface === T.WATER) main ? top('c_water', '#7bffcc', -0.45) : top('water', '#3f7fa8', -0.45);
     else if (surface === T.BRIDGE) {
       top('planks', '#c8a878', 0.02);
       k.box('timber', '#9a7a58', X, -0.2, Z, 1, 0.2, 1);
@@ -746,7 +791,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
       const mat = era === 'west' ? 'dirt' : 'grass';
       k.tri(mat, [c[0], c[1], c[2]], [x, 0, y], [x, 0, y + 1], [x + 1, 0, y + 1]);
       k.tri(mat, [c[0], c[2], c[3]], [x, 0, y], [x + 1, 0, y + 1], [x + 1, 0, y]);
-      if (surface === T.GRASS && tile !== T.TREE && tile !== T.RAMPART) tufts(k, era, rng(x, y), x, y);
+      if (surface === T.GRASS && tile !== T.TREE && tile !== T.RAMPART && !town.parks?.some(p => x >= p.x && x < p.x+p.w && y >= p.y && y < p.y+p.h)) tufts(k, era, rng(x, y), x, y);
     }
     // Banks under anything bordering water.
     if (surface !== T.WATER && surface !== T.BRIDGE && nextTo(T.WATER)) k.box('stone', '#8a8478', X, -0.6, Z, 1, 0.59, 1);
@@ -755,13 +800,19 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
       if (war && noise(x, y, 8) < 0.7) { // shattered trunk
         k.tube('timber', '#3a2e28', [X, 0, Z], [X + (noise(x, y, 9) - 0.5) * 0.3, 0.6 + noise(x, y, 10), Z], 0.15, 0.04);
         k.tube('timber', '#3a2e28', [X, 0.4, Z], [X + (noise(x, y, 11) - 0.5) * 1.1, 0.9, Z + (noise(x, y, 12) - 0.5) * 1.1], 0.06, 0.02);
+      } else if (main && nextTo(T.WALL)) {
+        // A clipped topiary fits beside the porch where a mature tree would grow through it.
+        const dx = at(x - 1, y) === T.WALL ? 0.28 : at(x + 1, y) === T.WALL ? -0.28 : 0;
+        const dz = at(x, y - 1) === T.WALL ? 0.28 : at(x, y + 1) === T.WALL ? -0.28 : 0;
+        k.box('timber', '#754e31', X + dx, 0, Z + dz, 0.09, 0.61, 0.09);
+        k.shape('paint', '#476b31', geo.leaves, X + dx, 0.71, Z + dz, 0.53, 0.82, 0.53);
       } else tree(k, geo, era, rng(x, y), X, Z);
     } else if (tile === T.COVER) {
       // Park along the street: vehicles point the way the road runs.
       const road = id => id === T.ROAD || id === T.BRIDGE || id === T.COVER;
       const ew = road(at(x - 1, y)) && road(at(x + 1, y)) ? true : road(at(x, y - 1)) && road(at(x, y + 1)) ? false : noise(x, y, 4) < 0.5;
       const station = town.buildings.find(b => b.parking?.[0] === x && b.parking?.[1] === y);
-      let list = station ? SERVICE[station.civic] : war && MOTORED.test(era) && noise(x, y, 2) < 0.4 ? MILITARY : VEHICLES[era];
+      let list = station ? SERVICE[station.civic] : war && MOTORED.test(era) && noise(x, y, 2) < 0.4 ? MILITARY : traffic;
       if (inLot) list = list.filter(n => world.models[n].scale <= 2.2); // nothing longer than a stall
       if (town.setting === 'alley' && !station) alley.cover(k, geo, era, rng(x, y), X, Z);
       else if (station || MOTORED.test(era) || noise(x, y, 3) < 0.45) {
@@ -778,6 +829,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     } else if (tile === T.FENCE) {
       const [mat, tint] = era === 'future' ? ['metal', '#d0e0f0'] : /fifties|nineties|modern|comic|victorian/.test(era) ? ['paint', '#e8e4d8'] : ['timber', '#b89878']; // white pickets in later eras
       k.box(mat, tint, X, 0, Z, 0.16, 0.72, 0.16);
+      if (main && at(x + 1, y) === T.FENCE) elm.pickets(k, geo, X, Z, 1, 0);
+      if (main && at(x, y + 1) === T.FENCE) elm.pickets(k, geo, X, Z, 0, 1);
       for (const h of [0.28, 0.55]) {
         if (at(x + 1, y) === T.FENCE) k.box(mat, tint, x + 1, h, Z, 1, 0.09, 0.07);
         if (at(x, y + 1) === T.FENCE) k.box(mat, tint, X, h, y + 1, 0.07, 0.09, 1);
@@ -794,7 +847,10 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     }
 
     // Lamps on square and pavement corners.
-    if (tile === T.PLAZA && !['medieval', 'castle', 'west'].includes(era) && at(x - 1, y) !== T.PLAZA && at(x, y - 1) !== T.PLAZA) {
+    if (main && tile === T.PLAZA) {
+      if (town.setting === 'street') mainStreet.street(k, geo, at, x, y, SETTINGS.street.strip.road);
+      else if (nextTo(T.ROAD) && !nextTo(T.DOOR) && !nextTo(T.WALL) && (x + y) % 6 === 0) mainStreet.lamp(k, geo, X, Z);
+    } else if (tile === T.PLAZA && !['medieval', 'castle', 'west'].includes(era) && at(x - 1, y) !== T.PLAZA && at(x, y - 1) !== T.PLAZA) {
       if (era === 'japan') { // stone lantern
         k.box('stone', '#c8c4b8', X - 0.3, 0, Z - 0.3, 0.18, 0.7, 0.18);
         k.box(k.night ? 'lamp' : 'paint', '#f8d890', X - 0.3, 0.7, Z - 0.3, 0.3, 0.28, 0.3);
@@ -831,13 +887,17 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     field(k, geo, era, rng(x, y), tiles, isField);
   }));
   const signs = [];
+  const park = (x, z, turn) => {
+    // Reuse the active fleet. Empty streets also leave the drive-in empty.
+    const name = traffic[Math.floor(noise(x, z, 5) * traffic.length)];
+    if (parked.some(p => traffic.includes(p.name))) parked.push({ name, x, z, y: 0.06, turn });
+  };
   if (roofsOn) town.buildings.forEach((b, i) => {
     if (b.ruined) return ruin(k, town, b, i);
-    k.warp = bendy ? wonky.warpFor(town, b, i, b.floors * t.floor) : null;
-    house(k, town, b, i, geo, signs);
+    house(k, town, b, i, geo, signs, bendy, park);
     k.warp = null;
   });
-  if (town.setting === 'alley') alley.dress(k, geo, town, era, rng(3, 7), roofsOn, t.floor, bendy);
+  if (town.setting === 'alley') alley.dress(k, geo, town, era, rng(3, 7), roofsOn, t.floor, bendy, outdoors);
 
   const starts = town.players.slice(0, players);
   starts.forEach(([x, y], i) => { // a pad and a post in the player's colour
@@ -860,25 +920,31 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     const [hx, hz] = Math.abs(Math.cos(p.turn)) > 0.5 ? [along, across] : [across, along];
     return [p.x - hx, p.z - hz, p.x + hx, p.z + hz];
   });
+  town.bodies.push(...parkBodies);
   // One instanced mesh per model: the shape is stored once however many are parked.
   const pose = new THREE.Object3D(), shade = new THREE.Color(war ? '#5a4c44' : '#ffffff');
   for (const name of Object.keys(world.models)) {
     const here = parked.filter(p => p.name === name);
     if (!here.length) continue;
-    const mesh = new THREE.InstancedMesh(world.models[name].geometry, world.models[name].material, here.length);
+    const { geometry, material } = world.models[name];
+    const enamel = main && !war && traffic.includes(name);
+    const mesh = new THREE.InstancedMesh(geometry, enamel ? mainStreet.carMaterial(material, name) : material, here.length);
+    const body = new THREE.Color();
     here.forEach((p, i) => {
       pose.position.set(p.x, p.y + (PROPS[name][2] || 0), p.z);
       pose.rotation.y = p.turn;
       pose.scale.setScalar(world.models[name].scale);
       pose.updateMatrix();
       mesh.setMatrixAt(i, pose.matrix);
-      mesh.setColorAt(i, shade);
+      mesh.setColorAt(i, enamel ? body.set(mainStreet.carColor(town.seed, Math.floor(p.x), Math.floor(p.z))) : shade);
     });
     mesh.castShadow = mesh.receiveShadow = true;
     world.group.add(mesh);
   }
   scene.add(world.group);
   let [top, horizon, sunColor, strength, height, skyLight, groundLight, fill, reflect] = LIGHTS[light] || LIGHTS.day;
+  if (main && light === 'day') { top = '#207da1'; horizon = '#78ced9'; }
+  if (main && light === 'night') { horizon = '#174953'; skyLight = '#64b6bb'; }
   if (war && light !== 'night') { top = '#6e6a68'; horizon = light === 'sunset' ? '#b08468' : '#a8a29a'; strength *= 0.65; }
   scene.background = sky(THREE, top, horizon);
   scene.fog.color.set(horizon);
@@ -907,6 +973,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     scene.fog.far = 330 * f;
   }
   const f = town.width / 72;
+  world.sun.shadow.bias = main ? -0.0003 : 0;
   world.sun.position.set(80 * f, height * f, 55 * f);
   world.renderer.shadowMap.needsUpdate = true;
   world.draw();

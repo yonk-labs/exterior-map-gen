@@ -134,8 +134,29 @@ TEMPLATES.nineties = {
   walls: [['concrete', '#e0d8c8'], ['plaster', '#d8c4b0'], ['redbrick', '#e8c0b0']], landmarkWall: ['concrete', '#ece4d4'],
   trim: ['plaster', '#d8e0e0'], shopfronts: true, window: [1.05, 0.7], glassTowers: true, glass: ['#5a8a9a', '#8a7a58', '#506878'],
 };
-// Comic: a 1970s city in ink and flat colour. Its textures (c_*) are drawn tiles.
+// Main Street uses inked materials over 1950s house shapes, with taller shop windows.
 const white = m => [m, '#ffffff'];
+TEMPLATES.mainstreet = {
+  ...TEMPLATES.fifties, floor: 1.65, glassTowers: false,
+  landmarkWall: white('c_redbrick'), trim: ['paint', '#ffdfaa'],
+  cottage: { max: 1, roof: 'gable', pitch: 0.58, roofs: [white('c_slate'), white('c_shingle')],
+    chimney: white('c_redbrick'), trim: ['paint', '#fff2d1'] },
+  storefront: {
+    drivein: { outdoor: true },
+    gas: { max: 1, landmarkWall: ['paint', '#fff2d1'] },
+    school: { clearRoof: true, landmarkWall: white('c_redbrick') },
+    fair: { outdoor: true },
+    cinema: { landmarkWall: white('c_ochre'), trim: ['paint', '#b63225'] },
+    portico: { roof: 'hip', pitch: 0.38, landmarkWall: white('c_limestone'), roofs: [white('c_slate')] },
+    service: { roof: 'vault', landmarkWall: white('c_bluebrick'), roofs: [white('c_steel')] },
+    neon: { landmarkWall: white('c_limestone'), trim: ['paint', '#278880'] },
+    deco: { landmarkWall: white('c_ochre') },
+    awning: { landmarkWall: white('c_redbrick') },
+  },
+  roofs: [['c_tar', '#e5baa1'], ['c_tar', '#96b3ad']],
+  ground: { road: ['c_asphalt', '#eabda5'], paved: ['c_pave', '#ebd0b3'], path: ['c_pave', '#f6dfbb'] },
+};
+// Comic: a 1970s city in ink and flat colour. Its textures (c_*) are drawn tiles.
 HOUSES.comic = [
   { name: 'tenement', max: 99, roof: 'flat', walls: ['c_redbrick', 'c_ochre', 'c_bluebrick'].map(white) },
   { name: 'brownstone', max: 4, roof: 'flat', walls: [['c_redbrick', '#d8a898'], white('c_limestone')] },

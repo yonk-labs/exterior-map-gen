@@ -11,7 +11,11 @@ const town = generate({ seed: 7, era: 'victorian', setting: 'town', civic: 'auto
 `size` `'standard'`, `condition` `'intact'`, `civic` `[]`, `neighborhoods` `true`, `vehicles` `1` (share of cover to keep, 0 to 1).
 Note that `civic` is empty by default here, while the web page defaults to `'auto'`.
 
-`era` also takes the drawn styles `comic comicmedieval comicjapan comicfuture toon cel`. All but `comic` give the same map as the era they copy (`cel` copies `comic`, `toon` copies `modern`). `players` is a list of 16 `[x, y]` start tiles. `setting` `street` and `alley` give long maps fought from one end to the other.
+`era` also takes the drawn styles `comic comicmedieval comicjapan comicfuture toon cel mainstreet`. The comic variants use the layout of their named era. `cel` copies `comic` and `toon` copies `modern`.
+
+`mainstreet` uses the same tiles, footprints, doors, and spawn points as `fifties` for the same options. The five primary landmarks are Rita's Diner, Bijou Theater, WFM Radio, Pharmacy and General Store. Available lots without fenced yards can become additional destinations, starting with the Library, Skyview Drive-In, Gus's Gas, Maple Falls High and Wonder Wheel, in that order. Each exports its sign name in `name` with `landmark: true`. The maximum is 1 extra in rural maps, 9 in towns, 16 downtown or in a city, 25 on a street and 5 in an alley. The available names are in `ERAS.mainstreet.destinations`. Skyview and Wonder Wheel keep the original building footprint and door as the fenced boundary and gate. Their outdoor scenery, cottage details and car paint are derived at render time and add no JSON fields.
+
+`players` is a list of 16 `[x, y]` start tiles. `setting` `street` and `alley` give long maps fought from one end to the other.
 
 ## Fields
 
@@ -23,6 +27,7 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `tileNames` | Names in id order (export only) |
 | `buildings` | List, below |
 | `spawns` | `{ A: [[x, y] x4], B: [[x, y] x4] }` |
+| `parks` | On Large and Huge Modern and 1990s maps outside Street and Alley, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
 | `lot` | `{ x, y, w, h }` of the car park, or `null` |
 
 ## Tiles
