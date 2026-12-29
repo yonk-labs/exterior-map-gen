@@ -2,13 +2,20 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>Town generator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   body { margin: 0; padding: 12px; box-sizing: border-box; min-height: 100vh; display: flex; flex-direction: column; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
   nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
   canvas { display: block; max-width: 100%; }
   #map { align-self: flex-start; }
   #view3d { flex: 1; min-height: 320px; position: relative; }
-  #view3d canvas { position: absolute; max-width: none; }
+  #view3d canvas { position: absolute; max-width: none; touch-action: none; }
+  /* Touch walking: the view takes the whole screen, with a thumb stick and a way out. */
+  body.touchwalk nav { display: none; }
+  body.touchwalk #view3d { position: fixed; inset: 0; z-index: 1; }
+  #stick { position: absolute; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%; background: #0006; border: 2px solid #fff6; touch-action: none; z-index: 2; }
+  #stick i { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%; background: #fffb; }
+  #leave { position: absolute; right: 12px; top: 12px; z-index: 2; font: 16px system-ui; padding: 10px 16px; }
   input[type=number] { width: 80px; }
   [hidden] { display: none !important; }
 </style>
@@ -29,10 +36,12 @@
     <label><input type="checkbox" name="civic" value="police" checked> Police</label>
     <label><input type="checkbox" name="civic" value="fire" checked> Fire</label>
   </span>
+  <label>Vehicles <select id="vehicles"><option value="1">All</option><option value="0.5">Half</option><option value="0.1">10%</option></select></label>
   <label>Condition <select id="condition"><option value="intact">Intact</option><option value="wartorn">War-torn</option></select></label>
   <label>Grid <select id="gridKind"><option value="off">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
   <label>View <select id="view"><option value="map">Map</option><option value="tactical">Tactical</option><option value="3d">3D</option></select></label>
   <label id="lightBox" hidden>Light <select id="light"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
+  <label id="qualityBox" hidden>Quality <select id="quality"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
   <label id="roofsBox" hidden><input id="roofs" type="checkbox" checked> Roofs</label>
   <label id="walkBox" hidden><input id="walk" type="checkbox"> Walk</label>
   <button id="save">Export JSON</button>
@@ -42,8 +51,8 @@
 <div id="view3d" hidden aria-label="3D town. Drag to orbit, right-drag to pan, scroll to zoom."></div>
 <script type="importmap">
 {"imports":{
-  "three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
-  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  "three":"./vendor/three/three.module.min.js",
+  "three/addons/":"./vendor/three/addons/"
 }}
 </script>
 <script src="town.js"></script>
@@ -116,22 +125,24 @@ function draw2d() {
 
 async function render() {
   const is3d = view.value === '3d';
-  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = lightBox.hidden = walkBox.hidden = !is3d;
+  map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = lightBox.hidden = walkBox.hidden = qualityBox.hidden = !is3d;
+  // Auto means Low on touch devices and High elsewhere.
+  const level = quality.value !== 'auto' ? quality.value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high';
   const count = `${town.buildings.length} buildings`;
   info.textContent = count + (view.value === 'tactical' ? ' · hover to see line of sight' : '');
-  if (!is3d) return draw2d();
+  if (!is3d) { document.body.classList.remove('touchwalk'); return draw2d(); }
   try {
-    const key = [roofs.checked, light.value].join();
-    if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value); built = { town, key }; }
+    const key = [roofs.checked, light.value, level].join();
+    if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value, level); built = { town, key }; }
     gridlines.lay(world, town, gridKind.value);
     walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
     if (walk.checked) info.textContent = 'WASD or arrows to move · drag to look · Shift to run · Esc to leave';
   } catch (e) {
-    info.textContent = '3D failed to load (needs the local server, plus internet for three.js): ' + (e.message || e.type);
+    info.textContent = '3D failed to load (open the page through a web server): ' + (e.message || e.type);
   }
 }
 function rebuild() {
-  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, water: water.value, size: size.value, condition: condition.value, neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
+  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, water: water.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
   // On Auto the boxes show what this town got.
   civicBoxes.forEach(c => {
     c.disabled = civicAuto.checked;
@@ -140,8 +151,8 @@ function rebuild() {
   hover = null;
   render();
 }
-condition.onchange = setting.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
-view.onchange = roofs.onchange = light.onchange = gridKind.onchange = render;
+vehicles.onchange = condition.onchange = setting.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
+view.onchange = roofs.onchange = light.onchange = quality.onchange = gridKind.onchange = render;
 walk.onchange = () => { walk.blur(); render(); };
 next.onclick = () => { seed.value = +seed.value + 1; rebuild(); };
 map.onmousemove = e => {
@@ -158,7 +169,7 @@ map.onmousemove = e => {
 };
 save.onclick = () => {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...town, tileNames: Object.keys(T) })], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...town, bodies: undefined, tileNames: Object.keys(T) })], { type: 'application/json' }));
   a.download = `town-${town.condition}-${town.setting}-${town.type}-${town.water}-${town.size}-${town.era}-${town.density}-${town.seed}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
@@ -171,7 +182,7 @@ if (new URLSearchParams(location.search).get('neighborhoods') === '0') hoods.che
 const wanted = new URLSearchParams(location.search).get('civic');
 if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.checked = wanted.split(',').includes(c.value)); }
 for (const [k, v] of new URLSearchParams(location.search)) {
-  const el = { condition, setting, water, size, era, density, type, seed, view, light, grid: gridKind }[k];
+  const el = { condition, setting, water, size, era, density, type, seed, view, light, quality, vehicles, grid: gridKind }[k];
   if (el) el.value = v;
   if (k === 'walk') walk.checked = v === '1';
 }

@@ -59,8 +59,9 @@ function tree(k, geo, era, rand, x, z) {
     k.tube('timber', bark, [x, 0, z], [x, 2.1 * s, z], 0.14, 0.04);
     for (let tier = 0; tier < 5; tier++) {
       const y = (0.75 + tier * 0.36) * s, reach = (0.85 - tier * 0.14) * s;
-      for (let i = 0; i < 7; i++) {
-        const a = i / 7 * Math.PI * 2 + tier + rand() * 0.4, c = Math.cos(a), sn = Math.sin(a);
+      const fronds = k.low ? 4 : 7;
+      for (let i = 0; i < fronds; i++) {
+        const a = i / fronds * Math.PI * 2 + tier + rand() * 0.4, c = Math.cos(a), sn = Math.sin(a);
         k.card('leaf', tier % 2 ? '#2f6a3c' : '#3a7a46', [x + c * reach * 0.5, y, z + sn * reach * 0.5],
           [c * reach * 0.6, -0.18 * s, sn * reach * 0.6], [-sn * reach * 0.42, 0, c * reach * 0.42], [c, 1.2, sn]);
       }
@@ -77,7 +78,7 @@ function tree(k, geo, era, rand, x, z) {
     const a = i * 2.1 + rand();
     k.tube('timber', bark, [x + lean * 0.7, (0.8 + i * 0.15) * s, z - lean * 0.7], [top[0] + Math.cos(a) * 0.5 * s, 1.65 * s, top[2] + Math.sin(a) * 0.5 * s], 0.07 * s, 0.03 * s);
   }
-  crown(k, rand, palette, top[0], 1.85 * s, top[2], 0.8 * s, 0.65 * s, 34, 0.68 * s);
+  crown(k, rand, palette, top[0], 1.85 * s, top[2], 0.8 * s, 0.65 * s, k.low ? 12 : 34, (k.low ? 1.05 : 0.68) * s); // Low: fewer, bigger leaf cards
 }
 
 // Blades, and the odd flower, on a grass tile.

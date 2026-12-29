@@ -52,4 +52,16 @@ for src in sorted(glob.glob('art-src/raw/*.glb') + glob.glob('art-src/raw/*/mode
         if img.size[0] > 512: img.scale(512, 512)
     bpy.ops.export_scene.gltf(filepath=os.path.abspath('public/models/' + name), export_format='GLB', export_image_format='JPEG', export_jpeg_quality=85)
     lo, hi = bounds()
+    # Medium and Low quality: fewer triangles and a quarter of the texture. Weld the split edges first, or the cut tears holes.
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=max(o.dimensions) * 1e-4)
+    bm.to_mesh(o.data); bm.free()
+    mod = o.modifiers.new('low', 'DECIMATE')
+    mod.ratio = 1400 / max(1400, sum(len(p.vertices) - 2 for p in o.data.polygons))
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    for img in bpy.data.images:
+        if img.size[0] > 256: img.scale(256, 256)
+    os.makedirs('public/models/low', exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath('public/models/low/' + name), export_format='GLB', export_image_format='JPEG', export_jpeg_quality=80)
     print('PROP', name, 'tris', sum(len(p.vertices) - 2 for p in o.data.polygons), 'width %.2f height %.2f' % (hi[1] - lo[1], hi[2]))

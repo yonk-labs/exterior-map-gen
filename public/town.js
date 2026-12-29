@@ -56,7 +56,7 @@ const CIVIC = {
 };
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 
-function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true } = {}) {
+function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1 } = {}) {
   const area = SIZE_AREA[size], W = Math.round(72 * Math.sqrt(area)), H = Math.round(52 * Math.sqrt(area));
   const E = ERAS[era], P = DENSITY[density], S = SETTINGS[setting], at = (f, n) => Math.round(f * n);
   let s = seed >>> 0; // mulberry32
@@ -459,6 +459,17 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
         }
     }
   }
+
+  // Fewer vehicles (and carts and barrels) for slower machines: take them off the map itself, so
+  // nothing invisible is left in the way. Station vehicles stay. Its own dice, so streets don't change.
+  if (vehicles < 1)
+    for (let r = 0; r < H; r++)
+      for (let c = 0; c < W; c++) {
+        const v = Math.sin(c * 127.1 + r * 311.7 + seed) * 43758.5453;
+        if (g[r][c] !== T.COVER || v - Math.floor(v) < vehicles || buildings.some(b => b.parking?.[0] === c && b.parking?.[1] === r)) continue;
+        const beside = id => [g[r][c + 1], g[r][c - 1], g[r + 1]?.[c], g[r - 1]?.[c]].includes(id);
+        g[r][c] = beside(T.ROAD) ? T.ROAD : beside(T.PLAZA) ? T.PLAZA : T.GRASS;
+      }
 
   return { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns };
 }

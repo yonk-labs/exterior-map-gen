@@ -1,0 +1,160 @@
+# Town generator: user guide
+
+Makes town maps for RPGs and tactical games. The same settings and seed always give the same town.
+
+![A walled medieval town with a river](images/overview.jpg)
+
+## Start it
+
+```sh
+python3 -m http.server 8077 --directory public
+```
+
+Open `http://localhost:8077`. To reach it from other devices, add `--bind <this machine's LAN address>`.
+The 2D map also works by opening `public/index.html` directly. The 3D view needs a web server. Nothing is loaded from the internet, so it works offline.
+
+## Quick start
+
+1. Choose an **Era** and a **Setting**.
+2. Press **New town** until you like the layout.
+3. Set **View** to *3D* and tick **Walk** to stroll through it.
+4. Press **Export JSON** to use the map in your game.
+
+## Controls
+
+| Control | Choices | What it changes |
+|---|---|---|
+| Setting | Rural, Town, Downtown, Big city | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
+| Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
+| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1990s, Modern, Future | Buildings, names, vehicles, fields and ground |
+| Population | Low, Medium, High | How many buildings; High adds a floor |
+| Layout | Standard, Crossroads, Walled | Road shape, or a town wall with gates. Castle towns are always walled |
+| Seed | any number | Which town you get |
+| Neighborhoods | on, off | Houses in fenced yards: side streets in rural and town maps, outer blocks downtown and in the city |
+| Civic | Auto, or Church, Courthouse, Police, Fire | See below |
+| Condition | Intact, War-torn | Ruins, broken walls, craters, rubble |
+| Vehicles | All, Half, 10% | How many vehicles, carts and barrels. Station vehicles always stay |
+| Grid | Off, Squares, Hexes | Numbered cells |
+| View | Map, Tactical, 3D | |
+| Light (3D) | Day, Sunset, Night | |
+| Quality (3D) | Auto, High, Medium, Low | See below |
+| Roofs (3D) | on, off | Off shows the floor plans |
+| Walk (3D) | on, off | Street-level view |
+
+### Civic buildings
+
+**Auto** decides per town, so not every place has everything. Untick it to choose.
+Chances on Auto (lower on Small maps):
+
+| Setting | Church | Courthouse | Police | Fire |
+|---|---|---|---|---|
+| Rural | 60% | 5% | 15% | 20% |
+| Town | 55% | 35% | 60% | 50% |
+| Downtown | 45% | 60% | 80% | 70% |
+| Big city | 80% | 80% | 95% | 90% |
+
+Names follow the era: the police station is a *Jail* in the West, a *Guardhouse* in a castle town and *Security* in the future.
+
+## Views
+
+**Map** is the plain top-down plan.
+
+**Tactical** adds two spawn areas (A and B). Hover a tile to darken everything it cannot see, up to 14 tiles away.
+Walls, doors, trees and town walls block sight. Fences, water, parked vehicles and other cover do not.
+
+![Tactical view of a Victorian downtown](images/tactical.jpg)
+
+**3D**: drag to orbit, scroll to zoom, right-drag to pan.
+
+## Quality
+
+| Level | What you give up |
+|---|---|
+| High | Nothing |
+| Medium | Lighter vehicle models, flat textures (no bumps or shine), softer shadows, slightly softer picture |
+| Low | All of Medium's, plus no shadows, no grass tufts, no window sills or shutters, simpler trees |
+
+**Auto** is Low on touch devices and High elsewhere. On a Huge modern big city, High draws about 605,000 triangles.
+Setting **Vehicles** to 10% cuts more on top of any level.
+
+## Walk mode
+
+| Key | Action |
+|---|---|
+| W A S D, or up/down arrows | Move |
+| Left/right arrows, or drag | Turn and look |
+| Shift | Run |
+| Esc | Back to the overhead view |
+
+- Walls, water, trees, fences, cover and vehicles stop you.
+- With **Roofs** on you cannot enter intact buildings. With it off you can walk through doors and rooms. War-torn ruins are always open.
+- On a touch screen the view goes full screen: push the stick (bottom left) to move, drag anywhere else to look, **Leave walk** to get out.
+- A tile is about 2.3 m.
+
+![Walking through a car park](images/walk.jpg)
+
+## Grid coordinates
+
+Cells are numbered `column,row` from `00,00` at the top left. With a grid on, the 2D map is drawn larger (scroll to see it all) and hovering shows the cell number.
+
+- **Squares** match the tiles in the exported file.
+- **Hexes** are an overlay: walls, movement and line of sight still follow squares, and hex numbers are not exported.
+
+![Hex grid on the 3D ground](images/hex-3d.jpg)
+
+## Things you will see
+
+**Car parks.** In 1950s, 1990s and Modern towns the central square is a car park, and police cars and fire engines wait near their stations.
+
+![A town car park](images/car-park.jpg)
+
+**War-torn.** Damage only opens ground up, so it never cuts off part of a map. In the 1950s, 1990s, Modern and Future eras it also brings military vehicles.
+
+![A war-torn Victorian town](images/wartorn.jpg)
+
+| Feudal Japan with canals | Future city at night |
+|---|---|
+| ![Japan](images/japan.jpg) | ![Night](images/night.jpg) |
+
+## Links that open a specific town
+
+Add settings to the address, for example:
+
+```
+http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
+```
+
+| Parameter | Values |
+|---|---|
+| `era` | `medieval castle japan west victorian fifties nineties modern future` |
+| `setting` | `rural town downtown city` |
+| `water` | `none river canals lake coast` |
+| `size` | `small standard large huge` |
+| `density` | `low medium high` |
+| `type` | `village crossroads walled` |
+| `condition` | `intact wartorn` |
+| `seed` | a number |
+| `view` | `map tactical 3d` |
+| `light` | `day sunset night` |
+| `grid` | `off square hex` |
+| `walk` | `1` |
+| `quality` | `auto high medium low` |
+| `vehicles` | `1 0.5 0.1` |
+| `civic` | any of `church,court,police,fire` (empty for none) |
+| `neighborhoods` | `0` turns them off |
+
+## Troubleshooting
+
+| Problem | Try |
+|---|---|
+| "3D failed to load" | Open the page through a web server, then reload |
+| Blank page from a link | A misspelled value in the address; remove the parameters |
+| 3D is slow | Set Quality to Low and Vehicles to 10%, or use a smaller Size |
+| A saved seed gives a different town | The generator changed between versions. Keep the exported JSON |
+
+## Limits
+
+- Buildings have no interiors; indoor maps are a separate project.
+- Touch controls are tested in an emulated phone only. Frame rates have not been measured on real hardware.
+- There are no 1950s ambulances or fire engines, and the 1950s police car is a later model.

@@ -1,0 +1,72 @@
+# Developer guide
+
+Plain HTML and JavaScript with no build step. three.js is bundled in `public/vendor/three/` (r188, MIT licence), so `public/` is self-contained.
+To ship offline, copy `public/` and serve it. To upgrade three.js, replace those files with the same names; `test.js` checks the imports resolve.
+
+## Files
+
+| File | Role |
+|---|---|
+| `public/town.js` | Generator, line of sight. Runs in the browser and Node |
+| `public/index.html` | Controls, 2D map, tactical view, export |
+| `public/view3d.js` | 3D scene, buildings, vehicles, lighting |
+| `public/templates.js` | Building styles per era |
+| `public/scenery.js` | Trees, fields, special landmarks |
+| `public/civic.js` | Civic details, name signs, advertising wraps |
+| `public/walk.js` | Walk mode and collision |
+| `public/grid.js` | Square and hex coordinates |
+| `test.js` | All tests |
+| `tools/` | Asset scripts |
+
+## How a town is built
+
+In order: water, roads and square, town wall, civic and landmark buildings, neighborhoods, other houses, parking, fields, cover, trees,
+car park, spawns, war damage. Later steps only use space the earlier ones left free.
+
+The generator uses its own seeded random numbers, so a seed repeats exactly. Adding or reordering a random call changes the town every seed gives.
+
+## How 3D draws it
+
+- All static geometry is merged into one mesh per material per 24-tile square.
+- Vehicles are instanced: one stored copy per model.
+- Nothing renders unless something changed, and shadows are computed once per town.
+
+## Tests
+
+```sh
+node test.js
+```
+
+Takes a few minutes. It generates every combination of condition, water, size, setting, layout, era and population, and checks
+reachability, landmarks, repeatability, civic buildings, neighborhoods, car parks, walk starts, vehicle collision and grid numbering.
+It does not test how anything looks.
+
+## Add an era
+
+1. `town.js`: `ERAS` (floors and five names, in the same order as `SIZES`), `TALL`, each row of `CIVIC`, and `MOTOR` if cars park at the kerb.
+2. `templates.js`: `HOUSES` and `TEMPLATES`.
+3. `scenery.js`: the era's crops.
+4. `view3d.js`: `VEHICLES`.
+5. `index.html`: `THEMES` (2D colours) and the display name.
+6. Run `node test.js`, then look at it.
+
+## Add a vehicle
+
+1. Get a model:
+   - From the Meshy web app: add its name pattern to `NAMES` in `tools/import_uploads.py`, then `python3 tools/import_uploads.py <folder>`.
+   - Or through the API: add a prompt to `tools/meshy_props.py` and run it with `MESHY_API_KEY` set. It spends credits (15 per model).
+2. `blender -b --python tools/shrink_props.py -- <name>` writes `public/models/<name>.glb` (about 3,000 triangles, 512 px colour texture)
+   and `public/models/low/<name>.glb` (about 1,400 triangles, 256 px) for Medium and Low quality.
+3. `view3d.js`: add `PROPS.<name>` (height in tiles, roughness) and put it in `VEHICLES`, `SERVICE` or `MILITARY`.
+
+Original downloads go to `art-src/`, which is not in git.
+
+## Textures
+
+Scanned sets are CC0 from ambientCG; `tools/make_textures.py` generates the original ones. Sources are listed in `public/textures/SOURCES.txt`.
+
+## Known rough edges
+
+- A failed 3D load stays failed until the page is reloaded.
+- No recovery if the browser drops the WebGL context.
+- An unknown value in a link leaves the page blank or a control empty.

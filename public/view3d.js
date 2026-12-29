@@ -66,17 +66,18 @@ async function setup(el) {
 
   const loader = new THREE.TextureLoader();
   const materials = new Map(), maps = {};
+  const texture = async (name, file) => {
+    const t = await loader.loadAsync(`textures/${name}/${file}.jpg`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return t;
+  };
   await Promise.all(Object.keys(SCALE).map(async name => {
-    const [color, normal, rough] = await Promise.all(['color', 'normal', 'rough'].map(f => loader.loadAsync(`textures/${name}/${f}.jpg`)));
-    color.colorSpace = THREE.SRGBColorSpace;
-    for (const t of [color, normal, rough]) {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    maps[name] = { map: color, normalMap: normal, roughnessMap: rough };
-    materials.set(name, new THREE.MeshStandardMaterial({ ...maps[name], vertexColors: true, side: THREE.DoubleSide }));
+    const map = await texture(name, 'color');
+    map.colorSpace = THREE.SRGBColorSpace;
+    maps[name] = { map };
+    materials.set(name, new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide }));
   }));
-  Object.assign(materials.get('grass'), { roughnessMap: null, roughness: 1 }); // the scan glints like wet grass up close
   Object.assign(materials.get('copper'), { metalness: 0.45 });
   Object.assign(materials.get('solar'), { metalness: 0.5 });
   materials.get('metal').color.setScalar(3.2); // the scanned plates are very dark
@@ -85,7 +86,7 @@ async function setup(el) {
   flat('glass', { roughness: 0.15, metalness: 0.6, envMapIntensity: 1.4 });
   flat('smoke', { roughness: 1, transparent: true, opacity: 0.28, depthWrite: false });
   flat('fire', { color: '#000000', emissive: '#ff7a18', emissiveIntensity: 2.4 });
-  flat('water', { roughness: 0.12, metalness: 0.4, envMapIntensity: 2, normalMap: maps.concrete.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
+  flat('water', { roughness: 0.12, metalness: 0.4, envMapIntensity: 2, normalScale: new THREE.Vector2(0.35, 0.35) });
   flat('lamp', { color: '#000000', emissive: '#ffb45a', emissiveIntensity: 1.7 }); // lit windows at night
   // Unlit, so each strip shows its own colour (an emissive colour would ignore it).
   materials.set('glow', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
@@ -93,18 +94,48 @@ async function setup(el) {
 
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const gltf = new GLTFLoader(), models = {}, pending = {};
-  const load = name => pending[name] ||= gltf.loadAsync(`models/${name}.glb`).then(({ scene: model }) => {
+  let level; // 'high', 'medium' or 'low', set by quality()
+  const fetchModel = async path => {
+    const { scene: model } = await gltf.loadAsync(path);
+    let found;
     model.updateMatrixWorld(true);
     model.traverse(o => {
       if (!o.isMesh) return;
       o.material.metalness = 0.1;
-      o.material.roughness = PROPS[name][1];
       const geometry = o.geometry.applyMatrix4(o.matrixWorld);
       geometry.computeBoundingBox();
       const { min, max } = geometry.boundingBox; // models are 1 long: the scale is also the length in tiles
-      models[name] = { geometry, material: o.material, scale: PROPS[name][0] / max.y, wide: max.z - min.z };
+      found = { geometry, material: o.material, size: max.y, wide: max.z - min.z };
     });
-  });
+    return found;
+  };
+  const load = async name => {
+    const path = `models/${level === 'high' ? '' : 'low/'}${name}.glb`;
+    const m = await (pending[path] ||= fetchModel(path));
+    m.material.roughness = PROPS[name][1];
+    models[name] = { ...m, scale: PROPS[name][0] / m.size };
+  };
+
+  // High: everything. Medium: colour textures only, light models, softer shadows. Low (phones): no shadows either.
+  const quality = async next => {
+    if (level === next) return;
+    level = next;
+    const plain = level !== 'high';
+    await Promise.all(Object.keys(SCALE).map(async name => {
+      const m = materials.get(name), t = maps[name];
+      if (!plain && !t.normalMap) [t.normalMap, t.roughnessMap] = await Promise.all([texture(name, 'normal'), texture(name, 'rough')]);
+      if (plain) { t.normalMap?.dispose(); t.roughnessMap?.dispose(); } // frees graphics memory; re-uploaded if High returns
+      m.normalMap = plain ? null : t.normalMap;
+      m.roughnessMap = plain || name === 'grass' ? null : t.roughnessMap; // the grass scan glints like wet grass up close
+    }));
+    materials.get('water').normalMap = plain ? null : maps.concrete.normalMap;
+    renderer.shadowMap.enabled = sun.castShadow = level !== 'low';
+    sun.shadow.mapSize.setScalar(level === 'high' ? 4096 : 2048);
+    sun.shadow.map?.dispose(); sun.shadow.map = null; // rebuilt at the new size
+    renderer.setPixelRatio(Math.min(devicePixelRatio, { high: 1.5, medium: 1.25, low: 1 }[level]));
+    materials.forEach(m => m.needsUpdate = true);
+    resize();
+  };
 
   const resize = () => {
     if (!el.clientWidth) return;
@@ -115,11 +146,11 @@ async function setup(el) {
   };
   new ResizeObserver(resize).observe(el);
   resize();
-  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, draw, group: null };
+  return { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, draw, group: null };
 }
 
 // Collects triangles per material. UVs come from world position, projected along the face normal.
-function builder(THREE, materials, lit = 0) {
+function builder(THREE, materials, lit = 0, low = false) {
   const batches = new Map(), colors = new Map();
   const rgb = t => colors.get(t) || colors.set(t, new THREE.Color(t)).get(t);
   // One mesh per material per 24-tile square, so whatever is off screen is skipped.
@@ -165,8 +196,9 @@ function builder(THREE, materials, lit = 0) {
     const unit = p => { const l = Math.hypot(...p) || 1; return p.map(v => v / l); };
     const u = unit(cross(d, side)), w = unit(cross(d, u));
     const ring = (o, r, i) => o.map((v, n) => v + (u[n] * Math.cos(i) + w[n] * Math.sin(i)) * r);
-    for (let i = 0; i < 6; i++) {
-      const p = i * Math.PI / 3, q = (i + 1) * Math.PI / 3;
+    const sides = low ? 3 : 6;
+    for (let i = 0; i < sides; i++) {
+      const p = i * Math.PI * 2 / sides, q = (i + 1) * Math.PI * 2 / sides;
       quad(mat, tint, ring(a, r0, p), ring(a, r0, q), ring(b, r1, q), ring(b, r1, p));
     }
   }
@@ -202,7 +234,7 @@ function builder(THREE, materials, lit = 0) {
     }
     return group;
   }
-  return { tri, quad, box, shape, card, tube, build, night: lit > 0, Color: THREE.Color };
+  return { tri, quad, box, shape, card, tube, build, low, night: lit > 0, Color: THREE.Color };
 }
 
 // One building from its footprint and era template.
@@ -273,6 +305,7 @@ function house(k, town, b, i, geo, signs) {
         place(t.paper && !k.night ? 'paint' : 'glass', t.paper || '#6f8aa0', u, wy, ww, wh, 0.05);
         for (const sx of [-1, 0, 1]) place(t.trim[0], t.trim[1], u + sx * ww / 2, wy, sx ? 0.08 : 0.04, wh, 0.1);
         place(t.trim[0], t.trim[1], u, wy + wh * 0.52, ww, 0.04, 0.08);
+        if (k.low) continue; // no sills, lintels or shutters
         place(trim[0], trim[1], u, wy - 0.08, ww + 0.2, 0.09, 0.17);
         place(trim[0], trim[1], u, wy + wh, ww + 0.18, 0.1, 0.13);
         if (shutter && step > ww * 2 + 0.3) for (const sx of [-1, 1]) place('planks', shutter, u + sx * (ww / 2 + 0.2), wy, 0.28, wh, 0.07);
@@ -517,10 +550,12 @@ function environment(THREE, renderer, top, horizon) {
 }
 
 let loading, latest = 0;
-async function show3d(el, town, roofsOn, light = 'day') {
+async function show3d(el, town, roofsOn, light = 'day', level = 'high') {
+  const low = level === 'low';
   const ticket = ++latest;
   world = await (loading ||= setup(el));
   const fleet = [...VEHICLES[town.era], ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(town.era) ? MILITARY : [])];
+  await world.quality(level);
   await Promise.all(fleet.map(world.load));
   if (ticket !== latest) return; // a newer town was asked for while models loaded
   const { THREE, scene, materials } = world;
@@ -528,14 +563,14 @@ async function show3d(el, town, roofsOn, light = 'day') {
     world.group.children.forEach(m => m.isInstancedMesh ? m.dispose() : m.userData.shared || m.geometry.dispose()); // models and signs are reused
     scene.remove(world.group);
   }
-  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0), t = TEMPLATES[town.era], era = town.era;
+  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low), t = TEMPLATES[town.era], era = town.era;
   const geo = {
     spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
     cone: new THREE.ConeGeometry(0.5, 1, 9),
     leaves: new THREE.IcosahedronGeometry(0.5, 1),
-    barrel: new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
-    wheel: new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2),
-    dome: new THREE.SphereGeometry(0.5, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    barrel: new THREE.CylinderGeometry(0.5, 0.5, 1, low ? 6 : 10),
+    wheel: new THREE.CylinderGeometry(0.5, 0.5, 1, low ? 6 : 10).rotateX(Math.PI / 2),
+    dome: new THREE.SphereGeometry(0.5, low ? 10 : 18, low ? 4 : 8, 0, Math.PI * 2, 0, Math.PI / 2),
   };
   k.puff = geo.leaves;
   const at = (x, y) => town.tiles[y]?.[x];
@@ -598,7 +633,7 @@ async function show3d(el, town, roofsOn, light = 'day') {
       const mat = era === 'west' ? 'dirt' : 'grass';
       k.tri(mat, [c[0], c[1], c[2]], [x, 0, y], [x, 0, y + 1], [x + 1, 0, y + 1]);
       k.tri(mat, [c[0], c[2], c[3]], [x, 0, y], [x + 1, 0, y + 1], [x + 1, 0, y]);
-      if (surface === T.GRASS && tile !== T.TREE && tile !== T.RAMPART) tufts(k, era, rng(x, y), x, y);
+      if (!k.low && surface === T.GRASS && tile !== T.TREE && tile !== T.RAMPART) tufts(k, era, rng(x, y), x, y);
     }
     // Banks under anything bordering water.
     if (surface !== T.WATER && surface !== T.BRIDGE && nextTo(T.WATER)) k.box('stone', '#8a8478', X, -0.6, Z, 1, 0.59, 1);

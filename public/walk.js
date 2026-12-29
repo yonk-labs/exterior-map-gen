@@ -30,6 +30,8 @@
 
   if (typeof module !== 'undefined') { module.exports = { solid, blocked, spawn, free }; return; }
 
+  const stick = { x: 0, y: 0 }; // touch thumb stick, -1..1
+  let pad, knob, leave;
   const keys = new Set(), MOVES = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   let world, town, roofs, el, at, saved, pitch = 0, last = 0, hooked = false;
   const live = () => saved && !el.hidden;
@@ -43,13 +45,13 @@
 
   // Runs only while a movement key is held.
   function step(now) {
-    if (!live() || !keys.size) { last = 0; return; }
+    if (!live() || !moving()) { last = 0; return; }
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
     last = now;
     const held = (...k) => k.some(n => keys.has(n)) ? 1 : 0;
     at.yaw += (held('arrowleft') - held('arrowright')) * 2 * dt;
-    const f = held('w', 'arrowup') - held('s', 'arrowdown'), s = held('d') - held('a');
-    const v = SPEED * (held('shift') ? 2 : 1) * dt / (Math.hypot(f, s) || 1);
+    const f = held('w', 'arrowup') - held('s', 'arrowdown') - stick.y, s = held('d') - held('a') + stick.x;
+    const v = SPEED * (held('shift') ? 2 : 1) * dt / Math.max(1, Math.hypot(f, s)); // a half-pushed stick walks slowly
     const dx = (Math.sin(at.yaw) * f - Math.cos(at.yaw) * s) * v, dz = (Math.cos(at.yaw) * f + Math.sin(at.yaw) * s) * v;
     if (free(town, at, at.x + dx, at.z, roofs)) at.x += dx; // one axis at a time, so you slide along walls
     if (free(town, at, at.x, at.z + dz, roofs)) at.z += dz;
@@ -65,20 +67,60 @@
       if (k === 'escape') return exit();
       if (!MOVES.includes(k)) return;
       e.preventDefault();
-      const idle = !keys.size;
+      const idle = !moving();
       keys.add(k);
       if (idle) requestAnimationFrame(step);
     });
     addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => keys.clear());
     const canvas = world.renderer.domElement;
-    canvas.addEventListener('pointerdown', () => live() && document.activeElement?.blur());
+    // Drag to look. Positions are tracked here: touch pointers report no movementX everywhere.
+    let drag;
+    canvas.addEventListener('pointerdown', e => {
+      if (!live()) return;
+      document.activeElement?.blur();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+    });
     canvas.addEventListener('pointermove', e => {
-      if (!live() || !e.buttons) return;
-      at.yaw -= e.movementX * 0.005;
-      pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * 0.005));
+      if (!live() || drag?.id !== e.pointerId || !e.buttons) return;
+      at.yaw -= (e.clientX - drag.x) * 0.005;
+      pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - drag.y) * 0.005));
+      drag.x = e.clientX; drag.y = e.clientY;
       look();
     });
+    touchControls(exit);
+  }
+
+  const moving = () => keys.size || stick.x || stick.y;
+
+  // A thumb stick and an exit button, shown only while walking on a touch screen.
+  function touchControls(exit) {
+    pad = Object.assign(document.createElement('div'), { id: 'stick', hidden: true });
+    knob = pad.appendChild(document.createElement('i'));
+    leave = Object.assign(document.createElement('button'), { id: 'leave', textContent: 'Leave walk', hidden: true, onclick: exit });
+    el.append(pad, leave);
+    let id;
+    const push = e => {
+      const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1;
+      const n = Math.max(1, Math.hypot(x, y)), idle = !moving();
+      stick.x = x / n; stick.y = y / n;
+      knob.style.transform = `translate(${stick.x * 36}px, ${stick.y * 36}px)`;
+      if (idle) requestAnimationFrame(step);
+    };
+    pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture(id); push(e); });
+    pad.addEventListener('pointermove', e => e.pointerId === id && push(e));
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(end, release);
+  }
+  function release() {
+    stick.x = stick.y = 0;
+    if (knob) knob.style.transform = '';
+  }
+  function touchUI(on) {
+    const show = on && matchMedia('(pointer: coarse)').matches;
+    pad.hidden = leave.hidden = !show;
+    document.body.classList.toggle('touchwalk', show);
+    if (!show) release();
   }
 
   // Call after every 3D build. Turning walk off puts the overhead camera back where it was.
@@ -86,6 +128,7 @@
     const fresh = town !== nextTown;
     world = w; town = nextTown; roofs = roofsOn; el = element;
     if (!hooked) hook(exit);
+    touchUI(on);
     const { camera, controls } = world;
     if (on) {
       // A new map size reframes the overhead camera, so remember that framing instead.

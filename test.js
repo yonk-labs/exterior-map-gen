@@ -150,3 +150,31 @@ for (const kind of ['square', 'hex'])
       for (let x = 0.1; x < w; x += 0.7) assert(gridlines.cell(kind, x, y, w, h), `${kind}: no cell at ${x},${y}`);
   }
 console.log('ok: square and hex coordinates');
+
+// Offline: nothing the page loads comes from the internet, and every vehicle has its light version.
+const fs = require('fs');
+assert(!/https?:\/\//.test(fs.readFileSync('public/index.html', 'utf8')), 'index.html loads something from the internet');
+for (const f of fs.readdirSync('public/models').filter(f => f.endsWith('.glb'))) assert(fs.existsSync('public/models/low/' + f), 'no light model for ' + f);
+console.log('ok: self-contained, with light models');
+// Every relative import inside the bundled three.js points at a file that is there.
+const path = require('path');
+for (const f of fs.readdirSync('public/vendor/three', { recursive: true }).filter(f => f.endsWith('.js'))) {
+  const file = path.join('public/vendor/three', f);
+  for (const [, to] of fs.readFileSync(file, 'utf8').matchAll(/(?:from|import)\s*["'](\.[^"'\n]+\.js)["'];/g))
+    assert(fs.existsSync(path.join(path.dirname(file), to)), `${f} imports missing ${to}`);
+}
+console.log('ok: bundled imports resolve');
+
+// Vehicles: half and 10% leave about that many, and never move a street or a building.
+for (const era of ['modern', 'west', 'medieval']) {
+  const count = share => {
+    let n = 0;
+    for (let seed = 0; seed < 40; seed++) n += generate({ seed, era, vehicles: share }).tiles.flat().filter(t => t === 12).length;
+    return n;
+  };
+  const all = count(1), half = count(0.5), few = count(0.1);
+  assert(half / all > 0.4 && half / all < 0.6 && few / all > 0.05 && few / all < 0.16, `${era}: ${all} ${half} ${few}`);
+  const a = generate({ seed: 3, era }), b = generate({ seed: 3, era, vehicles: 0.1 });
+  assert.deepStrictEqual(a.buildings, b.buildings);
+  console.log(`ok: ${era} vehicles all ${Math.round(all / 40)}, half ${Math.round(half / 40)}, 10% ${Math.round(few / 40)}`);
+}

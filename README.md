@@ -2,6 +2,8 @@
 
 Seeded town maps for RPGs and tactical games: 2D map, tactical line of sight and a textured 3D view with a street-level walk mode.
 
+**Docs:** [user guide](docs/GUIDE.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md)
+
 ```sh
 python3 -m http.server 8077 --directory public   # then open http://localhost:8077
 node test.js                                      # takes a few minutes
