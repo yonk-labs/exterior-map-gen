@@ -138,3 +138,15 @@ const road = { tiles: [[1, 1, 1, 1, 1]], buildings: [], bodies: [[2, 0, 3, 1]] }
 assert(!free(road, { x: 0.5, z: 0.5 }, 1.9, 0.5, true), 'walked into a car');
 assert(free(road, { x: 2.5, z: 0.5 }, 2.6, 0.5, true), 'stuck inside a car');
 console.log('ok: vehicle bodies');
+
+// Every square and hex centre reads back as its own cell, and every point on the map lands in some cell.
+const gridlines = require('./public/grid.js');
+for (const kind of ['square', 'hex'])
+  for (const [w, h] of [[51, 37], [72, 52], [102, 74]]) {
+    const [cols, rows] = gridlines.count(kind, w, h);
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) assert.deepStrictEqual(gridlines.cell(kind, ...gridlines.centre(kind, c, r), w, h), [c, r], `${kind} ${c},${r}`);
+    for (let y = 0.1; y < h; y += 0.7)
+      for (let x = 0.1; x < w; x += 0.7) assert(gridlines.cell(kind, x, y, w, h), `${kind}: no cell at ${x},${y}`);
+  }
+console.log('ok: square and hex coordinates');
