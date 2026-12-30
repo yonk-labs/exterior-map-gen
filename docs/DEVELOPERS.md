@@ -25,7 +25,9 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/walk.js` | Walk mode and collision |
 | `public/grid.js` | Square and hex coordinates |
 | `public/alley.js` | Alley cover and dressing |
-| `public/ink.js` | Finishing pass for drawn art styles |
+| `public/ink.js` | WebGL finishing pass for drawn art styles and Noir |
+| `public/noir.js` | Shared ink colors and 2D map printing |
+| `public/storm.js` | Cloud texture, lightning and scene lighting during a storm |
 | `public/wonky.js` | Exaggerated buildings |
 | `test.js` | All tests |
 | `tools/` | Asset scripts |
@@ -44,6 +46,10 @@ For `camp` and `base`, `militaryMap` in `town.js` lays out the compound and terr
 The generator uses its own seeded random numbers, so a seed repeats exactly. Adding or reordering a random call changes the town every seed gives.
 
 ## How 3D draws it
+
+Noir is a view option independent of the era. The 2D canvas caches the printed base while the pointer moves in Tactical mode. In 3D the existing ink shader reads `world.noir` on each draw. Halftone and grain shift the thresholds before color selection.
+
+The storm caches two sky textures. A timer schedules each bolt, and animation frames adjust the lighting only during the fade. `syncStorm` stops the timer and resets the lighting on leaving 3D, hiding the tab or disabling flashes.
 
 - All static geometry is merged into one mesh per material per 24-tile square.
 - Vehicles are instanced: one stored copy per model.

@@ -12,11 +12,15 @@ function inkPass(THREE, renderer) {
   const material = new THREE.ShaderMaterial({
     uniforms: { frame: { value: target.texture }, depth: { value: target.depthTexture }, px: { value: new THREE.Vector2() }, screen: { value: 5 },
       line: { value: 1 }, jumps: { value: 0 }, steps: { value: 5 }, flatten: { value: 0 }, sat: { value: 1 }, dots: { value: 0 }, grain: { value: 0 },
+      storm: { value: false }, noirMode: { value: 0 }, crimson: { value: new THREE.Vector3() }, accent: { value: new THREE.Vector3() },
+      lightBalance: { value: new THREE.Vector3(1,1,1) },
       clouds: { value: 0 }, paper: { value: new THREE.Vector3() }, unproject: { value: new THREE.Matrix4() } },
     vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       uniform sampler2D frame, depth; uniform vec2 px; uniform float screen; varying vec2 at;
       uniform float line, jumps, steps, flatten, sat, dots, grain, clouds; uniform vec3 paper; uniform mat4 unproject;
+      uniform bool storm; uniform int noirMode;
+      uniform vec3 crimson, accent, lightBalance;
       // flat painted clouds, fixed to the compass so they stay put as you turn: a few overlapping discs per cell
       float cloud(vec3 dir) {
         vec2 p = vec2(atan(dir.x, dir.z) * 5.0, dir.y * 14.0);
@@ -28,6 +32,37 @@ function inkPass(THREE, renderer) {
         return (1.0 - smoothstep(0.0, 0.012, d)) * step(-0.12, f.y); // flat bottoms
       }
       float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+      // Separate strongly red details from warm walls and sunlight. Dots and
+      // grain vary the threshold, so the finished frame uses only the inks.
+      vec3 printNoir(vec3 rgb, float edge, float depthValue) {
+        vec3 c = pow(clamp(rgb * lightBalance, 0.0, 1.0), vec3(1.0 / 2.2));
+        float tone = luma(c);
+        // Keep the sky as negative space so the fourth ink picks out subjects.
+        if (depthValue >= 1.0 && !storm) return vec3(step(0.40, tone));
+        float delta = 0.0;
+        if (dots > 0.5) {
+          vec2 p = gl_FragCoord.xy * (5.236 / screen);
+          delta += (cos(p.x+p.y) + cos(p.x-p.y)) * 0.075;
+        }
+        if (grain > 0.0)
+          delta += (fract(sin(dot(gl_FragCoord.xy, vec2(12.99,78.23))) * 43758.5) - 0.5) * 0.24;
+        // Keep the bolt white against the darker cloud bank and its glow.
+        if (depthValue >= 1.0) {
+          float sky = luma(rgb);
+          if (sky > 0.86) return vec3(1.0);
+          if (noirMode == 2) return sky + delta*0.25 > 0.105 ? accent : vec3(0.0);
+          return vec3(step(0.21, min(sky,0.19) + delta*0.65));
+        }
+        if (edge > 0.55) return vec3(0.0);
+        if (c.r > 0.36 && c.g < c.r * 0.59 && c.b < c.r * 0.68) return crimson;
+        if (noirMode == 3 && ((c.b-c.r > 0.19 && c.g > 0.3) ||
+            (c.r-c.b > 0.38 && c.g > 0.52))) return accent;
+        if (noirMode == 2) {
+          float v = tone + delta * 0.64;
+          return v < 0.31 ? vec3(0.0) : v < 0.61 ? accent : vec3(1.0);
+        }
+        return vec3(step(0.455, tone + delta));
+      }
       void main() {
         vec3 c = texture2D(frame, at).rgb;
         vec2 x = vec2(px.x, 0.0), y = vec2(0.0, px.y);
@@ -39,6 +74,11 @@ function inkPass(THREE, renderer) {
         // a lighter line where the colour jumps: frames, bricks, lettering
         float jump = abs(luma(texture2D(frame, at - x).rgb) - luma(texture2D(frame, at + x).rgb))
           + abs(luma(texture2D(frame, at - y).rgb) - luma(texture2D(frame, at + y).rgb));
+        if (noirMode != 0) {
+          float edge = max(ink, smoothstep(0.36, 0.88, jump) * 0.68);
+          gl_FragColor = vec4(printNoir(c, edge, d), 1.0);
+          return;
+        }
         ink = max(ink, smoothstep(0.35, 0.7, jump) * jumps);
         c = pow(clamp(c * 1.05 / max(1.0, luma(c)), 0.0, 1.0), vec3(1.0 / 2.45)); // a printed page has no deep shadows
         float tone = luma(c), step_ = floor(tone * steps + 0.5) / steps;
@@ -49,7 +89,7 @@ function inkPass(THREE, renderer) {
           float shade = clamp((0.46 - tone) * 2.2, 0.0, 0.65);
           c *= 1.0 - 0.34 * (1.0 - smoothstep(shade * 0.55, shade * 0.55 + 0.12, length(fract(cell) - 0.5)));
         }
-        if (d >= 1.0 && clouds > 0.5) {
+        if (!storm && d >= 1.0 && clouds > 0.5) {
           vec4 far = unproject * vec4(at * 2.0 - 1.0, 1.0, 1.0), near_ = unproject * vec4(at * 2.0 - 1.0, -1.0, 1.0);
           c = mix(c, vec3(1.0), cloud(normalize(far.xyz / far.w - near_.xyz / near_.w)) * clamp(luma(c) * 1.3, 0.0, 0.95)); // dim at night
         }
@@ -61,9 +101,21 @@ function inkPass(THREE, renderer) {
   });
   const quad = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
-  return (scene, camera, samples, look = 'comic') => {
+  return (scene, camera, samples, look = 'comic', style, light) => {
     const u = material.uniforms;
     for (const [k, v] of Object.entries(LOOKS[look])) k === 'paper' ? u.paper.value.set(...v) : u[k].value = v;
+    u.storm.value = light === 'storm';
+    u.noirMode.value = !style ? 0 : style.steel ? 2 : style.accent ? 3 : 1;
+    if (style) {
+      u.line.value = 1;
+      u.dots.value = Number(style.dots);
+      u.grain.value = Number(style.grain);
+      u.crimson.value.fromArray(style.red).multiplyScalar(1/255);
+      if (style.accent) u.accent.value.fromArray(style.accent).multiplyScalar(1/255);
+      // Correct the cast before choosing spot colours, especially at sunset.
+      const balance = { night:[7,4.6,2.65], storm:[2.65,2.15,1.5], sunset:[.85,1.18,1.55] };
+      u.lightBalance.value.set(...(balance[light] || [1,1,1]));
+    }
     u.unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     if (target.samples !== samples) { target.samples = samples; target.dispose(); } // rebuilt at the next render
     renderer.getDrawingBufferSize(size);

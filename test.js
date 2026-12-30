@@ -331,6 +331,38 @@ for (const kind of ['square', 'hex'])
   }
 console.log('ok: square and hex coordinates');
 
+// Noir uses three or four exact inks even with halftone and grain enabled.
+{
+  const noir = require('./public/noir');
+  assert.equal(noir.tiles.length,Object.keys(T).length);
+  const swatches = [[0,0,0],[255,255,255],[211,44,54],[28,127,180],[124,124,124]];
+  const print = style => {
+    const data = new Uint8ClampedArray(64*64*4);
+    for (let i=0;i<64*64;i++) data.set([...swatches[i%swatches.length],255],i*4);
+    return noir.print({width:64,height:64,data},style).data;
+  };
+  const effects = new Set();
+  for (const name of ['classic','steel','neon','pulp','custom']) {
+    for (const dots of [false,true]) for (const grain of [false,true]) {
+      const style = noir.options(name,'#ab67cd',dots,grain);
+      const pixels = print(style);
+      assert.deepStrictEqual(pixels,print(style));
+      const colors = new Set();
+      for (let i=0;i<pixels.length;i+=4) {
+        assert.equal(pixels[i+3],255);
+        colors.add(pixels.slice(i,i+3).join());
+      }
+      const expected = new Set(['0,0,0','255,255,255','220,20,60']);
+      if (name!=='classic') expected.add(style.accent.join());
+      if (name==='custom') assert.deepStrictEqual(style.accent,[171,103,205]);
+      assert.deepStrictEqual(colors,expected,name);
+      if (name==='classic') effects.add(pixels.join());
+    }
+  }
+  assert.equal(effects.size,4,'halftone and grain vary the printed dots independently');
+  console.log('ok: Noir palettes, custom ink and repeatable effects');
+}
+
 // Offline: nothing the page loads comes from the internet, and every vehicle has its light version.
 const fs = require('fs');
 assert(!/https?:\/\//.test(fs.readFileSync('public/index.html', 'utf8')), 'index.html loads something from the internet');

@@ -6,6 +6,10 @@
 <style>
   body { margin: 0; padding: 12px; box-sizing: border-box; min-height: 100vh; display: flex; flex-direction: column; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
   nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+  #noirControls { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  #noirControls input[type=color] { width: 34px; height: 23px; padding: 1px; vertical-align: middle; }
+  #inks { display: inline-flex; border: 1px solid #888; }
+  #inks i { width: 15px; height: 15px; }
   canvas { display: block; max-width: 100%; }
   #map { align-self: flex-start; }
   #view3d { flex: 1; min-height: 320px; position: relative; }
@@ -42,7 +46,19 @@
   <label>Grid <select id="gridKind"><option value="off">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
   <label>Players <select id="players"><option value="0">Off</option></select></label>
   <label>View <select id="view"><option value="map">Map</option><option value="tactical">Tactical</option><option value="3d">3D</option></select></label>
-  <label id="lightBox" hidden>Light <select id="light"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
+  <label>Overlay <select id="overlay"><option value="off">Off</option><option value="noir">Noir</option></select></label>
+  <span id="noirControls" hidden>
+    <label>Palette <select id="palette">
+      <option value="classic">Classic</option><option value="steel">Steel</option>
+      <option value="neon">Neon</option><option value="pulp">Pulp</option><option value="custom">Custom</option>
+    </select></label>
+    <span id="inks" aria-hidden="true"><i style="background:black"></i><i style="background:white"></i><i id="crimsonInk"></i><i id="extraInk"></i></span>
+    <label id="accentBox" hidden>Fourth color <input type="color" id="accent" value="#9a70ff"></label>
+    <label><input type="checkbox" id="halftone" checked> Halftone</label>
+    <label><input type="checkbox" id="grain"> Film grain</label>
+  </span>
+  <label id="lightBox" hidden>Light <select id="light"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option><option value="storm">Thunderstorm</option></select></label>
+  <label id="flashBox" hidden><input type="checkbox" id="flashes" checked> Lightning flashes<span id="motionNote" hidden> (off for reduced motion)</span></label>
   <label id="qualityBox" hidden>Quality <select id="quality"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
   <label id="plantsBox" hidden>Grass &amp; flowers <select id="plants"><option value="auto">Auto</option><option value="lush">Lush (PBR)</option><option value="simple">Simple</option><option value="off">Off</option></select></label>
   <label id="roofsBox" hidden><input id="roofs" type="checkbox" checked> Roofs</label>
@@ -73,9 +89,11 @@
 <script src="outdoor.js"></script>
 <script src="mainstreet.js"></script>
 <script src="grid.js"></script>
+<script src="noir.js"></script>
 <script src="ink.js"></script>
 <script src="alley.js"></script>
 <script src="wonky.js"></script>
+<script src="storm.js"></script>
 <script src="view3d.js"></script>
 <script src="walk.js"></script>
 <script>
@@ -99,8 +117,18 @@ const THEMES = {
   future:    ['#4f7d68','#2e3a4a','#7fd6d0','#c9d2d8','#dfe6ee','#7ee8ff','#2f7a62','#2b6f96','#55708c','#9fb0bd','#3f8f7a','#8ef0c8','#f0a83c','#556b86','#8a827a','#5a4a3a'],
 };
 let S = 13;
-const ctx = map.getContext('2d');
-let town, hover = null, built;
+const ctx = map.getContext('2d', { willReadFrequently:true });
+let town, hover = null, built, printStyle, printedMap;
+function updateOverlay() {
+  noirControls.hidden = overlay.value !== 'noir';
+  accentBox.hidden = palette.value !== 'custom';
+  printStyle = noirControls.hidden ? null : noir.options(palette.value, accent.value, halftone.checked, grain.checked);
+  if (printStyle) {
+    crimsonInk.style.background = 'rgb(' + printStyle.red + ')';
+    extraInk.hidden = !printStyle.accent;
+    if (printStyle.accent) extraInk.style.background = 'rgb(' + printStyle.accent + ')';
+  }
+}
 const civicBoxes = [...document.querySelectorAll('[name=civic]')];
 for (let n = 1; n <= 16; n++) players.add(new Option(n, n));
 
@@ -132,18 +160,29 @@ function comicFills(size, look) {
   return fills;
 }
 
+function tile(x, y, fill) {
+  ctx.fillStyle = fill;
+  ctx.fillRect(x*S,y*S,S,S);
+}
+function ink(width) {
+  ctx.lineWidth = width; ctx.strokeStyle = '#1a1018'; ctx.stroke();
+}
+function dot(x, y, r, fill) {
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.arc((x+.5)*S,(y+.5)*S,S*r,0,7); ctx.fill();
+  if ((town.era in DRAWN || printStyle) && !fill.startsWith?.('rgb')) ink(1.5);
+}
+
 function draw2d() {
-  const colors = THEMES[town.era].slice();
-  if (town.terrain === 'woodland' && town.era === 'west') colors[T.GRASS] = '#859954';
+  printedMap = null;
+  const colors = (printStyle ? noir.tiles : THEMES[town.era]).slice();
+  if (!printStyle && town.terrain === 'woodland' && town.era === 'west') colors[T.GRASS] = '#859954';
   S = gridKind.value !== 'off' ? 28 : town.era in DRAWN ? 18 : 13; // drawn tiles and grid numbers need bigger squares
   map.style.maxWidth = gridKind.value === 'off' ? '' : 'none'; // and shrinking to fit would undo it: scroll instead
   map.width = town.width * S; map.height = town.height * S;
-  const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
   const comic = town.era in DRAWN, cars = comic && /comic|modern|future|fifties/.test(baseEra(town.era)) && town.setting !== 'alley';
-  const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); if (comic && !fill.startsWith?.('rgb')) ink(1.5); };
-  const ink = width => { ctx.lineWidth = width; ctx.strokeStyle = '#1a1018'; ctx.stroke(); };
   const main = town.era === 'mainstreet' && !town.harbor && !town.industrial;
-  const drawn = comic ? comicFills(S, town.era) : {};
+  const drawn = comic && !printStyle ? comicFills(S, town.era) : {};
   function ground(x, y, t) {
     tile(x, y, drawn[t] || colors[t]);
     if (main && drawn[t]) {
@@ -212,10 +251,25 @@ function draw2d() {
       mainStreet.mapSign(ctx, b, x, y, S);
       continue;
     }
-    ctx.fillStyle = comic ? '#ffdc4a' : '#f4ead2'; ctx.fillRect(x - w / 2, y - 8, w, 15);
+    const spot = printStyle && !printStyle.steel && printStyle.accent;
+    ctx.fillStyle = comic || spot ? '#ffdc4a' : '#f4ead2';
+    ctx.fillRect(x - w / 2, y - 8, w, 15);
     if (comic) { ctx.beginPath(); ctx.rect(x - w / 2, y - 8, w, 15); ink(2); }
-    ctx.fillStyle = '#111'; ctx.fillText(b.name, x, y);
+    ctx.fillStyle = spot && noir.luma(...spot) < 128 ? '#fff' : '#111';
+    ctx.fillText(b.name, x, y);
   }
+  if (printStyle) {
+    const pixels = noir.print(ctx.getImageData(0,0,map.width,map.height), printStyle);
+    ctx.putImageData(pixels,0,0);
+    // Reuse the printed base as the pointer moves across the tactical map.
+    if (view.value === 'tactical') printedMap = pixels;
+  }
+  annotations();
+}
+
+// Keep coordinates, team markers and visibility above the printed terrain.
+function annotations() {
+  ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (gridKind.value !== 'off') gridlines.draw(ctx, gridKind.value, town.width, town.height, S);
   if (view.value !== 'tactical') return drawPlayers();
 
@@ -244,23 +298,48 @@ function drawPlayers() {
   });
 }
 
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function syncStorm() {
+  const storm = view.value === '3d' && light.value === 'storm';
+  flashBox.hidden = !storm;
+  motionNote.hidden = !reducedMotion.matches;
+  flashes.disabled = reducedMotion.matches;
+  world?.storm?.setActive(storm && !!built && world.light === 'storm' && flashes.checked && !reducedMotion.matches && !document.hidden);
+}
+flashes.onchange = syncStorm;
+reducedMotion.addEventListener('change',syncStorm);
+document.addEventListener('visibilitychange',syncStorm);
+
+let renderId = 0;
 async function render() {
+  const id = ++renderId;
   const is3d = view.value === '3d';
   map.hidden = is3d; view3d.hidden = !is3d; roofsBox.hidden = lightBox.hidden = walkBox.hidden = qualityBox.hidden = plantsBox.hidden = exaggerateBox.hidden = !is3d;
   // Auto means Low on touch devices and High elsewhere.
   const level = quality.value !== 'auto' ? quality.value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high';
   const count = `${town.buildings.length} buildings`;
   info.textContent = count + (view.value === 'tactical' ? ' · hover to see line of sight' : '');
+  syncStorm();
+  if (is3d) printedMap = null;
   if (!is3d) { document.body.classList.remove('touchwalk'); return draw2d(); }
   try {
     // Auto follows Quality.
-  const grass = plants.value !== 'auto' ? plants.value : town.era in DRAWN ? 'off' : { high: 'lush', medium: 'simple', low: 'off' }[level];
-  const key = [roofs.checked, light.value, level, grass, players.value, exaggerate.checked].join();
-    if (built?.town !== town || built.key !== key) { await show3d(view3d, town, roofs.checked, light.value, level, grass, +players.value, exaggerate.checked); built = { town, key }; }
+    const grass = plants.value !== 'auto' ? plants.value : town.era in DRAWN ? 'off' : { high: 'lush', medium: 'simple', low: 'off' }[level];
+    const key = [roofs.checked, light.value, level, grass, players.value, exaggerate.checked].join();
+    if (built?.town !== town || built.key !== key) {
+      // A quick return to the old light must supersede the pending build.
+      built = null;
+      await show3d(view3d, town, roofs.checked, light.value, level, grass, +players.value, exaggerate.checked);
+      if (id !== renderId) return;
+      built = { town, key };
+    }
+    syncStorm();
+    world.noir = printStyle;
     gridlines.lay(world, town, gridKind.value);
     walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
     if (walk.checked) info.textContent = 'WASD or arrows to move · drag to look · Shift to run · Esc to leave';
   } catch (e) {
+    if (id !== renderId) return;
     info.textContent = '3D failed to load (open the page through a web server): ' + (e.message || e.type);
   }
 }
@@ -282,6 +361,13 @@ function rebuild() {
 }
 vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
 players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = exaggerate.onchange = render;
+overlay.onchange = palette.onchange = halftone.onchange = grain.onchange = accent.oninput = () => {
+  updateOverlay();
+  if (view.value === '3d' && world) {
+    world.noir = printStyle;
+    world.draw();
+  } else if (view.value !== '3d') draw2d();
+};
 walk.onchange = () => { walk.blur(); render(); };
 next.onclick = () => { seed.value = +seed.value + 1; rebuild(); };
 map.onmousemove = e => {
@@ -294,7 +380,10 @@ map.onmousemove = e => {
   const at = WALKABLE.has(town.tiles[y]?.[x]) ? [x, y] : null;
   if (String(at) === String(hover)) return; // same tile: nothing to redraw
   hover = at;
-  draw2d();
+  if (printedMap) {
+    ctx.putImageData(printedMap,0,0);
+    annotations();
+  } else draw2d();
 };
 save.onclick = () => {
   const a = document.createElement('a');
@@ -313,9 +402,16 @@ if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.chec
 for (const [k, v] of new URLSearchParams(location.search)) {
   const el = { condition, setting, terrain, water, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
   if (el) el.value = v;
+  if (k === 'overlay' && v === 'noir') overlay.value = v;
+  if (k === 'palette' && [...palette.options].some(o => o.value === v)) palette.value = v;
+  if (k === 'accent' && /^[0-9a-f]{6}$/i.test(v)) accent.value = '#' + v;
+  if (k === 'halftone') halftone.checked = v !== '0';
+  if (k === 'flashes') flashes.checked = v !== '0';
+  if (k === 'grain') grain.checked = v === '1';
   if (k === 'walk') walk.checked = v === '1';
   if (k === 'wonky') exaggerate.checked = v === '1';
 }
+updateOverlay();
 rebuild();
 </script>
 </html>

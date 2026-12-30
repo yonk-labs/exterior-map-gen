@@ -19,7 +19,8 @@ node test.js                                      # takes a few minutes
 - `public/industrial.js` draws factories, tanks, gantries and the container yards shared with the harbor
 - `public/military.js`: military camp and base scenery, vehicles and map markers
 - `public/alley.js`: what fills an alley: cover, rubbish, fire escapes, washing lines
-- `public/ink.js`: the finishing pass for the drawn art styles (comic, toon, cel)
+- `public/ink.js` and `public/noir.js` draw Comic, Toon, Cel and the optional Noir overlay
+- `public/storm.js` adds thunderstorm lighting and optional lightning flashes
 - `public/wonky.js`: exaggerated cartoon buildings
 - `public/walk.js`: walk mode (3D view, tick Walk: WASD or arrows, drag to look, Shift runs, Esc leaves)
 - `public/models/`: vehicles from Meshy: `tools/meshy_props.py` (API) or `tools/import_uploads.py` (web-app downloads), then `blender -b --python tools/shrink_props.py`

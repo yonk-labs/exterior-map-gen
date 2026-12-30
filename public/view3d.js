@@ -73,7 +73,9 @@ async function setup(el) {
     m.count = Math.round(m.userData.full * Math.max(m.userData.floor, Math.min(1, 12 / far)));
   });
   let ink;
-  const paint = () => world.comic ? (ink ||= inkPass(THREE, renderer))(scene, camera, renderer.shadowMap.enabled ? 4 : 0, world.look) : renderer.render(scene, camera); // 0 = no smoothing on Low
+  const paint = () => world.comic || world.noir
+    ? (ink ||= inkPass(THREE, renderer))(scene, camera, renderer.shadowMap.enabled ? 4 : 0, world.look, world.noir, world.light)
+    : renderer.render(scene, camera);
   const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } };
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -632,6 +634,7 @@ function ruin(k, town, b, i) {
 const LIGHTS = {
   day:    ['#4f8ad0', '#d4e4f0', '#ffe9c4', 3.2, 55, '#cfe4ff', '#5a4c38', 1, 0.6],
   sunset: ['#3c5688', '#f4b07a', '#ff9648', 3.8, 26, '#b4c0ff', '#4a3428', 0.8, 0.5],
+  storm:  ['#0e1628', '#515f7c', '#b6caff', 1.05, 64, '#829abd', '#38364a', 1.3, 0.42],
   night:  ['#050a1a', '#1e2c4c', '#90b0ff', 0.9, 48, '#4a5c90', '#16120e', 1.1, 0.35],
 };
 const skies = new Map();
@@ -694,6 +697,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const port = town.harbor, works = town.industrial;
   const fleet = port || works ? [] : fort ? military.models(fort)
     : [...traffic, ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
+  world.storm?.setActive(false);
   world.comic = town.era in DRAWN;
   world.look = town.era in LOOKS ? town.era : 'comic';
   if (world.comic) await world.drawnTiles(DRAWN[town.era]);
@@ -711,7 +715,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     world.plants ||= plantShapes(THREE, { map, normalMap, roughnessMap });
   }
   const era = baseEra(town.era), t = TEMPLATES[town.era] || TEMPLATES[era];
-  const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
+  const dark = light === 'night' || light === 'storm';
+  const k = builder(THREE, materials, dark ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
   const main = town.era === 'mainstreet' && !fort && !port && !works;
   const grassEra = town.terrain === 'desert' ? 'west' : town.terrain === 'jungle' ? 'modern'
     : (fort || port || works) && era === 'west' ? 'medieval' : era;
@@ -986,8 +991,10 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   if (terrain && light === 'day') horizon = terrain.horizon;
   if (main && light === 'day') { top = '#207da1'; horizon = '#78ced9'; }
   if (main && light === 'night') { horizon = '#174953'; skyLight = '#64b6bb'; }
-  if (war && light !== 'night') { top = '#6e6a68'; horizon = light === 'sunset' ? '#b08468' : '#a8a29a'; strength *= 0.65; }
-  scene.background = sky(THREE, top, horizon);
+  if (war && !dark) { top = '#6e6a68'; horizon = light === 'sunset' ? '#b08468' : '#a8a29a'; strength *= 0.65; }
+  world.light = light;
+  scene.backgroundIntensity = 1;
+  scene.background = light === 'storm' ? (world.storm ||= thunderstorm(world)).dark : sky(THREE, top, horizon);
   scene.fog.color.set(horizon);
   scene.environment = environment(THREE, world.renderer, top, horizon);
   scene.environmentIntensity = reflect;

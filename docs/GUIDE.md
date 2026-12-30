@@ -39,11 +39,24 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Vehicles | All, Half, 10% | How many vehicles, carts and barrels. Station vehicles always stay |
 | Grid | Off, Squares, Hexes | Numbered cells |
 | View | Map, Tactical, 3D | |
-| Light (3D) | Day, Sunset, Night | |
+| Overlay | Off, Noir | Changes the rendering of any era without changing the map |
+| Light (3D) | Day, Sunset, Night, Thunderstorm | Thunderstorm includes an optional lightning effect |
 | Quality (3D) | Auto, High, Medium, Low | See below |
 | Grass & flowers (3D) | Auto, Lush (PBR), Simple, Off | See below |
 | Roofs (3D) | on, off | Off shows the floor plans |
 | Walk (3D) | on, off | Street-level view |
+
+### Noir and thunderstorm lighting
+
+Choose **Overlay → Noir** in Map, Tactical or 3D. The look carries over into Walk mode. **Classic** uses black, white and crimson. **Steel** adds gray for midtones. **Neon** adds cyan and **Pulp** adds mustard yellow. Select **Custom** to pick a fourth color. **Halftone** and **Film grain** change the pattern of dots while keeping the same inks.
+
+| [Classic Noir at the docks](http://localhost:8077/?setting=harbor&era=modern&overlay=noir&view=3d&walk=1) | [Steel Noir in a storm](http://localhost:8077/?setting=harbor&era=modern&overlay=noir&palette=steel&light=storm&flashes=0&view=3d&walk=1) |
+|---|---|
+| ![A freighter in black, white and crimson](images/noir-classic.png) | ![Lightning illuminating the same quay](images/noir-storm.png) |
+
+In 3D, choose **Light → Thunderstorm** for dark clouds, lit windows and occasional lightning. Clear **Lightning flashes** to keep the storm lighting steady. The browser's reduced motion preference also disables flashes. The example link above opens with flashes off.
+
+In 2D, grid coordinates, player markers and tactical visibility are drawn over the printed map. Changing the overlay or lighting leaves the layout, movement, sight lines and exported JSON unchanged.
 
 ### Civic buildings
 
@@ -217,7 +230,12 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `condition` | `intact wartorn` |
 | `seed` | a number |
 | `view` | `map tactical 3d` |
-| `light` | `day sunset night` |
+| `overlay` | `off noir` |
+| `palette` | `classic steel neon pulp custom` |
+| `accent` | Six hex digits for the custom ink, for example `9a70ff` |
+| `halftone`, `grain` | `1` enables the effect and `0` disables it. Halftone defaults to on and grain to off |
+| `light` | `day sunset night storm` |
+| `flashes` | `0` disables storm flashes |
 | `grid` | `off square hex` |
 | `walk` | `1` |
 | `quality` | `auto high medium low` |
