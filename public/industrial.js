@@ -147,7 +147,7 @@ const industry = (() => {
   function backdrop(k,geo,town) {
     const {width:w,height:h,harbor,terrain}=town, land=harbor ? harbor.shore : h;
     const dry=terrain==='desert', ground=dry?'#cd9a61':'#6c914f';
-    const modern=(town.industrial || harbor).modern;
+    const modern=!!town.factory || (town.industrial || harbor).modern;
     k.box(dry?'dirt':'grass',ground,w/2,-.53,(land-240)/2,w+480,.5,land+240);
     if (harbor) k.box('water','#195178',w/2,-1,land+145,w+480,.46,290);
     else k.box(dry?'dirt':'grass',ground,w/2,-.53,h+120,w+480,.5,240);

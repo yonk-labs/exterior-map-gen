@@ -13,11 +13,42 @@
 
   // Is (x, z) inside a parked vehicle?
   const bumps = (town, x, z) => !!town.bodies?.some(([x0, z0, x1, z1]) => x + R > x0 && x - R < x1 && z + R > z0 && z - R < z1);
-  // A body only stops you on the way in, so you can never get stuck inside one.
-  const free = (town, at, x, z, roofs) => !blocked(town, x, z, roofs) && (!bumps(town, x, z) || bumps(town, at.x, at.z));
+  // The same floor tile can have a deck overhead. Only the two stair ends
+  // connect levels. Test the whole footprint so rails also stop diagonal cuts.
+  function nextHeight(town, at, x, z, roofs) {
+    const f = town.factory;
+    if (f) {
+      for (const s of f.stairs) {
+        if (x+R<=s.x || x-R>=s.x+s.w || z+R<=s.y || z-R>=s.y+s.h) continue;
+        if (x-R<s.x || x+R>s.x+s.w) return null;
+        const t = (s.up<0 ? s.y+s.h-z : z-s.y)/s.h;
+        const y = Math.max(0,Math.min(1,t))*f.height;
+        // A running frame travels at most .26 tiles along the incline.
+        return Math.abs(y-at.height)<=.2 ? y : null;
+      }
+      if (at.height>f.height/2) {
+        for (const u of [x-R,x+R]) for (const v of [z-R,z+R])
+          if (!f.walkways.some(d => u>=d.x && u<=d.x+d.w && v>=d.y && v<=d.y+d.h)) return null;
+        return f.height;
+      }
+    }
+    // A body only stops you on the way in, so you can never get stuck inside one.
+    return blocked(town,x,z,roofs) || (bumps(town,x,z) && !bumps(town,at.x,at.z)) ? null : 0;
+  }
+  const free = (town, at, x, z, roofs) => nextHeight(town,at,x,z,roofs)!==null;
+  function move(town,at,x,z,roofs) {
+    const height = nextHeight(town,at,x,z,roofs);
+    if (height===null) return false;
+    Object.assign(at,{x,z,height});
+    return true;
+  }
 
   // The street tile nearest the middle, facing the longest clear view.
   function spawn(town, roofs) {
+    if (town.factory) {
+      const s = town.factory.stairs[0];
+      return { x:s.x+s.w/2, z:Math.min(town.factory.back-.6,s.y+s.h+4), yaw:Math.PI, height:0 };
+    }
     if (town.harbor) {
       const p = town.harbor.piers[0];
       return { x:p.x+p.w/2, z:p.y-1.5, yaw:1.18 }; // along the waterfront
@@ -39,7 +70,7 @@
     return { x: best.x, z: best.z, yaw };
   }
 
-  if (typeof module !== 'undefined') { module.exports = { solid, blocked, spawn, free }; return; }
+  if (typeof module !== 'undefined') { module.exports = { solid, blocked, spawn, free, move }; return; }
 
   const stick = { x: 0, y: 0 }; // touch thumb stick, -1..1
   let pad, knob, leave;
@@ -48,9 +79,9 @@
   const live = () => saved && !el.hidden;
 
   function look() {
-    const c = world.camera, flat = Math.cos(pitch);
-    c.position.set(at.x, EYE, at.z);
-    c.lookAt(at.x + Math.sin(at.yaw) * flat, EYE + Math.sin(pitch), at.z + Math.cos(at.yaw) * flat);
+    const c = world.camera, flat = Math.cos(pitch), eye = EYE + (at.height || 0);
+    c.position.set(at.x, eye, at.z);
+    c.lookAt(at.x + Math.sin(at.yaw) * flat, eye + Math.sin(pitch), at.z + Math.cos(at.yaw) * flat);
     world.draw();
   }
 
@@ -64,8 +95,8 @@
     const f = held('w', 'arrowup') - held('s', 'arrowdown') - stick.y, s = held('d') - held('a') + stick.x;
     const v = SPEED * (held('shift') ? 2 : 1) * dt / Math.max(1, Math.hypot(f, s)); // a half-pushed stick walks slowly
     const dx = (Math.sin(at.yaw) * f - Math.cos(at.yaw) * s) * v, dz = (Math.cos(at.yaw) * f + Math.sin(at.yaw) * s) * v;
-    if (free(town, at, at.x + dx, at.z, roofs)) at.x += dx; // one axis at a time, so you slide along walls
-    if (free(town, at, at.x, at.z + dz, roofs)) at.z += dz;
+    move(town, at, at.x + dx, at.z, roofs); // one axis at a time, so you slide along walls
+    move(town, at, at.x, at.z + dz, roofs);
     look();
     requestAnimationFrame(step);
   }
@@ -138,6 +169,7 @@
   window.walker = (w, nextTown, roofsOn, on, element, exit) => {
     const fresh = town !== nextTown;
     world = w; town = nextTown; roofs = roofsOn; el = element;
+    if (fresh) at = null;
     if (!hooked) hook(exit);
     touchUI(on);
     for (const mesh of world.backdrop) mesh.visible = on;
@@ -148,7 +180,7 @@
         saved = { size: world.size, p: camera.position.clone(), t: controls.target.clone() };
       controls.enabled = false;
       camera.near = 0.12; camera.fov = 70; camera.updateProjectionMatrix();
-      if (fresh || !at || blocked(town, at.x, at.z, roofs)) { at = spawn(town, roofs); pitch = 0; }
+      if (!at || !free(town, at, at.x, at.z, roofs)) { at = spawn(town, roofs); pitch = 0; }
       look();
     } else if (saved) {
       keys.clear();

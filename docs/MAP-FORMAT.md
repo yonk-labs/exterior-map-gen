@@ -27,8 +27,9 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `tileNames` | Names in id order (export only) |
 | `buildings` | List, below |
 | `spawns` | `{ A: [[x, y] x4], B: [[x, y] x4] }` |
-| `parks` | On Large and Huge Modern and 1990s maps outside Street, Alley, Harbor, Industrial complex and military settings, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
+| `parks` | On Large and Huge Modern and 1990s maps outside Street, Alley, Harbor, Industrial complex, Indoor factory and military settings, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
 | `harbor` | Dockyard data for `setting: 'harbor'`, described below |
+| `factory` | Hall and catwalk data for `setting: 'factory'`, described below |
 | `industrial` | Factory district data for `setting: 'industrial'`, described below |
 | `terrain` | Military, harbor and industrial maps only. One of `woodland` (default), `desert`, `jungle` |
 | `military` | Compound data for `setting: 'camp'` or `setting: 'base'`, described below |
@@ -48,6 +49,20 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `cranes` | Top left tiles `{x,y}` of 2 × 2 COVER footprints |
 | `cargo` | Each `{kind,x,y,w,h,stacked,color}` gives the full rectangle of a container (3 × 1 or 1 × 3), crate or barrel group (1 × 1). Stacked loads use RAMPART and single loads use COVER. Older exports without `h` have height 1 |
 | `gantries` | Each `{x,y,w}` spans one row with RAMPART supports at `x` and `x+w-1`. The beam is overhead |
+
+## Indoor factory
+
+`generate({ setting: 'factory' })` produces a single hall with an empty `buildings` list. The tile grid and tactical line of sight describe the ground floor. The raised garage doors leave a continuous ROAD between the two yards. Machinery and columns use RAMPART tiles. Stairs use COVER on the floor, with the slope defined separately for Walk. The generator uses `size`, `seed` and `density`, with intact walls and no water. Era affects the finish.
+
+| Field in `factory` | Meaning |
+|---|---|
+| `left`, `right`, `front`, `back` | Inclusive wall tile coordinates |
+| `bay`, `opening` | First open row on each side and number of rows in the doorway |
+| `height`, `ceiling` | Deck and ceiling elevations in tile units |
+| `walkways` | Rectangles `{x,y,w,h}` forming a continuous deck above the floor |
+| `stairs` | Rectangles `{x,y,w,h,up}` with `up` equal to the row direction of ascent, −1 north or 1 south |
+| `machines` | Floor rectangles `{kind,x,y,w,h,paint}` for presses, tanks and stock, with a palette index |
+| `posts` | Single-tile supports `{x,y}` |
 
 ## Industrial maps
 

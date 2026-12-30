@@ -694,8 +694,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   world = await (loading ||= setup(el));
   const traffic = VEHICLES[town.era] || VEHICLES[baseEra(town.era)];
   const fort = town.military, terrain = militaryTerrain.styles[town.terrain];
-  const port = town.harbor, works = town.industrial;
-  const fleet = port || works ? [] : fort ? military.models(fort)
+  const port = town.harbor, works = town.industrial, hall = town.factory;
+  const fleet = port || works || hall ? [] : fort ? military.models(fort)
     : [...traffic, ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
   world.storm?.setActive(false);
   world.comic = town.era in DRAWN;
@@ -717,7 +717,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const era = baseEra(town.era), t = TEMPLATES[town.era] || TEMPLATES[era];
   const dark = light === 'night' || light === 'storm';
   const k = builder(THREE, materials, dark ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
-  const main = town.era === 'mainstreet' && !fort && !port && !works;
+  const main = town.era === 'mainstreet' && !fort && !port && !works && !hall;
   const grassEra = town.terrain === 'desert' ? 'west' : town.terrain === 'jungle' ? 'modern'
     : (fort || port || works) && era === 'west' ? 'medieval' : era;
   const groundTint = terrain ? terrain.tint : grassEra === 'west' ? ['#c89c68', '#f4d8a0']
@@ -740,12 +740,13 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
 
   const outdoors = main ? town.buildings.filter(outdoorLots.isOutdoor) : [];
   const parked = [], parkBodies = [];
+  if (hall) factoryHall.draw(k,geo,town);
   if (port) dockyard.draw(k,geo,town);
   if (port || works) industry.draw(k,geo,town,roofsOn);
   if (fort) military.draw(k, geo, town, parked, parkBodies);
   for (const p of town.parks || []) sports.draw(k, p, town.era, parkBodies);
-  k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
-  town.tiles.forEach((row, y) => row.forEach((tile, x) => {
+  if (!hall) k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
+  if (!hall) town.tiles.forEach((row, y) => row.forEach((tile, x) => {
     if (port && y >= port.shore) return; // dockyard.draw builds the basin and piers as a unit
     const X = x + 0.5, Z = y + 0.5;
     const top = (mat, tint, h = 0) => k.quad(mat, tint, [x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y]);
@@ -941,9 +942,10 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   });
   world.group = k.build();
   world.backdrop = [];
-  if (works || port) {
+  if (works || port || hall) {
     const background = builder(THREE,materials,0,true);
     industry.backdrop(background,geo,town);
+    if (hall) factoryHall.interior(background,town,roofsOn);
     world.backdrop = [...background.build().children];
     for (const mesh of world.backdrop) {
       mesh.visible = mesh.castShadow = false;

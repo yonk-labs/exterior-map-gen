@@ -16,6 +16,7 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/outdoor.js` | Main Street outdoor lots, including the midway, screen and parking rows |
 | `public/terrain.js` | Desert and jungle ground, obstacle symbols, sandstone and tropical foliage |
 | `public/harbor.js` | Shared hull outlines, dock map, 3D harbor scenery, water and warehouses |
+| `public/factory.js` | Indoor hall, floor plan, catwalks and Walk-only upper walls and roof |
 | `public/industrial.js` | Factory halls, tank farm, freight symbols, shared container and gantry models, walk scenery |
 | `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |
 | `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
@@ -38,6 +39,8 @@ In order: water, roads and square, town wall, civic and landmark buildings, neig
 car park, spawns, war damage. Later steps only use space the earlier ones left free.
 
 For `harbor`, `harborMap` reserves individual water berths, stamps the piers and places the inland lots. `dockyard.draw` draws all tiles from `harbor.shore` south as a single basin with timber decking above it.
+
+The indoor factory stores deck and stair rectangles in `town.factory`. In `walk.js`, `move` checks each proposed axis step against the current level before updating horizontal position and elevation together. The stairs interpolate height along the run. Deck edges stop movement unless all four corners fit the connected walkways. The tests follow this path up one flight, across the bridge, down the other and back under the bridge through both doors.
 
 Both `industrialMap` and modern `harborMap` use `freightYard` to place loads inside blocks with open aisles around them. After each tentative placement a flood fill checks that every remaining open tile can still reach the aisle. Crane supports occupy the two end tiles of a gantry. The beam spans a walkable gap above the cargo.
 

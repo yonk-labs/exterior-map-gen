@@ -4,7 +4,7 @@ const walk = require('./public/walk');
 const { generate, baseEra, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, CIVIC } = require('./public/town');
 
 // Special maps have their own buildings and use the same movement rules.
-const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial);
+const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial && !SETTINGS[s].indoor);
 const SEEDS = 1, mean = {}, floors = {};
 let runs = 0;
 const total = SEEDS * 2 * WATERS.length * Object.keys(SIZE_AREA).length * settlements.length * TYPES.length * Object.keys(ERAS).length * 3;
@@ -60,6 +60,60 @@ for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const sett
   walked++;
 }
 console.log(`ok: ${walked} walk starts`);
+
+// Factory: traverse both levels, including the same aisle above and below.
+for (const size in SIZE_AREA) for (const density in DENSITY) for (const seed of [0,7,19]) {
+  const town = generate({setting:'factory', size, density, seed});
+  const f = town.factory, [west,east] = f.stairs, mid = f.bay+f.opening/2;
+  const at = walk.spawn(town,true);
+  function go(axis,target) {
+    const start = at[axis], n = Math.ceil(Math.abs(start-target)/.26);
+    for (let i=1;i<=n;i++) {
+      const pos = start+(target-start)*i/n;
+      assert(walk.move(town,at,axis==='x'?pos:at.x,axis==='z'?pos:at.z,true),
+        JSON.stringify({size,density,seed,axis,target,at}));
+    }
+  }
+  go('z',west.y+west.h/2);
+  assert.equal(at.height,f.height/2);
+  go('x',west.x+.25);
+  assert(!walk.free(town,at,west.x+.1,at.z,true));
+  go('x',west.x+1);
+  // Complete the loop at deck height before taking the center span.
+  go('z',west.y-1);
+  go('x',east.x+1);
+  go('z',east.y+east.h+1);
+  go('x',west.x+1);
+  go('z',mid);
+  assert.equal(at.height,f.height);
+  go('x',town.width/2);
+  go('z',mid+.75);
+  assert(!walk.free(town,at,at.x,mid+.95,true));
+  go('z',mid);
+  go('x',east.x+1);
+  go('z',east.y-.5);
+  assert.equal(at.height,0);
+  go('x',east.x+3);
+  go('z',mid);
+  go('x',1.5);
+  go('x',town.width-1.5);
+  assert.equal(at.height,0);
+  // Neither a side approach nor the high end lets a floor player mount a flight.
+  const side = {x:west.x-.25,z:west.y+2,height:0};
+  assert(!walk.free(town,side,side.x+.15,side.z,true));
+  const below = {x:west.x+1.5,z:west.y-.25,height:0};
+  assert(!walk.free(town,below,below.x,below.z+.15,true));
+  for (const [x,y] of [...town.spawns.A,...town.spawns.B])
+    assert(!walk.solid(town,x,y,true));
+  const occupied = new Set();
+  for (const m of [...f.machines,...f.stairs,...f.posts]) {
+    for (let x=m.x;x<m.x+(m.w||1);x++) for (let y=m.y;y<m.y+(m.h||1);y++) {
+      assert(!occupied.has(y*town.width+x) && walk.solid(town,x,y,true));
+      occupied.add(y*town.width+x);
+    }
+  }
+}
+console.log('ok: factory stairs, railings, bridge, floor and open loading bays');
 
 // Cargo rectangles match collision and never overlap another load or a gantry support.
 function checkFreightYard(town,id) {

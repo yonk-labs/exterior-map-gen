@@ -17,6 +17,7 @@ node test.js                                      # takes a few minutes
 - `public/civic.js`: courthouse, police, fire and cathedral details, and door signs
 - `public/harbor.js` draws the dockyard, numbered piers, lighthouse and moored vessels
 - `public/industrial.js` draws factories, tanks, gantries and the container yards shared with the harbor
+- `public/factory.js` draws the indoor production floor, raised garage doors and climbable catwalks
 - `public/military.js`: military camp and base scenery, vehicles and map markers
 - `public/alley.js`: what fills an alley: cover, rubbish, fire escapes, washing lines
 - `public/ink.js` and `public/noir.js` draw Comic, Toon, Cel and the optional Noir overlay

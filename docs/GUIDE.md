@@ -24,7 +24,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Harbor / Dockyard, Industrial complex | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases, harbors and industrial complexes |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
@@ -91,6 +91,16 @@ Choose [Industrial complex](http://localhost:8077/?setting=industrial&era=modern
 ![Factory halls, storage tanks and a gantry crane over the freight yard](images/industrial.jpg)
 
 **Population** controls cargo density. **Vehicles** controls the trucks at the loading docks. Older eras use carts, wooden vats and stacks of crates. **Crossroads** adds north and south exits. **Walled** replaces the fence with a solid perimeter. **Terrain** changes the surroundings. The complex has no waterways.
+
+## Indoor factory
+
+Open [Indoor factory in Walk mode](http://localhost:8077/?setting=factory&era=modern&view=3d&walk=1). Hold **W** to climb the stairs straight ahead. Turn right at the landing and drag down to look over the railing at the presses. The center bridge crosses the loading lane. Take the stairs at the opposite corner back to the floor.
+
+| View from the catwalk | Open loading bay |
+|---|---|
+| ![The production lines below the catwalk](images/factory-catwalk.jpg) | ![A raised garage door opens onto the loading yard](images/factory-bay.jpg) |
+
+Follow the yellow lines under the bridge to walk out through either raised garage door. **Machinery** changes how densely the floor is packed. The overhead view cuts away the roof. In Walk, **Ceiling** shows or hides the roof and its fixtures. On the 2D map, arrows point uphill and yellow rails outline the elevated route. Tactical sight lines use the ground floor.
 
 ## Military camps and bases
 
@@ -192,7 +202,7 @@ Try [Town with seed 1957](http://localhost:8077/?era=mainstreet&setting=town&see
 
 **Exaggerated buildings.** Tick this in 3D (or add `?wonky=1`) for cartoon architecture: pot bellies, top-heavy or pinched walls, leans, twists and tall crooked roofs. It suits **Toon** best and works in every era. Walls stay straight up to head height, so doors, walking and the exported map do not change. Advertising wraps are left off, and ruins are not bent.
 
-**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and Huge (200%) sizes. The generator skips sports that won't fit and skips Street, Alley, Harbor, Industrial complex and both military settings. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
+**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and Huge (200%) sizes. The generator skips sports that won't fit and skips Street, Alley, Harbor, Industrial complex, Indoor factory and both military settings. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
 
 | Basketball court | Baseball diamond |
 |---|---|
@@ -221,7 +231,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | Parameter | Values |
 |---|---|
 | `era` | `medieval castle japan west victorian fifties mainstreet nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
-| `setting` | `rural town downtown city street alley camp base harbor industrial` |
+| `setting` | `rural town downtown city street alley camp base harbor industrial factory` |
 | `terrain` | `woodland desert jungle` (military, harbor and industrial settings) |
 | `water` | `none river canals lake coast` |
 | `size` | `small standard large huge` |
