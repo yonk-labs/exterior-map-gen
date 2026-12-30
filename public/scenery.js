@@ -34,24 +34,25 @@ function crown(k, rand, tint, x, y, z, rx, ry, count, size) {
   }
 }
 
+function cactus(k, geo, rand, x, z, s) {
+  const green = '#5c8a4a';
+  k.shape('paint', green, geo.barrel, x, 0.75 * s, z, 0.34, 1.5 * s, 0.34);
+  k.shape('paint', green, geo.leaves, x, 1.5 * s, z, 0.34, 0.34, 0.34);
+  for (const side of [-1, 1]) if (rand() < 0.75) {
+    const h = (0.55 + rand() * 0.4) * s;
+    k.box('paint', green, x + side * 0.27, h, z, 0.3, 0.18, 0.18);
+    k.shape('paint', green, geo.barrel, x + side * 0.42, h + 0.33, z, 0.2, 0.62, 0.2);
+    k.shape('paint', green, geo.leaves, x + side * 0.42, h + 0.64, z, 0.2, 0.2, 0.2);
+  }
+}
+
 function tree(k, geo, era, rand, x, z) {
   const s = 0.8 + rand() * 0.6, kind = rand();
   if (era === 'west') { // cactus, or a bare dead tree
-    if (kind < 0.7) {
-      const green = '#5c8a4a';
-      k.shape('paint', green, geo.barrel, x, 0.75 * s, z, 0.34, 1.5 * s, 0.34);
-      k.shape('paint', green, geo.leaves, x, 1.5 * s, z, 0.34, 0.34, 0.34);
-      for (const side of [-1, 1]) if (rand() < 0.75) {
-        const h = (0.55 + rand() * 0.4) * s;
-        k.box('paint', green, x + side * 0.27, h, z, 0.3, 0.18, 0.18);
-        k.shape('paint', green, geo.barrel, x + side * 0.42, h + 0.33, z, 0.2, 0.62, 0.2);
-        k.shape('paint', green, geo.leaves, x + side * 0.42, h + 0.64, z, 0.2, 0.2, 0.2);
-      }
-    } else {
-      k.tube('timber', '#8a7260', [x, 0, z], [x, 1.3 * s, z], 0.13, 0.07);
-      for (let i = 0; i < 4; i++)
-        k.tube('timber', '#8a7260', [x, (0.6 + i * 0.2) * s, z], [x + (rand() - 0.5) * 1.3, (1.2 + rand() * 0.7) * s, z + (rand() - 0.5) * 1.3], 0.06, 0.02);
-    }
+    if (kind < 0.7) return cactus(k, geo, rand, x, z, s);
+    k.tube('timber', '#8a7260', [x, 0, z], [x, 1.3 * s, z], 0.13, 0.07);
+    for (let i = 0; i < 4; i++)
+      k.tube('timber', '#8a7260', [x, (0.6 + i * 0.2) * s, z], [x + (rand() - 0.5) * 1.3, (1.2 + rand() * 0.7) * s, z + (rand() - 0.5) * 1.3], 0.06, 0.02);
     return;
   }
   const bark = '#7a5c46';

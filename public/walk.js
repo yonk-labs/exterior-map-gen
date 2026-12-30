@@ -18,6 +18,13 @@
 
   // The street tile nearest the middle, facing the longest clear view.
   function spawn(town, roofs) {
+    if (town.harbor) {
+      const p = town.harbor.piers[0];
+      return { x:p.x+p.w/2, z:p.y-1.5, yaw:1.18 }; // along the waterfront
+    }
+    if (town.military) { // Approach the checkpoint from outside.
+      return { x: town.military.gate[0] + .5, z: town.height - 1.5, yaw: Math.PI };
+    }
     if (town.setting === 'street' || town.setting === 'alley') { // start at the west end, facing down it
       const [x, y] = town.spawns.A[0];
       return { x: x + 0.5, z: y + 0.5, yaw: Math.PI / 2 };

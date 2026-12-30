@@ -14,12 +14,12 @@ const PLAYER_COLOURS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '
   '#c0ca33', '#3949ab', '#00897b', '#f4511e', '#7cb342', '#d81b60', '#6d4c41', '#546e7a'];
 // Player starts: open tiles reachable from `from`, each as far as possible from the ones before it,
 // so the first N are well spread for any number of players. No randomness, so it never moves a seed's map.
-function spread(g, from, n) {
+function spread(g, from, n, exclude) {
   const H = g.length, W = g[0].length, open = [T.GRASS, T.ROAD, T.PATH, T.PLAZA, T.BRIDGE];
   const seen = new Set([from[1] * W + from[0]]), todo = [from], spots = [];
   while (todo.length) {
     const [x, y] = todo.pop();
-    if (open.includes(g[y][x]) && x > 0 && y > 0 && x < W - 1 && y < H - 1) spots.push([x, y]);
+    if (open.includes(g[y][x]) && !exclude?.has(y * W + x) && x > 0 && y > 0 && x < W - 1 && y < H - 1) spots.push([x, y]);
     for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
       if (WALKABLE.has(g[b]?.[a]) && !seen.has(b * W + a)) { seen.add(b * W + a); todo.push([a, b]); }
   }
@@ -66,12 +66,16 @@ const DENSITY = {
   high:   { tries: 6000, houses: 99, gap: 1, fields: 4, extraFloor: 1 },
 };
 const TYPES = ['village', 'crossroads', 'walled'];
+const TERRAINS = ['woodland', 'desert', 'jungle'];
 const WATERS = ['none', 'river', 'canals', 'lake', 'coast'];
 const SIZE_AREA = { small: 0.5, standard: 1, large: 1.5, huge: 2 }; // map area against the standard 72x52
 // Downtown and city are street grids cut into lots. street/bw/bh are tiles; fill is indexed by density.
 const SETTINGS = {
   rural:    { houses: { low: 4, medium: 9, high: 15 }, fields: { low: 20, medium: 16, high: 12 } },
   town:     {},
+  harbor:   { waterfront: true },
+  camp:     { military: true },
+  base:     { military: true },
   downtown: { grid: true, street: 2, bw: 14, bh: 14, lot: [5, 8], tall: 0.6, fill: { low: 0.55, medium: 0.8, high: 1 } },
   city:     { grid: true, street: 3, bw: 20, bh: 14, lot: [6, 10], tall: 1, fill: { low: 0.65, medium: 0.85, high: 1 } },
   // Long narrow battle maps: one corridor with buildings down both sides, fought from end to end.
@@ -101,7 +105,7 @@ const CIVIC = {
 };
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 
-function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1 } = {}) {
+function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1 } = {}) {
   const S = SETTINGS[setting], strip = S.strip, area = SIZE_AREA[size];
   // In a strip the size is its length; how wide it is depends only on what runs down it.
   const W = Math.round((strip ? 112 : 72) * Math.sqrt(area));
@@ -119,6 +123,55 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   const g = Array.from({ length: H }, () => new Array(W).fill(T.GRASS));
   const inside = (c, r) => c >= 0 && r >= 0 && c < W && r < H;
   const road = (c, r) => { if (inside(c, r)) g[r][c] = g[r][c] === T.WATER || g[r][c] === T.BRIDGE ? T.BRIDGE : T.ROAD; };
+
+  // War damage only ever opens ground up (walls to rubble, scars on open ground), so nothing gets sealed off.
+  function damage(buildings, fort, port) {
+    for (const b of buildings) {
+      b.ruined = rand() < 0.6;
+      for (let r = b.y; r < b.y + b.h; r++)
+        for (let c = b.x; c < b.x + b.w; c++) {
+          // In a strip only front walls fall: end walls stop long shots, back walls stop a way round.
+          if (strip && (c === b.x || c === b.x + b.w - 1 || r === (b.door[1] === b.y ? b.y + b.h - 1 : b.y))) continue;
+          if (g[r][c] === T.WALL && rand() < (b.ruined ? 0.35 : 0.07)) g[r][c] = T.RUBBLE;
+          else if (g[r][c] === T.FLOOR && b.ruined && rand() < 0.1) g[r][c] = T.RUBBLE;
+        }
+    }
+    for (let r = 0; r < H; r++)
+      for (let c = 0; c < W; c++) {
+        if (port && r > port.road) continue; // stacked cargo and the beacon also use RAMPART
+        if (fort && r === fort.y1 && Math.abs(c - fort.gate[0]) === 2) continue; // gate posts
+        if ((g[r][c] === T.RAMPART && rand() < 0.14) || (g[r][c] === T.FENCE && !strip && rand() < 0.45)) g[r][c] = T.RUBBLE;
+      }
+    const soft = [T.GRASS, T.ROAD, T.PLAZA, T.PATH, T.FIELD, T.TREE];
+    for (let n = 0; n < 34 * area; n++) { // shell craters with rubble thrown around them
+      const x = int(2, W - 3), y = int(2, H - 3), radius = 1 + rand() * 1.4;
+      for (let r = y - 3; r <= y + 3; r++)
+        for (let c = x - 3; c <= x + 3; c++) {
+          if (!inside(c, r) || !soft.includes(g[r][c])) continue;
+          const pad = fort?.helipad;
+          if (pad && c >= pad.x && r >= pad.y && c < pad.x+pad.w && r < pad.y+pad.h) continue;
+          const d = Math.hypot(c - x, r - y);
+          if (d <= radius) g[r][c] = T.CRATER;
+          else if (d <= radius + 1.2 && rand() < 0.18) g[r][c] = T.RUBBLE;
+        }
+    }
+  }
+
+  if (S.military || S.waterfront) {
+    const town = { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot: null, tiles: g, buildings: [] };
+    town.terrain = TERRAINS.includes(terrain) ? terrain : 'woodland';
+    if (S.waterfront) {
+      town.water = 'coast';
+      harborMap(town, rand, int, vehicles);
+    } else militaryMap(town, rand, int, vehicles, road);
+    if (condition === 'wartorn') damage(town.buildings, town.military, town.harbor);
+    // Long vehicles extend past their centre tile in walk mode.
+    const occupied = new Set();
+    for (const { x, y } of town.military?.vehicles || [])
+      for (let d = -2; d <= 2; d++) occupied.add((y+d)*W+x);
+    town.players = spread(g, town.spawns.A[0], 16, occupied);
+    return town;
+  }
 
   // Water goes down first; roads laid over it become bridges. Roads stop at the sea.
   const channels = [], bands = []; // columns and rows that streets should not run along
@@ -585,33 +638,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   if (wall) spawns.B = [[mx, my], [mx + 1, my], [mx, my + 1], [mx + 1, my + 1]]
     .map(([c, r]) => { g[r][c] = T.PLAZA; return [c, r]; });
 
-  // War damage only ever opens ground up (walls to rubble, scars on open ground), so nothing gets sealed off.
-  if (condition === 'wartorn') {
-    for (const b of buildings) {
-      b.ruined = rand() < 0.6;
-      for (let r = b.y; r < b.y + b.h; r++)
-        for (let c = b.x; c < b.x + b.w; c++) {
-          // In a strip only front walls fall: end walls stop long shots, back walls stop a way round.
-          if (strip && (c === b.x || c === b.x + b.w - 1 || r === (b.door[1] === b.y ? b.y + b.h - 1 : b.y))) continue;
-          if (g[r][c] === T.WALL && rand() < (b.ruined ? 0.35 : 0.07)) g[r][c] = T.RUBBLE;
-          else if (g[r][c] === T.FLOOR && b.ruined && rand() < 0.1) g[r][c] = T.RUBBLE;
-        }
-    }
-    for (let r = 0; r < H; r++)
-      for (let c = 0; c < W; c++)
-        if ((g[r][c] === T.RAMPART && rand() < 0.14) || (g[r][c] === T.FENCE && !strip && rand() < 0.45)) g[r][c] = T.RUBBLE;
-    const soft = [T.GRASS, T.ROAD, T.PLAZA, T.PATH, T.FIELD, T.TREE];
-    for (let n = 0; n < 34 * area; n++) { // shell craters with rubble thrown around them
-      const x = int(2, W - 3), y = int(2, H - 3), radius = 1 + rand() * 1.4;
-      for (let r = y - 3; r <= y + 3; r++)
-        for (let c = x - 3; c <= x + 3; c++) {
-          if (!inside(c, r) || !soft.includes(g[r][c])) continue;
-          const d = Math.hypot(c - x, r - y);
-          if (d <= radius) g[r][c] = T.CRATER;
-          else if (d <= radius + 1.2 && rand() < 0.18) g[r][c] = T.RUBBLE;
-        }
-    }
-  }
+  if (condition === 'wartorn') damage(buildings);
 
   // Fewer vehicles (and carts and barrels) for slower machines: take them off the map itself, so
   // nothing invisible is left in the way. Station vehicles stay. Its own dice, so streets don't change.
@@ -627,6 +654,221 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   const town = { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns, players: spread(g, spawns.A[0], 16) };
   if (area >= 1.5 && !strip && (era === 'modern' || era === 'nineties')) town.parks = sportsParks(town);
   return town;
+}
+
+// A busy shore road separates the warehouses from the quay. Each berth has its
+// own strip of water, with a clear route down the pier even beside the cargo.
+function harborMap(town, rand, int, vessels) {
+  const { width: W, height: H, buildings, tiles: g, density, type } = town;
+  const era = baseEra(town.era), modern = MOTOR.includes(era) || era === 'future';
+  const level = {low:0, medium:1, high:2}[density], mid = W >> 1;
+  const shore = Math.round(H*.54)+int(-1,1), apron = Math.max(6,Math.round(H*.15)), road = shore-apron-3;
+  const port = town.harbor = { shore, road, modern, piers:[], ships:[], cranes:[], cargo:[] };
+  const fill = (x,y,w,h,t) => {
+    for (let r=y; r<y+h; r++) g[r].fill(t,x,x+w);
+  };
+  fill(0,shore,W,H-shore,T.WATER);
+  fill(0,shore-apron,W,apron,T.PLAZA);
+  fill(0,road,W,3,T.ROAD);
+  fill(0,road-1,W,1,T.PATH);
+  const lane = type === 'crossroads' ? 4 : 2;
+  fill(mid-lane/2,0,lane,road,T.ROAD);
+  if (type === 'walled') {
+    for (let x=1; x<W-1; x++) if (g[1][x] === T.GRASS) g[1][x] = T.RAMPART;
+    for (const x of [1,W-2]) fill(x,2,1,road-2,T.RAMPART);
+  }
+
+  const names = ['Harbor office','Fish market','Customs','Warehouse','Chandlery','Shipwright','Warehouse','Net loft'];
+  const lots = Math.max(2,Math.floor((mid-4)/12)+level);
+  for (const side of [-1,1]) {
+    const left = side < 0 ? 3 : mid+lane/2+1, right = side < 0 ? mid-lane/2-1 : W-3;
+    for (let i=0; i<lots; i++) {
+      const x = left+Math.floor(i*(right-left)/lots), end = left+Math.floor((i+1)*(right-left)/lots);
+      const w = Math.min(14,end-x-1), h = Math.min(road-5,int(6,9));
+      const y = road-1-h, dx = x+(w>>1), name = names[2*i+(side>0 ? 1 : 0)] || 'Warehouse';
+      fill(x,y,w,h,T.WALL);
+      fill(x+1,y+1,w-2,h-2,T.FLOOR);
+      g[road-2][dx] = T.DOOR;
+      buildings.push({ name, landmark:true, x,y,w,h, floors:name === 'Harbor office' || name === 'Customs' ? 2 : 1, door:[dx,road-2] });
+    }
+  }
+  // Larger docks get a second frontage and a service road behind the sheds.
+  if (road >= 21 && level) {
+    fill(0,road-14,W,1,T.PATH);
+    fill(0,road-13,W,2,T.ROAD);
+    for (let x=4; x+12<W-2; x+=15) {
+      if (x < mid+lane/2 && x+12 > mid-lane/2) continue;
+      const h = Math.min(9,road-17), y = road-14-h;
+      fill(x,y,12,h,T.WALL);
+      fill(x+1,y+1,10,h-2,T.FLOOR);
+      g[road-15][x+6] = T.DOOR;
+      buildings.push({ name:'Warehouse', landmark:true, x,y,w:12,h, floors:1, door:[x+6,road-15] });
+    }
+  }
+  const growth = {woodland:.17, desert:.045, jungle:.33}[town.terrain];
+  for (let y=0; y<road-2; y++) for (let x=0; x<W; x++)
+    if (g[y][x] === T.GRASS && rand()<growth) g[y][x] = T.TREE;
+
+  const count = Math.floor(W/16), span = W/count;
+  function cargo(x,y,kind,wide=1) {
+    const stacked = kind === 'container' && rand()<.45;
+    port.cargo.push({ kind, x,y, w:wide, stacked, color:int(0,4) });
+    fill(x,y,wide,1,stacked ? T.RAMPART : T.COVER);
+  }
+  const beacon = rand()<.5 ? 0 : count-1;
+  for (let i=0; i<count; i++) {
+    const cx = Math.floor((i+.5)*span)+int(-1,1), side = i===count-1 ? -1 : 1;
+    const h = H-shore-(i===beacon ? 2 : int(3,Math.floor((H-shore)*.36)));
+    const pier = { x:cx-2, y:shore, w:4, h };
+    port.piers.push(pier);
+    fill(pier.x,shore,4,h,T.BRIDGE);
+    if (i===beacon) {
+      const y = shore+h-5;
+      port.lighthouse = { x:cx-1, y:y+1 };
+      fill(cx-3,y,6,5,T.BRIDGE);
+      fill(cx-1,y+1,2,2,T.RAMPART);
+    }
+    // Machinery stands to one side of the entrance. Keep the middle two lanes open.
+    if (i%2===0 || level===2) {
+      const x = cx+(side>0 ? 3 : -5), y = shore-3;
+      port.cranes.push({ x,y });
+      fill(x,y,2,2,T.COVER);
+    }
+    const stackX = cx+(side>0 ? -6 : 3);
+    for (let j=0; j<=level; j++) {
+      const y = shore-2-j*2;
+      if (modern) cargo(stackX,y,'container',3);
+      else for (let n=0; n<3; n++) cargo(stackX+n,y,n===1 ? 'barrels' : 'crate');
+    }
+    cargo(cx+(side>0 ? -2 : 1),shore+int(2,4),i%2 ? 'crate' : 'barrels');
+
+    const large = i%2===0, w = large ? 4 : 3;
+    const length = Math.min(h-2,large ? int(11,16) : int(7,10));
+    const x = side>0 ? cx+3 : cx-3-w;
+    const kind = modern ? (large ? 'freighter' : 'tug') : era==='victorian' && large ? 'steamer' : 'sailboat';
+    const ship = { kind, x, y:shore+int(1,h-length), w, h:length, color:int(0,4), pier:i };
+    if (rand()<vessels) port.ships.push(ship);
+  }
+  const squad = x => [[x,road],[x+1,road],[x,road+1],[x+1,road+1]];
+  town.spawns = { A:squad(1), B:squad(W-3) };
+}
+
+// A south gate, a central avenue and four blocks. Keep a clear walk around the
+// perimeter and each block, even on the 51 x 37 map. Mirror the blocks by seed.
+function militaryMap(town, rand, int, vehicles, road) {
+  const { width: W, height: H, tiles: g, buildings, seed, water, setting, density, type } = town;
+  const era = baseEra(town.era), motor = MOTOR.includes(era) || era === 'future';
+  const camp = setting === 'camp', northMirror = rand() < 0.5;
+  const rx = camp ? Math.max(15, Math.round(W * .26)) : Math.round(W * .38);
+  const ry = camp ? Math.max(10, Math.round(H * .24)) : Math.round(H * .34);
+  const cx = (W >> 1) + int(-1, 1), cy = (H >> 1) + int(-1, 1);
+  const x0 = cx - rx, x1 = cx + rx, y0 = cy - ry, y1 = cy + ry;
+  const perimeter = camp ? (motor ? 'sandbags' : 'stakes') : motor ? 'concrete' : ['west','victorian'].includes(era) ? 'palisade' : 'stone';
+  const fort = town.military = { x0, y0, x1, y1, gate: [cx, y1], perimeter, motor, vehicles: [], targets: [], crates: [] };
+  const fill = (x, y, w, h, tile) => {
+    for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) g[r][c] = tile;
+  };
+  const ring = (d, tile) => {
+    for (const y of [y0-d, y1+d]) fill(x0-d, y, 2*(rx+d)+1, 1, tile);
+    for (const x of [x0-d, x1+d]) fill(x, y0-d, 1, 2*(ry+d)+1, tile);
+  };
+  const barrier = camp ? (motor ? T.COVER : T.FENCE) : T.RAMPART;
+  ring(0, barrier);
+  if (!camp && motor) ring(2, T.FENCE);
+
+  // One roll per dry tile keeps the compound identical across terrains.
+  const [cover, variation] = { woodland: [.16,.1], desert: [.046,.03], jungle: [.34,.125] }[town.terrain];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (Math.max(Math.abs(x-cx)-rx, Math.abs(y-cy)-ry) <= (camp ? 1 : 2)) continue;
+    const wave = Math.sin(y * .28 + seed), coast = Math.sin(x * .24 + seed);
+    if ((water === 'river' && Math.abs(x - (x0-2)/2 - wave * .7) <= 1.3) ||
+        (water === 'canals' && (x === x0-3 || x === x1+3 || y === y0-3)) ||
+        (water === 'lake' && ((x-W*.8)/(W*.17))**2 + ((y-1)/(y0-1))**2 < 1 + wave*.1) ||
+        (water === 'coast' && y <= (y0-2)*.65 + coast)) g[y][x] = T.WATER;
+    else if (rand() < cover + variation * (wave + coast)) g[y][x] = T.TREE;
+  }
+  for (let y = y0+1; y < H; y++) for (let x = cx-1; x <= cx+1; x++) road(x,y);
+  const cross = type === 'crossroads';
+  for (let x = cross ? 0 : x0+1; x <= (cross ? W-1 : x1-1); x++)
+    for (let y = cy-1; y <= cy+1; y++) road(x,y);
+  if (type === 'walled') { // staggered approach to the gate
+    fill(cx-1, y1-2, 2, 1, barrier);
+    fill(cx, y1-4, 2, 1, barrier);
+  }
+
+  // Positions below are relative to the crossroads, with a one-tile aisle around each block.
+  const southMirror = rand() < .5;
+  const rect = (u,v,w,h) => ({ x: cx + ((v > 0 ? southMirror : northMirror) ? 1-u-w : u), y: cy+v, w, h });
+  const build = (name, kind, u,v,w,h, floors = 1) => {
+    const { x, y } = rect(u,v,w,h), dx = x + (w >> 1), dy = y+h-1;
+    fill(x,y,w,h,T.WALL);
+    fill(x+1,y+1,w-2,h-2,T.FLOOR);
+    g[dy][dx] = T.DOOR;
+    for (let r = dy+1; r <= cy-2 && g[r][dx] === T.GRASS; r++) g[r][dx] = T.PATH;
+    if (v > 0) g[dy+1][dx] = T.PATH;
+    buildings.push({ name, kind, landmark:true, x,y,w,h, floors, door:[dx,dy] });
+  };
+  const level = { low:0, medium:1, high:2 }[density];
+  const bw = rx-4, bh = ry-4;
+  const spacing = camp ? (level === 2 ? 5 : 6) : 8;
+  const cols = Math.max(2, Math.floor((bw+1)/spacing));
+  const rows = Math.max(1, Math.floor((bh+1)/6));
+  const count = Math.min(cols*rows, Math.max(2, Math.ceil(cols*rows * (.48 + level*.25))));
+  const stride = Math.floor((bw+1)/cols), depth = Math.floor((bh+1)/rows);
+  const quarters = ['Barracks', camp ? 'Field tent' : 'Mess hall', 'Infirmary', 'Stores', 'Armory'];
+  if (rand() < .5) [quarters[1], quarters[2]] = [quarters[2], quarters[1]];
+  for (let i = 0; i < count; i++) {
+    const w = Math.min(stride-1, camp ? 6 : 10), h = Math.min(depth-1, camp ? 5 : 7);
+    const u = -rx+2 + i%cols*stride, v = -ry+2 + Math.floor(i/cols)*depth;
+    const tent = camp && i !== 0;
+    build(quarters[i] || (camp ? 'Field tent' : 'Barracks'), tent ? 'tent' : 'barracks',
+      u+int(0,stride-w-1), v+int(0,depth-h-1), w,h, !camp && !i ? 2 : 1);
+  }
+
+  const rw = Math.min(12, Math.floor(bw * .52) + int(0,1)), hw = bw-rw-1;
+  const range = fort.range = rect(rx-rw-1, -ry+2, rw, bh);
+  range.name = motor || ['west','victorian'].includes(era) ? 'Gun range' : 'Archery range';
+  fill(range.x, range.y, rw, bh, T.PATH);
+  for (let x = range.x+1; x < range.x+rw-1; x+=2) {
+    g[range.y+1][x] = T.COVER;
+    fort.targets.push([x, range.y+1]);
+  }
+  build(camp ? 'Command' : 'HQ', camp ? 'tent' : 'hq', 3,-ry+2, Math.min(hw,10),Math.min(bh,7),camp ? 1 : 2);
+  if (bh >= 12) build(motor ? 'Signals' : 'Guard hall', camp ? 'tent' : 'barracks', 3,-8,Math.min(hw,8),6);
+
+  // Leave room beside the gate for a checkpoint and a marked landing area.
+  if (!camp) build('Gatehouse','gatehouse', 2,ry-6,4,4);
+  const padSize = Math.min(rx-8,bh,12);
+  if (motor) {
+    const p = fort.helipad = rect(rx-padSize-1, 3, padSize,padSize);
+    fill(p.x,p.y,p.w,p.h,T.PLAZA);
+  } else {
+    build('Stables','barracks', rx-padSize-1,3,padSize,Math.min(6,padSize));
+  }
+  if (camp && level && town.size !== 'small') build('Supply','tent', 3,3,4,4);
+  if (!camp && bh >= 12) build('Workshop','barracks', 3,3,Math.min(8,rx-padSize-5),5);
+  const yard = fort.yard = rect(-rx+2,3,bw,bh);
+  yard.name = motor ? 'Motor pool' : 'Wagon yard';
+  fill(yard.x,yard.y,bw,bh,T.PLAZA);
+  let fleet = ['cart', 'farmwagon'];
+  if (era === 'fifties' || era === 'comic') fleet = ['tank', 'truck', 'truck'];
+  else if (motor) fleet = ['abrams', 'truck', era === 'future' ? 'hover' : 'humvee', 'truck', 'bradley'];
+  const bays = Math.floor((bw-2)/3), lines = Math.floor((bh+1)/6);
+  for (let j = 0; j < lines; j++) for (let i = 0; i < bays; i++) {
+    const x = yard.x+1+3*i, y = yard.y+2+6*j;
+    const name = fleet[(i+j*bays)%fleet.length];
+    if (rand() < vehicles) {
+      fort.vehicles.push({ name, x, y });
+      g[y][x] = T.COVER;
+    }
+  }
+  for (let y = yard.y+1; y < yard.y+bh-1; y+=2) {
+    const x = yard.x+bw-1;
+    fort.crates.push([x,y]);
+    g[y][x] = T.COVER;
+  }
+  const squad = y => [[cx-1,y],[cx+1,y],[cx-1,y+1],[cx+1,y+1]];
+  town.spawns = { A: squad(H-2), B: squad(cy-1) };
 }
 
 // Find recreation space after placement. Only grass and scattered trees are eligible.
@@ -679,4 +921,4 @@ function lineOfSight(town, ax, ay, bx, by) {
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { DRAWN, baseEra, CIVIC, generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA };
+  module.exports = { DRAWN, baseEra, CIVIC, generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA };

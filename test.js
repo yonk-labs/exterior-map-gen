@@ -1,12 +1,14 @@
 // node test.js
 const assert = require('assert');
 const walk = require('./public/walk');
-const { generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, WATERS, SIZE_AREA, CIVIC } = require('./public/town');
+const { generate, baseEra, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, CIVIC } = require('./public/town');
 
+// Military maps have their own buildings and use the same movement rules.
+const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront);
 const SEEDS = 1, mean = {}, floors = {};
 let runs = 0;
-const total = SEEDS * 2 * WATERS.length * Object.keys(SIZE_AREA).length * Object.keys(SETTINGS).length * TYPES.length * Object.keys(ERAS).length * 3;
-for (const condition of ['intact', 'wartorn']) for (const water of WATERS) for (const size in SIZE_AREA) for (const setting in SETTINGS) for (const type of TYPES) for (const era in ERAS) for (const density in DENSITY)
+const total = SEEDS * 2 * WATERS.length * Object.keys(SIZE_AREA).length * settlements.length * TYPES.length * Object.keys(ERAS).length * 3;
+for (const condition of ['intact', 'wartorn']) for (const water of WATERS) for (const size in SIZE_AREA) for (const setting of settlements) for (const type of TYPES) for (const era in ERAS) for (const density in DENSITY)
   for (let seed = 0; seed < SEEDS; seed++) {
     const town = generate({ seed, era, density, type, setting, water, size, condition });
     const { tiles, width: W, height: H, buildings, spawns } = town;
@@ -59,10 +61,128 @@ for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const sett
 }
 console.log(`ok: ${walked} walk starts`);
 
+// Piers and doors must stay reachable while ships occupy disjoint water berths.
+{
+  let checked = 0;
+  for (const era in ERAS) for (const size in SIZE_AREA) for (const density in DENSITY)
+    for (const type of TYPES) for (const condition of ['intact','wartorn']) {
+      const options = { setting:'harbor', seed:checked++, era, size, density, type, condition, civic:'auto', terrain:TERRAINS[checked%3] };
+      const town = generate(options), { harbor:p, width:W, tiles, buildings, spawns, players } = town;
+      const id = JSON.stringify(options);
+      assert.deepStrictEqual(town,generate(options),id);
+      assert.equal(town.water,'coast');
+      assert(p.piers.length >= 3 && p.ships.length === p.piers.length && p.cranes.length && p.cargo.length, id);
+      assert(buildings.some(b => b.name === 'Warehouse') && buildings.some(b => b.name === 'Harbor office'),id);
+      const occupied = new Set();
+      for (const s of p.ships) for (let y=s.y; y<s.y+s.h; y++) for (let x=s.x; x<s.x+s.w; x++) {
+        assert(tiles[y]?.[x] === T.WATER && !occupied.has(y*W+x), id);
+        occupied.add(y*W+x);
+      }
+      for (const c of p.cargo) for (let x=c.x; x<c.x+c.w; x++)
+        assert.equal(tiles[c.y][x],c.stacked ? T.RAMPART : T.COVER,id);
+      const seen = new Set(), todo = [spawns.A[0]];
+      while (todo.length) {
+        const [x,y] = todo.pop();
+        if (!WALKABLE.has(tiles[y]?.[x]) || seen.has(y*W+x)) continue;
+        seen.add(y*W+x);
+        todo.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
+      }
+      for (const [x,y] of [...spawns.B,...players,...buildings.map(b => b.door)]) assert(seen.has(y*W+x),id);
+      tiles.forEach((row,y) => row.forEach((t,x) => {
+        if (t === T.BRIDGE || t === T.ROAD || t === T.FLOOR) assert(seen.has(y*W+x), id);
+      }));
+      assert.equal(tiles[p.lighthouse.y][p.lighthouse.x],T.RAMPART,id);
+    }
+  assert.equal(generate({setting:'harbor', vehicles:0}).harbor.ships.length,0);
+  console.log(`ok: ${checked} harbors with connected piers and clear berths`);
+}
+
+// Military settings replace civilian landmarks. Cycle water and damage through
+// every era, size, layout and population, including the tightest footprints.
+{
+  let checked = 0;
+  for (const era in ERAS) for (const size in SIZE_AREA) for (const type of TYPES) for (const density in DENSITY) {
+    const seed = checked / (2*TERRAINS.length), water = WATERS[seed % WATERS.length], condition = seed % 2 ? 'intact' : 'wartorn';
+    for (const terrain of TERRAINS) {
+      let camp;
+      for (const setting of ['camp', 'base']) {
+        const options = { seed, setting, terrain, era, size, type, density, water, condition, civic: 'auto' };
+        const town = generate(options), { tiles, military: f, buildings, spawns, players, width: W } = town;
+        const id = JSON.stringify(options);
+        assert.deepStrictEqual(town, generate(options), id);
+        assert.equal(town.terrain, terrain, id);
+        assert.equal(players.length, 16, id);
+        const start = walk.spawn(town, true);
+        assert(!walk.blocked(town, start.x, start.z, true), id);
+        assert(tiles.some(row => row.includes(T.TREE)), id);
+        assert.equal(tiles.some(row => row.includes(T.WATER)), water !== 'none', id);
+        assert(buildings.some(b => b.name === 'Barracks') && !town.lot && !town.parks, id);
+        if (setting === 'camp') {
+          camp = f;
+          assert(buildings.some(b => b.kind === 'tent'), id);
+        } else {
+          assert(f.x1-f.x0 > camp.x1-camp.x0 && f.y1-f.y0 > camp.y1-camp.y0, id);
+          assert(buildings.some(b => b.kind === 'gatehouse'), id);
+        }
+        const motor = ['fifties','comic','modern','nineties','future'].includes(baseEra(era));
+        assert.equal(!!f.helipad, motor, id);
+        if (motor) {
+          assert.equal(f.perimeter, setting === 'camp' ? 'sandbags' : 'concrete', id);
+          assert(f.vehicles.some(v => v.name === 'truck') && f.vehicles.some(v => ['tank','abrams'].includes(v.name)), id);
+          if (condition === 'intact') {
+            assert.equal(tiles[f.y0][f.x0], setting === 'camp' ? T.COVER : T.RAMPART, id);
+            if (setting === 'base') assert.equal(tiles[f.y0-2][f.x0], T.FENCE, id);
+          }
+        } else assert(f.vehicles.every(v => ['cart','farmwagon'].includes(v.name)), id);
+        assert(f.targets.length >= 2 && f.crates.length, id);
+        for (const [x,y] of [...f.targets, ...f.crates, ...f.vehicles.map(v => [v.x,v.y])])
+          assert.equal(tiles[y][x], T.COVER, id);
+        const seen = new Set(), todo = [spawns.A[0]];
+        while (todo.length) {
+          const [x,y] = todo.pop();
+          if (!WALKABLE.has(tiles[y]?.[x]) || seen.has(y*W+x)) continue;
+          seen.add(y*W+x);
+          todo.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
+        }
+        for (const [x,y] of [f.gate, ...spawns.A, ...spawns.B, ...players, ...buildings.map(b => b.door)])
+          assert(seen.has(y*W+x), id + ' blocked ' + [x,y]);
+        const occupied = new Set();
+        for (const b of [...buildings, f.range, f.yard, ...(f.helipad ? [f.helipad] : [])])
+          for (let y=b.y; y<b.y+b.h; y++) for (let x=b.x; x<b.x+b.w; x++) {
+            assert(x > f.x0 && y > f.y0 && x < f.x1 && y < f.y1 && !occupied.has(y*W+x), id + ' overlapping lots');
+            occupied.add(y*W+x);
+          }
+        checked++;
+      }
+    }
+  }
+  // Terrain changes outside cover, keeping a seed's compound and parking intact.
+  for (const setting of ['camp','base']) {
+    const options = { setting, era:'modern', seed:7 };
+    const original = generate(options);
+    assert.deepStrictEqual(original, generate({ ...options, terrain:'woodland' }));
+    const counts = ['desert','woodland','jungle'].map(terrain => {
+      const town = generate({ ...options, terrain });
+      assert.deepStrictEqual(town.military, original.military);
+      assert.deepStrictEqual(town.buildings, original.buildings);
+      return town.tiles.flat().filter(t => t === T.TREE).length;
+    });
+    assert(counts[0] < counts[1] && counts[1] < counts[2], setting + ' cover density');
+  }
+  assert.deepStrictEqual(generate({ terrain:'jungle' }), generate());
+  const opts = { setting:'camp', era:'modern' };
+  const empty = generate({ ...opts, vehicles:0 }), full = generate(opts);
+  assert.deepStrictEqual(empty.buildings,full.buildings);
+  assert.equal(empty.military.vehicles.length,0);
+  for (const {x,y} of full.military.vehicles) assert.equal(empty.tiles[y][x],T.PLAZA);
+  assert.equal(empty.tiles[empty.military.y0][empty.military.x0],T.COVER);
+  console.log(`ok: ${checked} military maps, vehicle controls preserve fortifications`);
+}
+
 // Civic buildings: every one asked for is built, and you can walk to its door.
 let civics = 0;
 const kinds = Object.keys(CIVIC);
-for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const setting of Object.keys(SETTINGS)) for (const size of Object.keys(SIZE_AREA)) for (const type of TYPES) for (const condition of ['intact', 'wartorn']) {
+for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const setting of settlements) for (const size of Object.keys(SIZE_AREA)) for (const type of TYPES) for (const condition of ['intact', 'wartorn']) {
   const town = generate({ seed: 3, era, water, setting, size, type, condition, civic: kinds });
   const tag = `civic ${era} ${water} ${setting} ${size} ${type} ${condition}`;
   const seen = new Set(), todo = [town.spawns.A[0]];

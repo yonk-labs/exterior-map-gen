@@ -23,8 +23,9 @@ The same options give the same map, so save the options, not the tiles. **Export
 |---|---|
 | `era` | `medieval castle japan west victorian fifties nineties modern future` |
 | drawn eras | `comic` (1970s city), `comicmedieval comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning), `mainstreet` (1950s Maple Falls) |
-| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east) |
-| `type` | `village crossroads castle` (page label: Layout) |
+| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard) |
+| `type` | `village crossroads walled` (page label: Layout) |
+| `terrain` | `woodland desert jungle` (camp, base and harbor) |
 | `water` | `none river canals lake coast` |
 | `size`, `density`, `condition` | `small standard large huge`, `low medium high`, `intact wartorn` |
 
@@ -39,6 +40,8 @@ Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=
 | Building styles | `public/templates.js` (`HOUSES`, `TEMPLATES`) |
 | Drawn art style | `DRAWN` and `BASE` in `town.js`, `SWAPS` in `view3d.js`, `LOOKS` in `ink.js`, `THEMES` and `comicFills` in `index.html` |
 | Drawn tiles | 2x2 atlas in `art-src/raw/<folder>/`, name it in `tools/make_comic_tiles.py`, add its size to `SCALE` |
+| Harbor | `harborMap()` in `public/town.js` and `public/harbor.js` |
+| Military compounds | `militaryMap()` in `public/town.js` with `public/military.js` and `public/terrain.js` |
 | Alley props | `public/alley.js` |
 | Exaggeration | `public/wonky.js` |
 | Vehicles, vehicle era mix | `tools/`, then `PROPS` and `VEHICLES` in `view3d.js` |

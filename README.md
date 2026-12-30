@@ -15,6 +15,8 @@ node test.js                                      # takes a few minutes
 - `public/view3d.js`, `scenery.js`, `templates.js`: the 3D view and editable building styles
 - `public/grid.js`: square or hex coordinates over the map, 2D and 3D
 - `public/civic.js`: courthouse, police, fire and cathedral details, and door signs
+- `public/harbor.js` draws the dockyard, numbered piers, lighthouse and moored vessels
+- `public/military.js`: military camp and base scenery, vehicles and map markers
 - `public/alley.js`: what fills an alley: cover, rubbish, fire escapes, washing lines
 - `public/ink.js`: the finishing pass for the drawn art styles (comic, toon, cel)
 - `public/wonky.js`: exaggerated cartoon buildings

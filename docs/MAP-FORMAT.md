@@ -27,8 +27,41 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `tileNames` | Names in id order (export only) |
 | `buildings` | List, below |
 | `spawns` | `{ A: [[x, y] x4], B: [[x, y] x4] }` |
-| `parks` | On Large and Huge Modern and 1990s maps outside Street and Alley, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
+| `parks` | On Large and Huge Modern and 1990s maps outside Street, Alley, Harbor and military settings, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
+| `harbor` | Dockyard data for `setting: 'harbor'`, described below |
+| `terrain` | Military and harbor maps only. One of `woodland` (default), `desert`, `jungle` |
+| `military` | Compound data for `setting: 'camp'` or `setting: 'base'`, described below |
 | `lot` | `{ x, y, w, h }` of the car park, or `null` |
+
+## Harbor maps
+
+`generate({ setting: 'harbor', era: 'modern' })` always returns `water: 'coast'`. The harbor accepts the same terrain options as military maps. It ignores `civic` and `neighborhoods`. The `vehicles` option controls the share of occupied berths.
+
+| Field in `harbor` | Meaning |
+|---|---|
+| `shore`, `road` | First water row and first row of the waterfront road |
+| `modern` | Whether to use steel cranes and shipping containers |
+| `piers` | Walkable BRIDGE rectangles `{x,y,w,h}` ordered west to east. The pier with the lighthouse widens by one tile on each side for the last five rows |
+| `lighthouse` | Top left tile `{x,y}` of the 2 × 2 RAMPART footprint |
+| `ships` | Each `{kind,x,y,w,h,color,pier}` gives a vessel's rectangle on WATER, palette index and zero-based berth index. Ships stay on unwalkable water and add no sight blockers |
+| `cranes` | Top left tiles `{x,y}` of 2 × 2 COVER footprints |
+| `cargo` | `{kind,x,y,w,stacked,color}` for one-row container, crate or barrel groups. Stacked containers use RAMPART and other cargo uses COVER |
+
+## Military maps
+
+Pass `terrain` to `generate` alongside `setting`, for example `generate({ setting: 'camp', terrain: 'desert', era: 'modern' })`. Changing terrain preserves the compound layout. The generator recalculates player starts for the available ground.
+
+Both settings use the standard tile IDs. In the desert, GRASS represents open sand and TREE represents a rock outcrop, cactus or palm. In the jungle, TREE represents a palm or broadleaf tree. All TREE tiles block movement and line of sight. Each building has a `kind` of `tent`, `barracks`, `hq` or `gatehouse` for its shape and a `name` for its use. The generator ignores `civic` and `neighborhoods` on these maps.
+
+| Field in `military` | Meaning |
+|---|---|
+| `x0, y0, x1, y1` | Inclusive corners of the main perimeter |
+| `gate` | Centre tile `[x,y]` of the southern entrance |
+| `perimeter` | `sandbags` (COVER), `stakes` (FENCE), or `concrete`, `stone`, `palisade` (RAMPART). Concrete bases also have an outer FENCE |
+| `range`, `yard` | Named rectangles `{x,y,w,h,name}` |
+| `motor`, `helipad` | If `motor` is true, `helipad` holds a landing area `{x,y,w,h}` |
+| `targets`, `crates` | Lists of COVER tiles `[x,y]` in the range and yard |
+| `vehicles` | List of `{name,x,y}` with the centre COVER tile of each vehicle. The renderer builds `tank` and `truck` procedurally and loads the rest from bundled models |
 
 ## Tiles
 

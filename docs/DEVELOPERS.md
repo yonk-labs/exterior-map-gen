@@ -14,6 +14,9 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/scenery.js` | Trees, fields, special landmarks |
 | `public/mainstreet.js` | Main Street facades, map labels, vehicle paint, lamps and street markings |
 | `public/outdoor.js` | Main Street outdoor lots, including the midway, screen and parking rows |
+| `public/terrain.js` | Desert and jungle ground, obstacle symbols, sandstone and tropical foliage |
+| `public/harbor.js` | Shared hull outlines, dock map, 3D harbor scenery, water and warehouses |
+| `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |
 | `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
 | `public/elm.js` | Elm Street cottage palettes, porches and picket fences |
 | `public/shopart.js` | Main Street sign designs, posters and window displays |
@@ -30,6 +33,10 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 
 In order: water, roads and square, town wall, civic and landmark buildings, neighborhoods, other houses, parking, fields, cover, trees,
 car park, spawns, war damage. Later steps only use space the earlier ones left free.
+
+For `harbor`, `harborMap` reserves individual water berths, stamps the piers and places the inland lots. `dockyard.draw` draws all tiles from `harbor.shore` south as a single basin with timber decking above it.
+
+For `camp` and `base`, `militaryMap` in `town.js` lays out the compound and terrain. It shares the damage and player placement code with towns. The renderer uses `town.military` to distinguish vehicles, targets, crates and sandbags on COVER tiles.
 
 The generator uses its own seeded random numbers, so a seed repeats exactly. Adding or reordering a random call changes the town every seed gives.
 

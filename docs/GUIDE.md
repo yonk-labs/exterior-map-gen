@@ -24,7 +24,8 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city, Street, Alley | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Harbor / Dockyard | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases and harbors |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
@@ -57,6 +58,34 @@ Chances on Auto (lower on Small maps):
 | Big city | 80% | 80% | 95% | 90% |
 
 Names follow the era: the police station is a *Jail* in the West, a *Guardhouse* in a castle town and *Security* in the future.
+
+## Harbor / Dockyard
+
+Choose **Harbor / Dockyard** to generate a working waterfront. **Size** sets the number of piers from three to six. **Population** controls how many buildings and cargo stacks line the quay. **Vessels** adjusts how many berths are occupied. The harbor always uses a coast, so the Water selector is hidden.
+
+| [Modern dockyard](http://localhost:8077/?setting=harbor&era=modern&view=3d) | [Medieval harbor](http://localhost:8077/?setting=harbor&era=medieval&view=3d) |
+|---|---|
+| ![Freighters, tugs and cranes along the quay](images/harbor-modern.jpg) | ![Sailing ships and timber piers near the lighthouse](images/harbor-medieval.jpg) |
+
+**Walk** starts by the first numbered pier. Explore the docks on foot, including the lighthouse platform. The ships are scenery on the water. Team A and team B start at opposite ends of the waterfront road. **Crossroads** widens the road inland and **Walled** encloses the landward side.
+
+## Military camps and bases
+
+Choose **Military camp (FOB)** for a small outpost with tents, barracks and dirt roads. **Military base** fills more of the same map with permanent quarters, headquarters and a gatehouse. Team A and Walk start on the southern approach. Team B holds the central junction.
+
+| [Modern camp](http://localhost:8077/?setting=camp&era=modern&seed=7&view=3d) | [Modern base](http://localhost:8077/?setting=base&era=modern&seed=7&view=3d) |
+|---|---|
+| ![Sandbags, tents and supply trucks](images/military-camp.jpg) | ![Concrete walls, helipad, gun range and motor pool](images/military-base.jpg) |
+
+Use **Terrain** to change the surroundings in any era. **Woodland** is the default. **Desert** opens long sight lines across sandy ground dotted with cacti and rock outcrops. **Jungle** adds dense palms, broadleaf trees and undergrowth. Keep the seed and other options fixed to play the same compound with different cover.
+
+| [Desert camp](http://localhost:8077/?setting=camp&terrain=desert&era=modern&seed=7&view=3d) | [Jungle base](http://localhost:8077/?setting=base&terrain=jungle&era=modern&seed=7&view=3d) |
+|---|---|
+| ![Canvas tents and sandstone outcrops](images/desert-camp.jpg) | ![Dense palms around the fenced base](images/jungle-base.jpg) |
+
+From the 1950s on, camps use sandbags and bases have concrete walls with an outer chain-link fence. Both include a helipad and a motor pool. Earlier eras have carts, stables and timber or stone defenses. Medieval and feudal Japanese troops practice archery.
+
+**Standard** has a single gate. **Crossroads** adds side entrances. **Walled** adds staggered barriers behind the gate. **Population** changes how many quarters fit inside. **Vehicles** thins the parked fleet and leaves the defenses and range targets in place. These settings skip civilian neighborhoods and civic buildings.
 
 ## Street and alley battles
 
@@ -140,7 +169,7 @@ Try [Town with seed 1957](http://localhost:8077/?era=mainstreet&setting=town&see
 
 **Exaggerated buildings.** Tick this in 3D (or add `?wonky=1`) for cartoon architecture: pot bellies, top-heavy or pinched walls, leans, twists and tall crooked roofs. It suits **Toon** best and works in every era. Walls stay straight up to head height, so doors, walking and the exported map do not change. Advertising wraps are left off, and ruins are not bent.
 
-**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and Huge (200%) sizes. The generator skips sports that won't fit and leaves Street and Alley battle maps alone. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
+**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and Huge (200%) sizes. The generator skips sports that won't fit and skips Street, Alley, Harbor and both military settings. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
 
 | Basketball court | Baseball diamond |
 |---|---|
@@ -169,7 +198,8 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | Parameter | Values |
 |---|---|
 | `era` | `medieval castle japan west victorian fifties mainstreet nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
-| `setting` | `rural town downtown city street alley` |
+| `setting` | `rural town downtown city street alley camp base harbor` |
+| `terrain` | `woodland desert jungle` (military and harbor settings) |
 | `water` | `none river canals lake coast` |
 | `size` | `small standard large huge` |
 | `density` | `low medium high` |
