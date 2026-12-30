@@ -1,7 +1,7 @@
 // The dock plan and 3D view share the same hull outlines, cargo and berths.
 const dockyard = (() => {
   const navy = '#213543', white = '#fff4d9', gold = '#f3ae33', red = '#c74332', wood = '#916240';
-  const colors = ['#c54c32','#1d7892','#d79825','#32836c','#445584'];
+  const { colors, container } = industry;
   const hull = [[-.39,0],[.39,0],[.5,.11],[.5,.72],[.38,.87],[0,1],[-.38,.87],[-.5,.72],[-.5,.11]];
   const platform = p => ({ x:p.x-1, y:p.y+p.h-5, w:6, h:5 });
   const beaconPier = (port,p) => port.lighthouse.x === p.x+1;
@@ -77,12 +77,6 @@ const dockyard = (() => {
       }
       g.restore();
     }
-    for (const c of p.cargo) {
-      box(navy,c.x,c.y,c.w,1);
-      box(c.kind==='container' ? colors[c.color] : '#b28148',c.x+.09,c.y+.09,c.w-.18,.82);
-      if (c.kind==='barrels') circle(wood,c.x+.5,c.y+.5,.34);
-      else for (let j=.25;j<c.w;j+=.44) box('#ffffff66',c.x+j,c.y+.12,.07,.76);
-    }
     for (const {x,y} of p.cranes) {
       box(navy,x,y,2,2); box(p.modern ? gold : wood,x+.14,y+.14,1.72,1.72);
       box(navy,x+.75,y-.6,.5,5); box(gold,x+.83,y-.54,.34,4.9);
@@ -91,17 +85,6 @@ const dockyard = (() => {
     const {x,y} = p.lighthouse;
     [navy,white,red,white,gold].forEach((c,i) => circle(c,x+1,y+1,1.1-i*.21));
     g.restore();
-  }
-
-  function container(k,x,y,z,w,d,color) {
-    k.box('paint',color,x,y,z,w,.94,d);
-    for (const side of [-1,1]) {
-      k.box('paint',navy,x,y+.89,z+side*d*.5,w,.06,.05);
-      k.box('paint',navy,x+side*w*.5,y,z,.055,.96,d+.02);
-      for (let i=0; i<w-.1; i+=.28)
-        k.box('paint',color,x-w/2+.09+i,y+.04,z+side*d*.5,.07,.84,.065);
-    }
-    for (let i=0; i<w-.1; i+=.28) k.box('paint',color,x-w/2+.09+i,y+.93,z,.055,.045,d);
   }
 
   function ship(k,geo,s,port) {
@@ -205,7 +188,7 @@ const dockyard = (() => {
 
   function warehouse(k,town,b,i,bendy) {
     const {x,y:z,w,h} = b, X=x+w/2, Z=z+h/2, front=z+h, top=2.55;
-    const modern = town.harbor.modern, trim = colors[i%5], side = modern ? 'corrugated' : 'planks';
+    const modern = (town.harbor || town.industrial).modern, trim = colors[i%5], side = modern ? 'corrugated' : 'planks';
     if (bendy) k.warp = wonky.warpFor(town,b,i,top);
     k.box(side,modern ? '#ccc8b4' : '#be9362',X,0,Z,w,top,h);
     for (const s of [-1,1]) {
@@ -280,21 +263,6 @@ const dockyard = (() => {
     lighthouse(k,geo,p.lighthouse.x+1,p.lighthouse.y+1,p.modern);
     for (const v of p.ships) ship(k,geo,v,p);
     for (const c of p.cranes) crane(k,geo,c.x+1,c.y+1,p.modern);
-    for (const c of p.cargo) {
-      const X=c.x+c.w/2, Z=c.y+.5;
-      if (c.kind==='container') {
-        container(k,X,.02,Z,2.97,.94,colors[c.color]);
-        if (c.stacked) container(k,X,.97,Z,2.97,.94,colors[(c.color+2)%5]);
-      } else if (c.kind==='barrels') {
-        for (const d of [-.22,.22]) {
-          k.shape('planks','#b18954',geo.barrel,X+d,.37,Z+d,.55,.7,.55);
-          for (const h of [.15,.56]) k.shape('paint',navy,geo.barrel,X+d,h,Z+d,.58,.07,.58);
-        }
-      } else {
-        k.box('planks','#caa26f',X,.03,Z,.89,.84,.89);
-        for (const d of [-.29,.29]) k.box('timber',wood,X+d,.03,Z,.065,.87,.92);
-      }
-    }
   }
   return { draw, map, warehouse };
 })();

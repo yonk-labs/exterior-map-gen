@@ -74,6 +74,7 @@ const SETTINGS = {
   rural:    { houses: { low: 4, medium: 9, high: 15 }, fields: { low: 20, medium: 16, high: 12 } },
   town:     {},
   harbor:   { waterfront: true },
+  industrial: { industrial: true },
   camp:     { military: true },
   base:     { military: true },
   downtown: { grid: true, street: 2, bw: 14, bh: 14, lot: [5, 8], tall: 0.6, fill: { low: 0.55, medium: 0.8, high: 1 } },
@@ -138,7 +139,8 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     }
     for (let r = 0; r < H; r++)
       for (let c = 0; c < W; c++) {
-        if (port && r > port.road) continue; // stacked cargo and the beacon also use RAMPART
+        // Keep solid scenery in sync with its collision footprint.
+        if ((port && r > port.road) || (S.industrial && g[r][c] === T.RAMPART)) continue;
         if (fort && r === fort.y1 && Math.abs(c - fort.gate[0]) === 2) continue; // gate posts
         if ((g[r][c] === T.RAMPART && rand() < 0.14) || (g[r][c] === T.FENCE && !strip && rand() < 0.45)) g[r][c] = T.RUBBLE;
       }
@@ -157,12 +159,15 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     }
   }
 
-  if (S.military || S.waterfront) {
+  if (S.military || S.waterfront || S.industrial) {
     const town = { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot: null, tiles: g, buildings: [] };
     town.terrain = TERRAINS.includes(terrain) ? terrain : 'woodland';
     if (S.waterfront) {
       town.water = 'coast';
       harborMap(town, rand, int, vehicles);
+    } else if (S.industrial) {
+      town.water = 'none';
+      industrialMap(town, rand, int, vehicles);
     } else militaryMap(town, rand, int, vehicles, road);
     if (condition === 'wartorn') damage(town.buildings, town.military, town.harbor);
     // Long vehicles extend past their centre tile in walk mode.
@@ -656,14 +661,138 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   return town;
 }
 
+// An open aisle surrounds each stack block. Pack in either direction, rejecting
+// any placement that cuts off a pocket of floor from the surrounding aisle.
+function freightYard(town, site, rand, int, x, y, w, h, lift) {
+  const g = town.tiles, pitch = w+2, cells = new Uint8Array(pitch*(h+2));
+  const queue = new Int32Array(cells.length), steps = [-1,1,-pitch,pitch];
+  let used = 0;
+  function connected() {
+    let tail = 1;
+    queue[0] = 0;
+    cells[0] = 2;
+    for (let head=0; head<tail; head++) {
+      const i = queue[head];
+      for (const step of steps) {
+        const j=i+step;
+        if (cells[j] !== 0) continue;
+        cells[j] = 2;
+        queue[tail++] = j;
+      }
+    }
+    for (let i=0; i<tail; i++) cells[queue[i]] = 0;
+    return tail === cells.length-used;
+  }
+  if (lift && site.modern) {
+    const row = Math.floor(h/2);
+    site.gantries.push({x,y:y+row,w});
+    for (const dx of [0,w-1]) {
+      cells[(row+1)*pitch+dx+1] = 1;
+      g[y+row][x+dx] = T.RAMPART;
+      used++;
+    }
+  }
+  const target = w*h*({low:.33,medium:.46,high:.56}[town.density]);
+  const choices = [];
+  for (let r=0; r<h; r++) for (let c=0; c<w; c++) {
+    if (c+3<=w) choices.push([c,r,1]);
+    if (r+3<=h) choices.push([c,r,pitch]);
+  }
+  while (choices.length && used < target) {
+    const index = int(0,choices.length-1), [c,r,d] = choices[index];
+    choices[index] = choices[choices.length-1];
+    choices.pop();
+    const i = (r+1)*pitch+c+1;
+    if (cells[i] || cells[i+d] || cells[i+2*d]) continue;
+    cells[i] = cells[i+d] = cells[i+2*d] = 1;
+    used += 3;
+    if (!connected()) {
+      cells[i] = cells[i+d] = cells[i+2*d] = 0;
+      used -= 3;
+      continue;
+    }
+    const across = d===1, stacked = rand()<.69;
+    for (let n=0; n<3; n++) {
+      const u=x+c+(across?n:0), v=y+r+(across?0:n);
+      g[v][u] = stacked ? T.RAMPART : T.COVER;
+      if (!site.modern) site.cargo.push({kind: n===1 ? 'barrels' : 'crate',x:u,y:v,w:1,h:1,stacked,color:0});
+    }
+    if (site.modern) site.cargo.push({kind:'container',x:x+c,y:y+r,w:across?3:1,h:across?1:3,stacked,color:int(0,4)});
+  }
+}
+
+function industrialMap(town, rand, int, vehicles) {
+  const {width:W,height:H,tiles:g,type} = town;
+  const era = baseEra(town.era), modern = MOTOR.includes(era) || era==='future';
+  const site = town.industrial = {modern, tanks:[], cargo:[], gantries:[], vehicles:[]};
+  const fill = (x,y,w,h,t) => {
+    for (let r=y; r<y+h; r++) g[r].fill(t,x,x+w);
+  };
+  const road = type==='crossroads' ? 5 : 3, mid = H>>1;
+  const west = Math.floor(W*.3)+int(-1,1), east = W-Math.floor(W*.3)-road+int(-1,1);
+  const south = mid+Math.ceil(road/2);
+  const north = mid-Math.floor(road/2);
+  fill(3,3,W-6,H-6,T.PLAZA);
+  fill(0,north,W,road,T.ROAD);
+  for (const x of [west,east]) fill(x,type==='crossroads'?0:3,road,type==='crossroads'?H:H-6,T.ROAD);
+  for (let y=0; y<H; y++) for (let x=0; x<W; x++) {
+    if (g[y][x] !== T.GRASS) continue;
+    const edge = Math.min(x,y,W-1-x,H-1-y);
+    if (edge===2) g[y][x] = type==='walled' ? T.RAMPART : T.FENCE;
+    else if (rand() < {woodland:.39,desert:.12,jungle:.65}[town.terrain]) g[y][x] = T.TREE;
+  }
+  function hall(name,kind,x,y,w,h) {
+    const dx=x+(w>>1), dy=y+h-1;
+    fill(x,y,w,h,T.WALL);
+    fill(x+1,y+1,w-2,h-2,T.FLOOR);
+    g[dy][dx] = T.DOOR;
+    town.buildings.push({name,kind,landmark:true,x,y,w,h,floors:kind==='factory'?2:1,door:[dx,dy]});
+  }
+  // Receiving at the east gate, production to the north, dispatch to the south.
+  const left = west+road+1, right = east+road+1;
+  const depth = north-7, front = south+1, room = H-front-5;
+  const inset = int(0,1);
+  hall(modern?'Foundry':'Ironworks','factory',left,5+inset,east-left-1,depth-inset);
+  // Split deep lots with service alleys instead of stretching a single shed.
+  const utility = depth>=15 ? int(5,Math.floor(depth*.44)) : 0;
+  if (utility) hall(modern?'Power house':'Coal shed','warehouse',right,5,W-right-5,utility);
+  const offset = utility ? utility+2 : 0;
+  hall(modern?'Assembly':'Workshop','factory',right,5+offset,W-right-5,depth-offset);
+  const office = room>=17 ? int(5,7) : 0;
+  if (office) hall('Office','office',right,front,W-right-5,office);
+  const dock = office ? office+2 : 0;
+  hall(modern?'Dispatch':'Storehouse','warehouse',right,front+dock,W-right-5,room-dock-4);
+  hall('Warehouse','warehouse',5,front,west-6,room-4);
+  const diameter = W>=70 ? 4 : 3;
+  const cols = Math.floor((west-5)/(diameter+1)), rows = Math.floor((north-5)/(diameter+1));
+  for (let j=0; j<rows; j++) for (let i=0; i<cols; i++) {
+    const x=5+i*(diameter+1), y=5+j*(diameter+1);
+    site.tanks.push({x,y,w:diameter,h:diameter});
+    fill(x,y,diameter,diameter,T.RAMPART);
+  }
+  freightYard(town,site,rand,int,left,front,east-left-1,room,true);
+  for (const b of town.buildings.filter(b=>b.kind==='warehouse' && b.y>=front)) {
+    for (let x=b.x+1; x<b.x+b.w-1; x+=4) {
+      if (rand()>=vehicles) continue;
+      const y=b.y+b.h+1;
+      site.vehicles.push({name:modern?'truck':'cart',x,y});
+      fill(x,y,1,3,T.COVER);
+    }
+  }
+  const squad = x => [[x,mid],[x+1,mid],[x,mid+1],[x+1,mid+1]];
+  town.spawns = {A:squad(1),B:squad(W-3)};
+}
+
 // A busy shore road separates the warehouses from the quay. Each berth has its
 // own strip of water, with a clear route down the pier even beside the cargo.
 function harborMap(town, rand, int, vessels) {
   const { width: W, height: H, buildings, tiles: g, density, type } = town;
   const era = baseEra(town.era), modern = MOTOR.includes(era) || era === 'future';
   const level = {low:0, medium:1, high:2}[density], mid = W >> 1;
-  const shore = Math.round(H*.54)+int(-1,1), apron = Math.max(6,Math.round(H*.15)), road = shore-apron-3;
-  const port = town.harbor = { shore, road, modern, piers:[], ships:[], cranes:[], cargo:[] };
+  const shore = Math.round(H*(modern ? .62 : .54))+int(-1,1);
+  const road = modern ? Math.max(10, Math.round(H*.26)) : shore-Math.max(6,Math.round(H*.15))-3;
+  const apron = shore-road-3;
+  const port = town.harbor = { shore, road, modern, piers:[], ships:[], cranes:[], cargo:[], gantries:[] };
   const fill = (x,y,w,h,t) => {
     for (let r=y; r<y+h; r++) g[r].fill(t,x,x+w);
   };
@@ -678,7 +807,7 @@ function harborMap(town, rand, int, vessels) {
     for (const x of [1,W-2]) fill(x,2,1,road-2,T.RAMPART);
   }
 
-  const names = ['Harbor office','Fish market','Customs','Warehouse','Chandlery','Shipwright','Warehouse','Net loft'];
+  const names = modern ? ['Harbor office','Warehouse','Shipyard','Warehouse','Customs','Cold storage'] : ['Harbor office','Fish market','Customs','Warehouse','Chandlery','Shipwright','Warehouse','Net loft'];
   const lots = Math.max(2,Math.floor((mid-4)/12)+level);
   for (const side of [-1,1]) {
     const left = side < 0 ? 3 : mid+lane/2+1, right = side < 0 ? mid-lane/2-1 : W-3;
@@ -689,7 +818,8 @@ function harborMap(town, rand, int, vessels) {
       fill(x,y,w,h,T.WALL);
       fill(x+1,y+1,w-2,h-2,T.FLOOR);
       g[road-2][dx] = T.DOOR;
-      buildings.push({ name, landmark:true, x,y,w,h, floors:name === 'Harbor office' || name === 'Customs' ? 2 : 1, door:[dx,road-2] });
+      const kind = modern && name==='Shipyard' ? 'factory' : name==='Warehouse' || name==='Cold storage' ? 'warehouse' : undefined;
+      buildings.push({ name, kind, landmark:true, x,y,w,h, floors:kind==='factory' || name === 'Harbor office' || name === 'Customs' ? 2 : 1, door:[dx,road-2] });
     }
   }
   // Larger docks get a second frontage and a service road behind the sheds.
@@ -702,7 +832,7 @@ function harborMap(town, rand, int, vessels) {
       fill(x,y,12,h,T.WALL);
       fill(x+1,y+1,10,h-2,T.FLOOR);
       g[road-15][x+6] = T.DOOR;
-      buildings.push({ name:'Warehouse', landmark:true, x,y,w:12,h, floors:1, door:[x+6,road-15] });
+      buildings.push({ name:'Warehouse', kind:'warehouse', landmark:true, x,y,w:12,h, floors:1, door:[x+6,road-15] });
     }
   }
   const growth = {woodland:.17, desert:.045, jungle:.33}[town.terrain];
@@ -710,10 +840,9 @@ function harborMap(town, rand, int, vessels) {
     if (g[y][x] === T.GRASS && rand()<growth) g[y][x] = T.TREE;
 
   const count = Math.floor(W/16), span = W/count;
-  function cargo(x,y,kind,wide=1) {
-    const stacked = kind === 'container' && rand()<.45;
-    port.cargo.push({ kind, x,y, w:wide, stacked, color:int(0,4) });
-    fill(x,y,wide,1,stacked ? T.RAMPART : T.COVER);
+  function cargo(x,y,kind) {
+    port.cargo.push({ kind,x,y,w:1,h:1,stacked:false,color:int(0,4) });
+    g[y][x] = T.COVER;
   }
   const beacon = rand()<.5 ? 0 : count-1;
   for (let i=0; i<count; i++) {
@@ -735,10 +864,9 @@ function harborMap(town, rand, int, vessels) {
       fill(x,y,2,2,T.COVER);
     }
     const stackX = cx+(side>0 ? -6 : 3);
-    for (let j=0; j<=level; j++) {
+    if (!modern) for (let j=0; j<=level; j++) {
       const y = shore-2-j*2;
-      if (modern) cargo(stackX,y,'container',3);
-      else for (let n=0; n<3; n++) cargo(stackX+n,y,n===1 ? 'barrels' : 'crate');
+      for (let n=0; n<3; n++) cargo(stackX+n,y,n===1 ? 'barrels' : 'crate');
     }
     cargo(cx+(side>0 ? -2 : 1),shore+int(2,4),i%2 ? 'crate' : 'barrels');
 
@@ -748,6 +876,15 @@ function harborMap(town, rand, int, vessels) {
     const kind = modern ? (large ? 'freighter' : 'tug') : era==='victorian' && large ? 'steamer' : 'sailboat';
     const ship = { kind, x, y:shore+int(1,h-length), w, h:length, color:int(0,4), pier:i };
     if (rand()<vessels) port.ships.push(ship);
+  }
+  if (modern) {
+    // Keep both central tiles of each pier clear all the way to the road.
+    let left = 1;
+    for (const [i,pier] of port.piers.entries()) {
+      freightYard(town,port,rand,int,left,road+3,pier.x+1-left,apron-4,i%2===1);
+      left = pier.x+3;
+    }
+    freightYard(town,port,rand,int,left,road+3,W-left-1,apron-4,false);
   }
   const squad = x => [[x,road],[x+1,road],[x,road+1],[x+1,road+1]];
   town.spawns = { A:squad(1), B:squad(W-3) };

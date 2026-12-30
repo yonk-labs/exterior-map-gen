@@ -16,6 +16,7 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/outdoor.js` | Main Street outdoor lots, including the midway, screen and parking rows |
 | `public/terrain.js` | Desert and jungle ground, obstacle symbols, sandstone and tropical foliage |
 | `public/harbor.js` | Shared hull outlines, dock map, 3D harbor scenery, water and warehouses |
+| `public/industrial.js` | Factory halls, tank farm, freight symbols, shared container and gantry models, walk scenery |
 | `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |
 | `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
 | `public/elm.js` | Elm Street cottage palettes, porches and picket fences |
@@ -35,6 +36,8 @@ In order: water, roads and square, town wall, civic and landmark buildings, neig
 car park, spawns, war damage. Later steps only use space the earlier ones left free.
 
 For `harbor`, `harborMap` reserves individual water berths, stamps the piers and places the inland lots. `dockyard.draw` draws all tiles from `harbor.shore` south as a single basin with timber decking above it.
+
+Both `industrialMap` and modern `harborMap` use `freightYard` to place loads inside blocks with open aisles around them. After each tentative placement a flood fill checks that every remaining open tile can still reach the aisle. Crane supports occupy the two end tiles of a gantry. The beam spans a walkable gap above the cargo.
 
 For `camp` and `base`, `militaryMap` in `town.js` lays out the compound and terrain. It shares the damage and player placement code with towns. The renderer uses `town.military` to distinguish vehicles, targets, crates and sandbags on COVER tiles.
 

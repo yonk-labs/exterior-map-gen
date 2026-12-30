@@ -343,7 +343,7 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
 
 // One building from its footprint and era template.
 function house(k, town, b, i, geo, signs, bendy, park) {
-  const era = town.harbor ? TEMPLATES[baseEra(town.era)] : TEMPLATES[town.era] || TEMPLATES[baseEra(town.era)];
+  const era = town.harbor || town.industrial ? TEMPLATES[baseEra(town.era)] : TEMPLATES[town.era] || TEMPLATES[baseEra(town.era)];
   const rnd = n => { const v = Math.sin((town.seed + 1) * 12.9898 + i * 78.233 + n * 37.719) * 43758.5453; return v - Math.floor(v); };
   const pick = (list, n) => list[Math.floor(rnd(n) * list.length)];
   const church = /Temple|Church|Shrine|Chapel|Cathedral|Mission/.test(b.name);
@@ -691,8 +691,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   world = await (loading ||= setup(el));
   const traffic = VEHICLES[town.era] || VEHICLES[baseEra(town.era)];
   const fort = town.military, terrain = militaryTerrain.styles[town.terrain];
-  const port = town.harbor;
-  const fleet = port ? [] : fort ? military.models(fort)
+  const port = town.harbor, works = town.industrial;
+  const fleet = port || works ? [] : fort ? military.models(fort)
     : [...traffic, ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
   world.comic = town.era in DRAWN;
   world.look = town.era in LOOKS ? town.era : 'comic';
@@ -712,9 +712,9 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   }
   const era = baseEra(town.era), t = TEMPLATES[town.era] || TEMPLATES[era];
   const k = builder(THREE, materials, light === 'night' ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
-  const main = town.era === 'mainstreet' && !fort && !port;
+  const main = town.era === 'mainstreet' && !fort && !port && !works;
   const grassEra = town.terrain === 'desert' ? 'west' : town.terrain === 'jungle' ? 'modern'
-    : (fort || port) && era === 'west' ? 'medieval' : era;
+    : (fort || port || works) && era === 'west' ? 'medieval' : era;
   const groundTint = terrain ? terrain.tint : grassEra === 'west' ? ['#c89c68', '#f4d8a0']
     : grassEra === 'future' ? ['#80c0a8', '#c0f0d8'] : ['#a8c480', '#f4f8c8'];
   const geo = {
@@ -736,6 +736,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const outdoors = main ? town.buildings.filter(outdoorLots.isOutdoor) : [];
   const parked = [], parkBodies = [];
   if (port) dockyard.draw(k,geo,town);
+  if (port || works) industry.draw(k,geo,town,roofsOn);
   if (fort) military.draw(k, geo, town, parked, parkBodies);
   for (const p of town.parks || []) sports.draw(k, p, town.era, parkBodies);
   k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
@@ -749,7 +750,9 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     const L = town.lot, inLot = L && x >= L.x && x < L.x + L.w && y >= L.y && y < L.y + L.h && (tile === T.PLAZA || tile === T.COVER);
     const on = p => x >= p.x && y >= p.y && x < p.x+p.w && y < p.y+p.h;
     const sandbags = fort && tile === T.COVER && !on(fort.range) && !on(fort.yard);
-    if (port && (tile === T.COVER || (tile === T.RAMPART && y > port.road))) surface = T.PLAZA;
+    const wall = works && tile === T.RAMPART && Math.min(x,y,town.width-1-x,town.height-1-y)===2;
+    if (wall) surface = T.GRASS;
+    else if ((works || port) && (tile === T.COVER || (tile === T.RAMPART && (works || y > port.road)))) surface = T.PLAZA;
     else if (fort && tile === T.COVER) surface = sandbags ? T.GRASS : on(fort.range) ? T.PATH : T.PLAZA;
     else if (inLot) surface = T.PLAZA;
     else if (tile === T.COVER) surface = nextTo(T.ROAD) ? T.ROAD : nextTo(T.PLAZA) ? T.PLAZA : T.GRASS;
@@ -828,7 +831,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
         k.box('timber', '#754e31', X + dx, 0, Z + dz, 0.09, 0.61, 0.09);
         k.shape('paint', '#476b31', geo.leaves, X + dx, 0.71, Z + dz, 0.53, 0.82, 0.53);
       } else tree(k, geo, grassEra, rng(x, y), X, Z);
-    } else if (tile === T.COVER && !fort && !port) {
+    } else if (tile === T.COVER && !fort && !port && !works) {
       // Park along the street: vehicles point the way the road runs.
       const road = id => id === T.ROAD || id === T.BRIDGE || id === T.COVER;
       const ew = road(at(x - 1, y)) && road(at(x + 1, y)) ? true : road(at(x, y - 1)) && road(at(x, y + 1)) ? false : noise(x, y, 4) < 0.5;
@@ -847,6 +850,9 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
         k.box('planks', '#d8b888', X - 0.08, 0, Z, 0.62, 0.62, 0.62);
         k.box('planks', '#b89468', X + 0.2, 0, Z + 0.22, 0.4, 0.4, 0.4);
       }
+    } else if (wall) {
+      k.box('concrete','#bdbcb6',X,0,Z,1,1.85,1);
+      k.box('paint','#4d5e64',X,1.85,Z,1,.12,1);
     } else if (tile === T.FENCE) {
       const [mat, tint] = era === 'future' ? ['metal', '#d0e0f0'] : /fifties|nineties|modern|comic|victorian/.test(era) ? ['paint', '#e8e4d8'] : ['timber', '#b89878']; // white pickets in later eras
       k.box(mat, tint, X, 0, Z, 0.16, 0.72, 0.16);
@@ -871,7 +877,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     if (main && tile === T.PLAZA) {
       if (town.setting === 'street') mainStreet.street(k, geo, at, x, y, SETTINGS.street.strip.road);
       else if (nextTo(T.ROAD) && !nextTo(T.DOOR) && !nextTo(T.WALL) && (x + y) % 6 === 0) mainStreet.lamp(k, geo, X, Z);
-    } else if (!fort && !port && tile === T.PLAZA && !['medieval', 'castle', 'west'].includes(era) && at(x - 1, y) !== T.PLAZA && at(x, y - 1) !== T.PLAZA) {
+    } else if (!fort && !port && !works && tile === T.PLAZA && !['medieval', 'castle', 'west'].includes(era) && at(x - 1, y) !== T.PLAZA && at(x, y - 1) !== T.PLAZA) {
       if (era === 'japan') { // stone lantern
         k.box('stone', '#c8c4b8', X - 0.3, 0, Z - 0.3, 0.18, 0.7, 0.18);
         k.box(k.night ? 'lamp' : 'paint', '#f8d890', X - 0.3, 0.7, Z - 0.3, 0.3, 0.28, 0.3);
@@ -915,7 +921,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   };
   if (roofsOn) town.buildings.forEach((b, i) => {
     if (b.ruined) return ruin(k, town, b, i);
-    if (port && b.name === 'Warehouse') return dockyard.warehouse(k,town,b,i,bendy);
+    if (b.kind === 'factory') return industry.factory(k,geo,town,b,i,bendy);
+    if (b.kind === 'warehouse') return dockyard.warehouse(k,town,b,i,bendy);
     if (fort) return military.building(k, town, b, i, bendy);
     house(k, town, b, i, geo, signs, bendy, park);
     k.warp = null;
@@ -928,6 +935,16 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     k.box('paint', PLAYER_COLOURS[i], x + 0.5, 0.05, y + 0.5, 0.08, 2.4, 0.08);
   });
   world.group = k.build();
+  world.backdrop = [];
+  if (works || port) {
+    const background = builder(THREE,materials,0,true);
+    industry.backdrop(background,geo,town);
+    world.backdrop = [...background.build().children];
+    for (const mesh of world.backdrop) {
+      mesh.visible = mesh.castShadow = false;
+      world.group.add(mesh);
+    }
+  }
   starts.forEach(([x, y], i) => {
     const sign = new THREE.Sprite(badge(THREE, i));
     sign.position.set(x + 0.5, 3.1, y + 0.5);

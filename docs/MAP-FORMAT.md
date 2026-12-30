@@ -27,9 +27,10 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `tileNames` | Names in id order (export only) |
 | `buildings` | List, below |
 | `spawns` | `{ A: [[x, y] x4], B: [[x, y] x4] }` |
-| `parks` | On Large and Huge Modern and 1990s maps outside Street, Alley, Harbor and military settings, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
+| `parks` | On Large and Huge Modern and 1990s maps outside Street, Alley, Harbor, Industrial complex and military settings, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
 | `harbor` | Dockyard data for `setting: 'harbor'`, described below |
-| `terrain` | Military and harbor maps only. One of `woodland` (default), `desert`, `jungle` |
+| `industrial` | Factory district data for `setting: 'industrial'`, described below |
+| `terrain` | Military, harbor and industrial maps only. One of `woodland` (default), `desert`, `jungle` |
 | `military` | Compound data for `setting: 'camp'` or `setting: 'base'`, described below |
 | `lot` | `{ x, y, w, h }` of the car park, or `null` |
 
@@ -45,7 +46,19 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `lighthouse` | Top left tile `{x,y}` of the 2 × 2 RAMPART footprint |
 | `ships` | Each `{kind,x,y,w,h,color,pier}` gives a vessel's rectangle on WATER, palette index and zero-based berth index. Ships stay on unwalkable water and add no sight blockers |
 | `cranes` | Top left tiles `{x,y}` of 2 × 2 COVER footprints |
-| `cargo` | `{kind,x,y,w,stacked,color}` for one-row container, crate or barrel groups. Stacked containers use RAMPART and other cargo uses COVER |
+| `cargo` | Each `{kind,x,y,w,h,stacked,color}` gives the full rectangle of a container (3 × 1 or 1 × 3), crate or barrel group (1 × 1). Stacked loads use RAMPART and single loads use COVER. Older exports without `h` have height 1 |
+| `gantries` | Each `{x,y,w}` spans one row with RAMPART supports at `x` and `x+w-1`. The beam is overhead |
+
+## Industrial maps
+
+`generate({ setting: 'industrial', era: 'modern' })` returns `water: 'none'` and accepts all three terrains. The generator ignores `civic` and `neighborhoods`. Buildings use the standard door and footprint data with a `kind` of `factory`, `warehouse` or `office`.
+
+| Field in `industrial` | Meaning |
+|---|---|
+| `modern` | Selects steel tanks, trucks and shipping containers in place of vats, carts and wooden cargo |
+| `tanks` | Storage rectangles `{x,y,w,h}` on RAMPART tiles. Connecting pipes are overhead |
+| `cargo`, `gantries` | Same as the harbor fields above |
+| `vehicles` | Each `{name,x,y}` gives the north end of a 1 × 3 COVER rectangle for a truck or cart. The `vehicles` option sets the fraction of occupied bays |
 
 ## Military maps
 

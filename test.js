@@ -3,8 +3,8 @@ const assert = require('assert');
 const walk = require('./public/walk');
 const { generate, baseEra, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, CIVIC } = require('./public/town');
 
-// Military maps have their own buildings and use the same movement rules.
-const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront);
+// Special maps have their own buildings and use the same movement rules.
+const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial);
 const SEEDS = 1, mean = {}, floors = {};
 let runs = 0;
 const total = SEEDS * 2 * WATERS.length * Object.keys(SIZE_AREA).length * settlements.length * TYPES.length * Object.keys(ERAS).length * 3;
@@ -61,13 +61,83 @@ for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const sett
 }
 console.log(`ok: ${walked} walk starts`);
 
+// Cargo rectangles match collision and never overlap another load or a gantry support.
+function checkFreightYard(town,id) {
+  const {tiles,width:W,spawns,players,buildings} = town;
+  const site=town.harbor || town.industrial, occupied=new Set();
+  function check(x,y,expected) {
+    const key=y*town.width+x;
+    assert(!occupied.has(key) && town.tiles[y]?.[x]===expected,id+' freight '+x+','+y);
+    occupied.add(key);
+  }
+  for (const {x,y,w} of site.gantries) {
+    check(x,y,T.RAMPART);
+    check(x+w-1,y,T.RAMPART);
+  }
+  for (const c of site.cargo) for (let y=c.y; y<c.y+c.h; y++) for (let x=c.x; x<c.x+c.w; x++)
+    check(x,y,c.stacked ? T.RAMPART : T.COVER);
+  const containers=site.cargo.filter(c=>c.kind==='container');
+  if (site.modern) {
+    assert(site.gantries.length && containers.length>=6,id);
+    assert(containers.every(c=>c.w*c.h===3),id);
+  } else assert(!containers.length && !site.gantries.length,id);
+
+  // Loading lanes, building doors and piers must all stay reachable.
+  const seen = new Set(), todo = [spawns.A[0]];
+  while (todo.length) {
+    const [x,y] = todo.pop();
+    if (!WALKABLE.has(tiles[y]?.[x]) || seen.has(y*W+x)) continue;
+    seen.add(y*W+x);
+    todo.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
+  }
+  for (const [x,y] of [...spawns.B,...players,...buildings.map(b => b.door)]) assert(seen.has(y*W+x),id);
+  tiles.forEach((row,y) => row.forEach((t,x) => {
+    if (t === T.BRIDGE || t === T.ROAD || t === T.FLOOR || t===T.PLAZA) assert(seen.has(y*W+x), id);
+  }));
+}
+for (const setting of ['industrial','harbor']) {
+  const counts=Object.keys(DENSITY).map(density=>{
+    const town=generate({setting,era:'modern',density});
+    const stacks=town[setting].cargo.filter(c=>c.kind==='container');
+    assert(stacks.some(c=>c.w===3) && stacks.some(c=>c.h===3));
+    for (const c of stacks) {
+      assert.equal(lineOfSight(town,c.x-1,c.y,c.x+1,c.y),!c.stacked);
+      assert(walk.blocked(town,c.x+.5,c.y+.5,true));
+    }
+    return stacks.length;
+  });
+  assert(counts[0]<counts[1] && counts[1]<counts[2],setting+' freight density');
+}
+
+{
+  let checked=0;
+  for (const era in ERAS) for (const size in SIZE_AREA) for (const density in DENSITY)
+    for (const type of TYPES) for (const condition of ['intact','wartorn']) {
+      const options={setting:'industrial',seed:checked++,era,size,density,type,condition,terrain:TERRAINS[checked%3],water:'river',civic:'auto'};
+      const town=generate(options), {industrial:site,tiles,buildings}=town;
+      const id=JSON.stringify(options);
+      assert.deepStrictEqual(town,generate(options),id);
+      assert.equal(town.water,'none');
+      assert(site.tanks.length && site.vehicles.length && buildings.some(b=>b.kind==='factory') && buildings.some(b=>b.kind==='warehouse'),id);
+      checkFreightYard(town,id);
+      if (type==='walled') assert.equal(tiles[2][2],T.RAMPART,id);
+      for (const t of site.tanks) for (let y=t.y; y<t.y+t.h; y++) for (let x=t.x; x<t.x+t.w; x++)
+        assert.equal(tiles[y][x],T.RAMPART,id);
+      for (const v of site.vehicles) for (let i=0;i<3;i++) assert.equal(tiles[v.y+i][v.x],T.COVER,id);
+    }
+  const empty=generate({setting:'industrial',era:'modern',vehicles:0});
+  assert.equal(empty.industrial.vehicles.length,0);
+  assert.deepStrictEqual(empty.industrial.cargo,generate({setting:'industrial',era:'modern'}).industrial.cargo);
+  console.log('ok: '+checked+' industrial complexes with connected loading yards');
+}
+
 // Piers and doors must stay reachable while ships occupy disjoint water berths.
 {
   let checked = 0;
   for (const era in ERAS) for (const size in SIZE_AREA) for (const density in DENSITY)
     for (const type of TYPES) for (const condition of ['intact','wartorn']) {
       const options = { setting:'harbor', seed:checked++, era, size, density, type, condition, civic:'auto', terrain:TERRAINS[checked%3] };
-      const town = generate(options), { harbor:p, width:W, tiles, buildings, spawns, players } = town;
+      const town = generate(options), { harbor:p, width:W, tiles, buildings } = town;
       const id = JSON.stringify(options);
       assert.deepStrictEqual(town,generate(options),id);
       assert.equal(town.water,'coast');
@@ -78,19 +148,9 @@ console.log(`ok: ${walked} walk starts`);
         assert(tiles[y]?.[x] === T.WATER && !occupied.has(y*W+x), id);
         occupied.add(y*W+x);
       }
-      for (const c of p.cargo) for (let x=c.x; x<c.x+c.w; x++)
-        assert.equal(tiles[c.y][x],c.stacked ? T.RAMPART : T.COVER,id);
-      const seen = new Set(), todo = [spawns.A[0]];
-      while (todo.length) {
-        const [x,y] = todo.pop();
-        if (!WALKABLE.has(tiles[y]?.[x]) || seen.has(y*W+x)) continue;
-        seen.add(y*W+x);
-        todo.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
-      }
-      for (const [x,y] of [...spawns.B,...players,...buildings.map(b => b.door)]) assert(seen.has(y*W+x),id);
-      tiles.forEach((row,y) => row.forEach((t,x) => {
-        if (t === T.BRIDGE || t === T.ROAD || t === T.FLOOR) assert(seen.has(y*W+x), id);
-      }));
+      checkFreightYard(town,id);
+      for (const pier of p.piers) for (let y=p.road; y<p.shore; y++)
+        for (const x of [pier.x+1,pier.x+2]) assert(WALKABLE.has(tiles[y][x]),id);
       assert.equal(tiles[p.lighthouse.y][p.lighthouse.x],T.RAMPART,id);
     }
   assert.equal(generate({setting:'harbor', vehicles:0}).harbor.ships.length,0);

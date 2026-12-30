@@ -276,25 +276,25 @@ const military = (() => {
   }
 
   // Six-wheel supply truck with a canvas tilt, cab and a split windscreen.
-  function truck(k, geo, x,z) {
+  function truck(k, geo, x,z,paint=olive,canvas='#a09567') {
     const box = (c,dx,y,dz,w,h,d) => k.box('paint',c,x+dx,y,z+dz,w,h,d);
     box(dark,0,.24,0,1.05,.22,3.1);
-    box(olive,0,.45,-.55,1.1,.4,2);
-    box('#a09567',0,.84,-.55,1.1,.53,2);
+    box(paint,0,.45,-.55,1.1,.4,2);
+    box(canvas,0,.84,-.55,1.1,.53,2);
     for (const s of [-1,1]) {
       for (const v of [-1.15,-.55,1.02]) {
         const wheel = (p,r,c) => k.tube('paint',c,[x+s*.43,.28,z+v],[x+s*p,.28,z+v],r,r);
-        wheel(.61,.28,'#252829'); wheel(.625,.13,olive);
+        wheel(.61,.28,'#252829'); wheel(.625,.13,paint);
         k.shape('paint','#252829',geo.leaves,x+s*.59,.28,z+v,.055,.57,.57);
-        k.shape('paint',olive,geo.leaves,x+s*.62,.28,z+v,.05,.27,.27);
+        k.shape('paint',paint,geo.leaves,x+s*.62,.28,z+v,.05,.27,.27);
       }
-      for (const v of [-1.45,-.91,-.26,.38]) box(olive,s*.55,.63,v,.04,.74,.045);
+      for (const v of [-1.45,-.91,-.26,.38]) box(paint,s*.55,.63,v,.04,.74,.045);
       box(cream,s*.37,.56,1.53,.18,.12,.05);
     }
-    box(olive,0,.46,1,1.04,.38,1.04);
+    box(paint,0,.46,1,1.04,.38,1.04);
     k.box('glass','#5e8896',x,.84,z+.82,1,.38,.7);
-    box(olive,0,.84,1.175,.05,.38,.04);
-    box(olive,0,1.22,.82,1.1,.09,.82);
+    box(paint,0,.84,1.175,.05,.38,.04);
+    box(paint,0,1.22,.82,1.1,.09,.82);
     box(dark,0,.48,1.52,.44,.28,.06);
   }
 
@@ -340,5 +340,5 @@ const military = (() => {
     sign(k,base ? 'Main gate' : f.motor ? 'FOB' : 'Camp',X,2.05,Z+.15,3.6,.58);
   }
   const models = fort => [...new Set(fort.vehicles.map(v => v.name).filter(n => n !== 'truck' && n !== 'tank'))];
-  return { map, draw, building, barrier, models };
+  return { map, draw, building, barrier, models, truck };
 })();

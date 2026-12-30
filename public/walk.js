@@ -140,6 +140,7 @@
     world = w; town = nextTown; roofs = roofsOn; el = element;
     if (!hooked) hook(exit);
     touchUI(on);
+    for (const mesh of world.backdrop) mesh.visible = on;
     const { camera, controls } = world;
     if (on) {
       // A new map size reframes the overhead camera, so remember that framing instead.

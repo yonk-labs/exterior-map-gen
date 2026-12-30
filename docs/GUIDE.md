@@ -24,8 +24,8 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Harbor / Dockyard | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
-| Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases and harbors |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Harbor / Dockyard, Industrial complex | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases, harbors and industrial complexes |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
@@ -67,7 +67,17 @@ Choose **Harbor / Dockyard** to generate a working waterfront. **Size** sets the
 |---|---|
 | ![Freighters, tugs and cranes along the quay](images/harbor-modern.jpg) | ![Sailing ships and timber piers near the lighthouse](images/harbor-medieval.jpg) |
 
+For a container maze, try [Modern at High population](http://localhost:8077/?setting=harbor&era=modern&density=high). The yellow lanes lead from the waterfront road to the piers. Follow them for a direct route or cut through the stacked cargo. Single loads stop movement. Double stacks also block tactical sight lines. Earlier harbors use timber cranes, crates and barrels.
+
 **Walk** starts by the first numbered pier. Explore the docks on foot, including the lighthouse platform. The ships are scenery on the water. Team A and team B start at opposite ends of the waterfront road. **Crossroads** widens the road inland and **Walled** encloses the landward side.
+
+## Industrial complex
+
+Choose [Industrial complex](http://localhost:8077/?setting=industrial&era=modern&view=3d) for a landlocked factory district. Team A starts at the west gate and team B at the east. Follow the overhead pipes from the tank farm to the foundry, or cross the main road to the freight yard between the warehouses.
+
+![Factory halls, storage tanks and a gantry crane over the freight yard](images/industrial.jpg)
+
+**Population** controls cargo density. **Vehicles** controls the trucks at the loading docks. Older eras use carts, wooden vats and stacks of crates. **Crossroads** adds north and south exits. **Walled** replaces the fence with a solid perimeter. **Terrain** changes the surroundings. The complex has no waterways.
 
 ## Military camps and bases
 
@@ -169,7 +179,7 @@ Try [Town with seed 1957](http://localhost:8077/?era=mainstreet&setting=town&see
 
 **Exaggerated buildings.** Tick this in 3D (or add `?wonky=1`) for cartoon architecture: pot bellies, top-heavy or pinched walls, leans, twists and tall crooked roofs. It suits **Toon** best and works in every era. Walls stay straight up to head height, so doors, walking and the exported map do not change. Advertising wraps are left off, and ruins are not bent.
 
-**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and Huge (200%) sizes. The generator skips sports that won't fit and skips Street, Alley, Harbor and both military settings. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
+**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and Huge (200%) sizes. The generator skips sports that won't fit and skips Street, Alley, Harbor, Industrial complex and both military settings. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
 
 | Basketball court | Baseball diamond |
 |---|---|
@@ -198,8 +208,8 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | Parameter | Values |
 |---|---|
 | `era` | `medieval castle japan west victorian fifties mainstreet nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
-| `setting` | `rural town downtown city street alley camp base harbor` |
-| `terrain` | `woodland desert jungle` (military and harbor settings) |
+| `setting` | `rural town downtown city street alley camp base harbor industrial` |
+| `terrain` | `woodland desert jungle` (military, harbor and industrial settings) |
 | `water` | `none river canals lake coast` |
 | `size` | `small standard large huge` |
 | `density` | `low medium high` |
