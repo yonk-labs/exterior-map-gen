@@ -746,6 +746,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   if (fort) military.draw(k, geo, town, parked, parkBodies);
   for (const p of town.parks || []) sports.draw(k, p, town.era, parkBodies);
   if (!hall) k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
+  const openHalls = town.buildings.filter(b=>b.hall);
   if (!hall) town.tiles.forEach((row, y) => row.forEach((tile, x) => {
     if (port && y >= port.shore) return; // dockyard.draw builds the basin and piers as a unit
     const X = x + 0.5, Z = y + 0.5;
@@ -755,6 +756,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     let surface = tile;
     const L = town.lot, inLot = L && x >= L.x && x < L.x + L.w && y >= L.y && y < L.y + L.h && (tile === T.PLAZA || tile === T.COVER);
     const on = p => x >= p.x && y >= p.y && x < p.x+p.w && y < p.y+p.h;
+    if (openHalls.some(on)) return; // the hall supplies its own concrete floor and walls
     const sandbags = fort && tile === T.COVER && !on(fort.range) && !on(fort.yard);
     const wall = works && tile === T.RAMPART && Math.min(x,y,town.width-1-x,town.height-1-y)===2;
     if (wall) surface = T.GRASS;
@@ -926,6 +928,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     if (parked.some(p => traffic.includes(p.name))) parked.push({ name, x, z, y: 0.06, turn });
   };
   if (roofsOn) town.buildings.forEach((b, i) => {
+    if (b.hall) return;
     if (b.ruined) return ruin(k, town, b, i);
     if (b.kind === 'factory') return industry.factory(k,geo,town,b,i,bendy);
     if (b.kind === 'warehouse') return dockyard.warehouse(k,town,b,i,bendy);

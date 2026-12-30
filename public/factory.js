@@ -28,7 +28,7 @@ const factoryHall = (() => {
   }
 
   function map(ctx,town,S) {
-    const {width:W,height:H,factory:f} = town, paints=finishes(town);
+    const {width:W,height:H,factory:f} = town;
     const rect = (color,...r)=>{ ctx.fillStyle=color; ctx.fillRect(...r); };
     ctx.save();
     ctx.scale(S,S);
@@ -43,6 +43,26 @@ const factoryHall = (() => {
       rect(iron,x,f.bay+f.opening,1,f.back-f.bay-f.opening);
       for (let i=0;i<6;i++) rect(white,x,f.bay+i,.95,.45);
     }
+    symbols(ctx,rect,f,finishes(town));
+    ctx.restore();
+  }
+
+  function plan(ctx,town,S,b) {
+    const {x,y,w,h,hall:f}=b, {bay}=f;
+    const rect=(color,...r)=>{ ctx.fillStyle=color; ctx.fillRect(...r); };
+    ctx.save();
+    ctx.scale(S,S);
+    rect(iron,x,y,w,h);
+    rect('#c8c7bd',x+1,y+1,w-2,h-2);
+    rect('#959f9f',bay.x,y,bay.w,h);
+    for (const u of [bay.x,bay.x+bay.w]) rect(gold,u-.08,y,.16,h);
+    for (const z of [y,y+h-1]) for (let i=0;i<bay.w;i++)
+      rect(white,bay.x+i+.27,z,.46,1);
+    symbols(ctx,rect,f,finishes(town));
+    ctx.restore();
+  }
+
+  function symbols(ctx,rect,f,paints) {
     for (const {kind,x,y,w,h,paint} of f.machines) {
       if (kind==='tank') {
         ctx.fillStyle=paints[paint]; ctx.strokeStyle=iron; ctx.lineWidth=.16;
@@ -63,7 +83,6 @@ const factoryHall = (() => {
       rect(gold,x,y+h/2-1,w,2);
       ctx.fillStyle=iron; ctx.fillText(up<0?'↑':'↓',x+w/2,y+h/2);
     }
-    ctx.restore();
   }
 
   function underside(k,c,x,y,z,w,d,material='paint') {
@@ -121,6 +140,12 @@ const factoryHall = (() => {
         k.box('planks','#e4b06a',a,0,b,.96,top,.96);
         for (const r of sides) k.box('paint',steel,a+r*.28,0,b,.065,top+.01,.97);
       }
+    } else if (kind==='tank' && wall===undefined) {
+      // Compact vessels fit below the gallery in a smaller production hall.
+      k.shape('metal','#c0cdd2',geo.barrel,u,1,v,1.9,2,1.9);
+      k.shape('metal','#d3e0e3',geo.dome,u,2,v,1.9,.68,1.9);
+      for (const y of [.24,1.66]) k.shape('paint',paint,geo.barrel,u,y,v,1.96,.3,1.96);
+      k.shape('paint',iron,geo.barrel,u,2.36,v,.48,.11,.48);
     } else if (kind==='tank') {
       k.shape('metal','#bccbd0',geo.barrel,u,1.62,v,1.92,3.24,1.92);
       k.shape('metal','#ccd9dc',geo.dome,u,3.24,v,1.92,.72,1.92);
@@ -244,11 +269,19 @@ const factoryHall = (() => {
       const point=j=>[craneX,3.43+.15*Math.cos(j*.97),hookZ+.15+.15*Math.sin(j*.97-Math.PI/2)];
       k.tube('paint',iron,point(i),point(i+1),.05,.05);
     }
+    trusses(k,L,R,N,S,C);
+    for (const s of f.stairs) {
+      const u=s.x+1,z=s.y+(s.up<0?-.4:s.h+.4);
+      for (const d of sides) k.box('paint',iron,u+d,6.15,z,.05,C-6.15,.05);
+      sign(k,'CATWALK',(a,b)=>[u-s.up*(a-.5)*2.5,5.54+b*.62,z]);
+    }
+  }
+  function trusses(k,L,R,N,S,C) {
     underside(k,'#9ba6aa',L,C,N,R-L+1,S-N+1,'corrugated');
     // Repeating steel trusses, roof lights and suspended fixtures.
     const spans=Math.ceil((S-N)/3), step=(S-N)/spans;
     for (let x=L+1;x<R;x+=6) {
-      k.box('paint',steel,x,C-1.3,H/2,.24,.24,S-N);
+      k.box('paint',steel,x,C-1.3,(N+S+1)/2,.24,.24,S-N);
       for (let j=0;j<spans;j++) {
         const z=N+.5+j*step;
         k.tube('paint',steel,[x,C-.12-(j%2),z],[x,C-1.12+(j%2),z+step],.085,.085);
@@ -260,14 +293,66 @@ const factoryHall = (() => {
       }
     }
     for (let z=N+2;z<S;z+=6) {
-      k.box('paint',steel,W/2,C-.22,z,R-L,.22,.16);
+      k.box('paint',steel,(L+R+1)/2,C-.22,z,R-L,.22,.16);
+      if (z+1.85>S) continue;
       for (let x=L+2;x<R-4;x+=6) underside(k,'#c4e4f2',x,C-.04,z+.5,3.9,1.35,'glow');
     }
+  }
+
+  // Industrial complex halls use world tile coordinates. Their doors face
+  // north and south, connecting the central road to the service alleys.
+  function works(k,geo,town,b,roof) {
+    const {x,y,w,h,hall:f}=b, {bay,ceiling:C}=f;
+    const mid=bay.x+bay.w/2, X=x+w/2, Z=y+h/2;
+    const paints=finishes(town), trim=b.kind==='factory'?teal:'#405f8a';
+    k.box('concrete','#dacfbd',X,-1,Z,w,1,h);
+    for (const u of [bay.x+.15,bay.x+bay.w-.15]) k.box('paint',gold,u,.02,Z,.09,.01,h+1.8);
+    for (let z=y+1.5;z<y+h-1;z+=2) k.box('paint',white,mid,.012,z,.08,.01,1);
+    for (const m of f.machines) equipment(k,geo,m,paints[m.paint]);
+    galleries(k,f);
+
+    function wall(u,v,a,d) {
+      k.box('redbrick','#e0bda6',u,0,v,a,roof?2.6:1.1,d);
+      if (!roof) return;
+      k.box('corrugated','#92a6ab',u,2.6,v,a,C-2.6,d);
+      k.box('paint',trim,u,2.6,v,a+.04,.43,d+.04);
+    }
+    for (const u of [x+.5,x+w-.5]) {
+      wall(u,Z,1,h-2);
+      if (roof) for (let z=y+2;z<y+h-2;z+=2) {
+        k.box('paint',steel,u,4.45,z,1.04,1.77,1.97);
+        for (const sign of sides) k.box('glow','#bfe2ee',u,4.54,z+sign*.46,1.06,1.59,.83);
+      }
+    }
+    for (const side of sides) {
+      const z=Z+side*(h-1)/2;
+      wall((x+bay.x)/2,z,bay.x-x,1);
+      wall((bay.x+bay.w+x+w)/2,z,x+w-bay.x-bay.w,1);
+      for (let i=0;i<bay.w*2;i++)
+        k.box('paint',white,bay.x+.25+i*.5,.022,z+side,.21,.01,.72);
+      for (const u of [bay.x-.18,bay.x+bay.w+.18]) {
+        k.box('paint',iron,u,0,z,.36,roof?4.55:1.12,1.12);
+        for (let i=0;i<(roof?6:3);i++) k.box('paint',gold,u,.1+i*.34,z,.38,.17,1.14);
+      }
+      if (!roof) continue;
+      k.box('corrugated','#92a6ab',mid,4.5,z,bay.w,C-4.5,1);
+      k.box('paint',iron,mid,3.36,z,bay.w,1.16,1.12);
+      underside(k,steel,bay.x,3.36,z-.56,bay.w,1.12);
+      for (let j=0;j<6;j++) k.box('metal','#94a3aa',mid,3.46+j*.17,z,bay.w,.15,1.15);
+      k.box('paint',gold,mid,3.32,z,bay.w,.14,1.2);
+      sign(k,b.name.toUpperCase(),(u,v)=>[mid+side*(u-.5)*3.6,3.55+v*.9,z+side*.59]);
+    }
+    if (!roof) return;
+    trusses(k,x,x+w-1,y,y+h-1,C);
+    k.box('corrugated','#82939a',X,C,Z,w+.24,.17,h+.24);
+    for (let u=x+2;u<x+w-2;u+=5) {
+      k.box('paint',steel,u,C+.17,Z,1.6,.21,h-3);
+      k.box('glass','#98c9d3',u,C+.38,Z,1.44,.09,h-3.24);
+    }
     for (const s of f.stairs) {
-      const u=s.x+1,z=s.y+(s.up<0?-.4:s.h+.4);
-      for (const d of sides) k.box('paint',iron,u+d,6.15,z,.05,C-6.15,.05);
-      sign(k,'CATWALK',(a,b)=>[u-s.up*(a-.5)*2.5,5.54+b*.62,z]);
+      for (const d of sides) k.box('paint',iron,s.x+1+d*.82,4.87,s.y-.15,.04,C-4.87,.04);
+      sign(k,'CATWALK',(u,v)=>[s.x+1+(u-.5)*1.94,4.4+v*.48,s.y-.15]);
     }
   }
-  return {draw,interior,map};
+  return {draw,interior,map,plan,works};
 })();

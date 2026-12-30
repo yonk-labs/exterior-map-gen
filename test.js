@@ -179,6 +179,52 @@ for (const setting of ['industrial','harbor']) {
         assert.equal(tiles[y][x],T.RAMPART,id);
       for (const v of site.vehicles) for (let i=0;i<3;i++) assert.equal(tiles[v.y+i][v.x],T.COVER,id);
     }
+  // Opening the bays preserves the district and permits a continuous walk
+  // from the road to the service lane with roofs on or off.
+  for (const size in SIZE_AREA) for (const type of TYPES) for (const density in DENSITY)
+    for (const condition of ['intact','wartorn']) for (const seed of [3,7,18]) {
+      const options={setting:'industrial',era:seed===3?'medieval':'modern',size,type,density,condition,seed};
+      const closed=generate(options), town=generate({...options,warehouses:true});
+      const id=JSON.stringify(options);
+      assert(!closed.industrial.warehouses && closed.buildings.every(b=>!b.hall),id);
+      const start=walk.spawn(town,true);
+      assert(!walk.blocked(town,start.x,start.z,true),id);
+      assert.deepStrictEqual(town.industrial.cargo,closed.industrial.cargo,id);
+      assert.deepStrictEqual(town.buildings.map(({hall,...b})=>b),closed.buildings,id);
+      checkFreightYard(town,id);
+      if (condition==='intact') {
+        assert(town.buildings.filter(b=>b.kind==='factory').every(b=>b.hall),id);
+        if (size!=='small') assert(town.buildings.some(b=>b.kind==='warehouse' && b.hall),id);
+      }
+      for (const b of town.buildings) {
+        if (!b.hall) {
+          if (!b.ruined) assert(walk.solid(town,...b.door,true),id);
+          continue;
+        }
+        assert(!b.ruined && walk.solid(closed,...b.door,true),id);
+        const {bay,stairs,height,machines}=b.hall;
+        assert(machines.length,id);
+        for (const m of machines) assert(walk.solid(town,m.x,m.y,false),id);
+        for (let x=bay.x;x<bay.x+bay.w;x++) {
+          assert(lineOfSight(town,x,b.y-1,x,b.y+b.h),id);
+          const at={x:x+.5,z:b.y-.5,height:0};
+          for (const roofs of [true,false]) {
+            const step=roofs ? .25 : -.25;
+            for (let j=0;j<(b.h+1)*4;j++) assert(walk.move(town,at,at.x,at.z+step,roofs),id);
+            assert.equal(at.height,0,id);
+          }
+        }
+        for (const s of stairs) {
+          const at={x:s.x+1,z:s.y+s.h+.5,height:0};
+          assert(!walk.blocked(town,at.x,at.z,true),id);
+          for (let i=0;i<4*(s.h+1);i++) assert(walk.move(town,at,at.x,at.z-.25,true),id);
+          assert.equal(at.height,height,id);
+          const dx=at.x<bay.x ? .25 : -.25;
+          while (at.x!==b.door[0]+.5) assert(walk.move(town,at,at.x+dx,at.z,true),id);
+          assert.equal(at.height,height,id);
+        }
+      }
+    }
   const empty=generate({setting:'industrial',era:'modern',vehicles:0});
   assert.equal(empty.industrial.vehicles.length,0);
   assert.deepStrictEqual(empty.industrial.cargo,generate({setting:'industrial',era:'modern'}).industrial.cargo);

@@ -25,6 +25,7 @@ The same options give the same map, so save the options, not the tiles. **Export
 | drawn eras | `comic` (1970s city), `comicmedieval comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning), `mainstreet` (1950s Maple Falls) |
 | `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
 | `type` | `village crossroads walled` (page label: Layout) |
+| `warehouses` | `true` to open industrial production halls and large warehouses, off by default. Use `warehouses=1` in a link |
 | `terrain` | `woodland desert jungle` (camp, base, harbor and industrial) |
 | `water` | `none river canals lake coast` |
 | `size`, `density`, `condition` | `small standard large huge`, `low medium high`, `intact wartorn` |

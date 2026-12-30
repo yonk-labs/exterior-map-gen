@@ -8,7 +8,7 @@ const town = generate({ seed: 7, era: 'victorian', setting: 'town', civic: 'auto
 ```
 
 `generate` options and defaults: `seed` 7, `era` `'medieval'`, `density` `'medium'`, `type` `'village'`, `setting` `'town'`, `water` `'none'`,
-`size` `'standard'`, `condition` `'intact'`, `civic` `[]`, `neighborhoods` `true`, `vehicles` `1` (share of cover to keep, 0 to 1).
+`size` `'standard'`, `condition` `'intact'`, `civic` `[]`, `neighborhoods` `true`, `vehicles` `1` (share of cover to keep, 0 to 1), `warehouses` `false`.
 Note that `civic` is empty by default here, while the web page defaults to `'auto'`.
 
 `era` also takes the drawn styles `comic comicmedieval comicjapan comicfuture toon cel mainstreet`. The comic variants use the layout of their named era. `cel` copies `comic` and `toon` copies `modern`.
@@ -68,8 +68,11 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 
 `generate({ setting: 'industrial', era: 'modern' })` returns `water: 'none'` and accepts all three terrains. The generator ignores `civic` and `neighborhoods`. Buildings use the standard door and footprint data with a `kind` of `factory`, `warehouse` or `office`.
 
+Pass `warehouses: true` to open intact factories and warehouses at least 12 tiles wide and 10 deep. Each open building has a `hall` object with a `bay` giving the first column `x` and width `w` of the openings on both end walls. These are FLOOR tiles with clear sight through the aisle. The original `door` point stays at the center of the south opening. The hall uses the indoor factory fields `height`, `ceiling`, `walkways`, `stairs`, `machines` and `posts` in map coordinates. Halls at least 12 tiles wide and 11 deep have catwalks.
+
 | Field in `industrial` | Meaning |
 |---|---|
+| `warehouses` | Whether open halls are enabled, false by default |
 | `modern` | Selects steel tanks, trucks and shipping containers in place of vats, carts and wooden cargo |
 | `tanks` | Storage rectangles `{x,y,w,h}` on RAMPART tiles. Connecting pipes are overhead |
 | `cargo`, `gantries` | Same as the harbor fields above |

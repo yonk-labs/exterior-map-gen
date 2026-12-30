@@ -25,6 +25,7 @@
 </style>
 <nav>
   <label>Setting <select id="setting"></select></label>
+  <label id="warehousesBox" hidden><input type="checkbox" id="warehouses"> Warehouses open</label>
   <label id="terrainBox" hidden>Terrain <select id="terrain"></select></label>
   <label id="waterBox">Water <select id="water"></select></label>
   <label>Size <select id="size"></select></label>
@@ -241,6 +242,7 @@ function draw2d() {
   }
   if (town.harbor) dockyard.map(ctx,town,S);
   if (town.harbor || town.industrial) industry.map(ctx,town,S);
+  for (const b of town.buildings) if (b.hall) factoryHall.plan(ctx,town,S,b);
   ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (town.military) military.map(ctx, town, S);
   else for (const b of town.buildings.filter(b => b.landmark)) {
@@ -354,11 +356,12 @@ async function render() {
   }
 }
 function rebuild() {
-  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, water: water.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
+  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, water: water.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
   const special = !!(town.military || town.harbor || town.industrial);
   const factory = !!town.factory;
   densityLabel.textContent = factory ? 'Machinery' : 'Population';
   type.parentElement.hidden = condition.parentElement.hidden = vehicles.parentElement.hidden = factory;
+  warehousesBox.hidden = !town.industrial;
   terrainBox.hidden = !special;
   waterBox.hidden = factory || !!(town.harbor || town.industrial);
   fleetLabel.textContent = town.harbor ? 'Vessels' : 'Vehicles';
@@ -372,7 +375,7 @@ function rebuild() {
   hover = null;
   render();
 }
-vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
+warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
 players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = exaggerate.onchange = render;
 overlay.onchange = palette.onchange = halftone.onchange = grain.onchange = accent.oninput = () => {
   updateOverlay();
@@ -421,6 +424,7 @@ for (const [k, v] of new URLSearchParams(location.search)) {
   if (k === 'halftone') halftone.checked = v !== '0';
   if (k === 'flashes') flashes.checked = v !== '0';
   if (k === 'grain') grain.checked = v === '1';
+  if (k === 'warehouses') warehouses.checked = v === '1';
   if (k === 'walk') walk.checked = v === '1';
   if (k === 'wonky') exaggerate.checked = v === '1';
 }

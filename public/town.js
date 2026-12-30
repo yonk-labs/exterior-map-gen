@@ -107,7 +107,7 @@ const CIVIC = {
 };
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 
-function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1 } = {}) {
+function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1, warehouses = false } = {}) {
   const S = SETTINGS[setting], strip = S.strip, area = SIZE_AREA[size];
   // In a strip the size is its length; how wide it is depends only on what runs down it.
   const W = Math.round((strip ? 112 : 72) * Math.sqrt(area));
@@ -175,9 +175,12 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
       harborMap(town, rand, int, vehicles);
     } else if (S.industrial) {
       town.water = 'none';
-      industrialMap(town, rand, int, vehicles);
+      industrialMap(town, rand, int, vehicles, warehouses);
     } else militaryMap(town, rand, int, vehicles, road);
     if (condition === 'wartorn') damage(town.buildings, town.military, town.harbor);
+    // Fit interiors after damage so ruined shells keep their breaches and rubble.
+    if (S.industrial && warehouses) for (const b of town.buildings)
+      if (!b.ruined && openWorks(b)) fitWorks(town,b);
     // Long vehicles extend past their centre tile in walk mode.
     const occupied = new Set();
     for (const { x, y } of town.military?.vehicles || [])
@@ -789,10 +792,56 @@ function factoryMap(town, int) {
   town.spawns = {A:squad(1),B:squad(W-3)};
 }
 
-function industrialMap(town, rand, int, vehicles) {
+// The two production buildings and deep storage sheds have drive-through bays.
+// Keep a straight aisle between opposite doors, including the truck apron.
+const openWorks = b => b.kind==='factory' || (b.kind==='warehouse' && b.w>=12 && b.h>=10);
+function worksBay(b) {
+  const w = b.w>=18 ? 5 : 3;
+  return {x:b.door[0]-(w>>1),w};
+}
+
+function fitWorks(town,b) {
+  const {x,y,w,h}=b, end=x+w-1, south=y+h-1, bay=worksBay(b);
+  const f=b.hall={bay,ceiling:7,height:3.4,walkways:[],stairs:[],machines:[],posts:[]};
+  const g=town.tiles;
+  // Intact halls have continuous walls except at the two raised shutters.
+  for (let z=y;z<=south;z++) {
+    g[z][x]=g[z][end]=T.WALL;
+    if (z===y || z===south) {
+      g[z].fill(T.WALL,x,end+1);
+      g[z].fill(T.FLOOR,bay.x,bay.x+bay.w);
+    }
+  }
+  function place(list,r,tile) {
+    list.push(r);
+    for (let z=r.y;z<r.y+r.h;z++) g[z].fill(tile,r.x,r.x+r.w);
+  }
+  const deck = h>=11 && w>=12, paired = deck && w>=19;
+  if (deck) {
+    const top=y+Math.min(h-10,Math.floor(h*.35));
+    f.walkways.push({x:x+1,y:top,w:w-2,h:2});
+    for (const u of paired ? [x+1,end-2] : [x+1])
+      place(f.stairs,{x:u,y:top+2,w:2,h:6,up:-1},T.COVER);
+  }
+  // The wall-mounted bridge spans the aisle. Leave space to walk around
+  // each line and a clear landing at the bottom of each flight.
+  const pitch={low:7,medium:5,high:4}[town.density];
+  const gap=w<10 ? 0 : 1;
+  for (const [a,c] of [[x+(deck?4:1),bay.x-gap],[bay.x+bay.w+gap,end-(paired?3:0)]]) {
+    const width=c-a;
+    if (width<1) continue;
+    for (let z=y+2;z+2<south;z+=pitch) {
+      const paint=(town.seed+z+a)>>>0;
+      const kind=b.kind==='warehouse' || width<2 ? 'stock' : width<4 ? 'tank' : 'press';
+      place(f.machines,{kind,x:a,y:z,w:kind==='tank'?2:width,h:2,paint:paint%3},T.RAMPART);
+    }
+  }
+}
+
+function industrialMap(town, rand, int, vehicles, warehouses) {
   const {width:W,height:H,tiles:g,type} = town;
   const era = baseEra(town.era), modern = MOTOR.includes(era) || era==='future';
-  const site = town.industrial = {modern, tanks:[], cargo:[], gantries:[], vehicles:[]};
+  const site = town.industrial = {modern, warehouses, tanks:[], cargo:[], gantries:[], vehicles:[]};
   const fill = (x,y,w,h,t) => {
     for (let r=y; r<y+h; r++) g[r].fill(t,x,x+w);
   };
@@ -840,8 +889,9 @@ function industrialMap(town, rand, int, vehicles) {
   }
   freightYard(town,site,rand,int,left,front,east-left-1,room,true);
   for (const b of town.buildings.filter(b=>b.kind==='warehouse' && b.y>=front)) {
+    const bay=worksBay(b);
     for (let x=b.x+1; x<b.x+b.w-1; x+=4) {
-      if (rand()>=vehicles) continue;
+      if (rand()>=vehicles || (warehouses && openWorks(b) && x>=bay.x && x<bay.x+bay.w)) continue;
       const y=b.y+b.h+1;
       site.vehicles.push({name:modern?'truck':'cart',x,y});
       fill(x,y,1,3,T.COVER);

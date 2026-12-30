@@ -25,6 +25,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Control | Choices | What it changes |
 |---|---|---|
 | Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Warehouses open | Off (default), On | Industrial complex only. Opens bays in production halls and larger warehouses |
 | Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases, harbors and industrial complexes |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
@@ -91,6 +92,10 @@ Choose [Industrial complex](http://localhost:8077/?setting=industrial&era=modern
 ![Factory halls, storage tanks and a gantry crane over the freight yard](images/industrial.jpg)
 
 **Population** controls cargo density. **Vehicles** controls the trucks at the loading docks. Older eras use carts, wooden vats and stacks of crates. **Crossroads** adds north and south exits. **Walled** replaces the fence with a solid perimeter. **Terrain** changes the surroundings. The complex has no waterways.
+
+Check **Warehouses open** to [walk into the production halls and larger warehouses](http://localhost:8077/?setting=industrial&warehouses=1&era=modern&view=3d&walk=1). Follow the yellow lane through either raised shutter to reach the opposite yard. In taller halls, stairs along the side walls lead to a catwalk above the lane. Leave **Roofs** on to see the high ceiling and lights, or turn it off for a cutaway.
+
+![A view through the open foundry from the road](images/industrial-open.jpg)
 
 ## Indoor factory
 
@@ -161,7 +166,7 @@ Setting **Vehicles** to 10% cuts more on top of any level.
 | Esc | Back to the overhead view |
 
 - Walls, water, trees, fences, cover and vehicles stop you.
-- With **Roofs** on you cannot enter intact buildings. With it off you can walk through doors and rooms. War-torn ruins are always open.
+- With **Roofs** on, intact buildings are closed except for the indoor factory and halls enabled by **Warehouses open**. With it off you can walk through doors and rooms. War-torn ruins are always open.
 - On a touch screen the view goes full screen: push the stick (bottom left) to move, drag anywhere else to look, **Leave walk** to get out.
 - A tile is about 2.3 m.
 
@@ -251,6 +256,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `quality` | `auto high medium low` |
 | `plants` | `auto lush simple off` |
 | `vehicles` | `1 0.5 0.1` |
+| `warehouses` | `1` opens industrial halls, `0` keeps them closed (default) |
 | `civic` | any of `church,court,police,fire` (empty for none) |
 | `neighborhoods` | `0` turns them off |
 

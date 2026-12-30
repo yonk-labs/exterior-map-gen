@@ -3,10 +3,10 @@
   const G = typeof module !== 'undefined' ? require('./town.js') : { T, WALKABLE };
   const R = 0.2, EYE = 0.72, SPEED = 2.6;
 
-  // With roofs on, intact houses are closed shells: there is nothing to see inside, so you can't enter.
+  // Roofed shells block entry. Furnished halls use their walls and equipment instead.
   function solid(town, x, y, roofs) {
     if (!G.WALKABLE.has(town.tiles[y]?.[x])) return true;
-    return roofs && town.buildings.some(b => !b.ruined && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+    return roofs && town.buildings.some(b => !b.ruined && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
   }
   const blocked = (town, x, z, roofs) =>
     [-R, R].some(i => [-R, R].some(j => solid(town, Math.floor(x + i), Math.floor(z + j), roofs)));
@@ -16,7 +16,8 @@
   // The same floor tile can have a deck overhead. Only the two stair ends
   // connect levels. Test the whole footprint so rails also stop diagonal cuts.
   function nextHeight(town, at, x, z, roofs) {
-    const f = town.factory;
+    const f = town.factory || (town.industrial?.warehouses && town.buildings.find(b =>
+      b.hall && x>=b.x && x<b.x+b.w && z>=b.y && z<b.y+b.h)?.hall);
     if (f) {
       for (const s of f.stairs) {
         if (x+R<=s.x || x-R>=s.x+s.w || z+R<=s.y || z-R>=s.y+s.h) continue;
@@ -48,6 +49,10 @@
     if (town.factory) {
       const s = town.factory.stairs[0];
       return { x:s.x+s.w/2, z:Math.min(town.factory.back-.6,s.y+s.h+4), yaw:Math.PI, height:0 };
+    }
+    if (town.industrial) {
+      const b = town.buildings.find(b=>b.hall && b.kind==='factory');
+      if (b) return {x:b.door[0]+.5,z:(town.height>>1)+1.75,yaw:Math.PI,pitch:.14,height:0};
     }
     if (town.harbor) {
       const p = town.harbor.piers[0];
@@ -180,7 +185,7 @@
         saved = { size: world.size, p: camera.position.clone(), t: controls.target.clone() };
       controls.enabled = false;
       camera.near = 0.12; camera.fov = 70; camera.updateProjectionMatrix();
-      if (!at || !free(town, at, at.x, at.z, roofs)) { at = spawn(town, roofs); pitch = 0; }
+      if (!at || !free(town, at, at.x, at.z, roofs)) { at = spawn(town, roofs); pitch = at.pitch || 0; }
       look();
     } else if (saved) {
       keys.clear();

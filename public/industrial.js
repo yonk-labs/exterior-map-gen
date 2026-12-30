@@ -221,7 +221,24 @@ const industry = (() => {
       }
     }
     for (const lift of site.gantries) gantry(k,lift);
-    if (town.industrial) storage(k,geo,town,roofs);
+    if (town.industrial) {
+      storage(k,geo,town,roofs);
+      for (const b of town.buildings) if (b.hall) {
+        factoryHall.works(k,geo,town,b,roofs);
+        if (roofs && b.kind==='factory') stacks(k,geo,b,site.modern,b.hall.ceiling+.12);
+      }
+    }
+  }
+
+  function stacks(k,geo,b,modern,base) {
+    for (const s of [-1,1]) {
+      const u=b.x+b.w*(.5+s*.26), v=b.y+1.45, n=s>0?6:8;
+      for (let j=0;j<n;j++)
+        k.tube(modern?'paint':'brick',modern?(j%2?white:red):'#b46c49',
+          [u,base+j,v],[u,base+1+j,v],.79-.04*j,.75-.04*j);
+      k.shape('paint',navy,geo.barrel,u,base+n,v,1.19,.26,1.19);
+      k.box('glow',red,u+.39,base+.14+n,v,.13,.19,.13);
+    }
   }
 
   // Sawtooth glazing, loading shutters and a pair of banded exhaust stacks.
@@ -252,14 +269,7 @@ const industry = (() => {
     }
     k.box('paint',trim,X,.01,front,3.5,2.39,.28);
     k.box(roof,'#c0bba9',X,.01,front+.15,3.12,2.18,.07);
-    for (const s of [-1,1]) {
-      const u=X+s*w*.26, v=z+1.45, n=s>0?6:8;
-      for (let j=0;j<n;j++)
-        k.tube(modern?'paint':'brick',modern?(j%2?white:red):'#b46c49',
-          [u,4+j,v],[u,5+j,v],.79-.04*j,.75-.04*j);
-      k.shape('paint',navy,geo.barrel,u,4+n,v,1.19,.26,1.19);
-      k.box('glow',red,u+.39,4.14+n,v,.13,.19,.13);
-    }
+    stacks(k,geo,b,modern,4);
     const key='works:'+b.name;
     const sign=panel(key,g=>{
       g.fillStyle=navy; g.fillRect(0,0,384,128);
