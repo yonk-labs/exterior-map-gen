@@ -18,6 +18,7 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/harbor.js` | Shared hull outlines, dock map, 3D harbor scenery, water and warehouses |
 | `public/factory.js` | Indoor hall, floor plan, catwalks and Walk-only upper walls and roof |
 | `public/industrial.js` | Factory halls, tank farm, freight symbols, shared container and gantry models, walk scenery |
+| `public/battlefield.js` | Contours, trenches, pillboxes, ruins and distant ridges |
 | `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |
 | `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
 | `public/elm.js` | Elm Street cottage palettes, porches and picket fences |

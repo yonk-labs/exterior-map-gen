@@ -87,6 +87,7 @@
 <script src="factory.js"></script>
 <script src="harbor.js"></script>
 <script src="military.js"></script>
+<script src="battlefield.js"></script>
 <script src="sports.js"></script>
 <script src="outdoor.js"></script>
 <script src="mainstreet.js"></script>
@@ -135,7 +136,7 @@ const civicBoxes = [...document.querySelectorAll('[name=civic]')];
 for (let n = 1; n <= 16; n++) players.add(new Option(n, n));
 
 for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [terrain, TERRAINS, 'woodland'], [water, WATERS, 'none'], [size, Object.keys(SIZE_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
-  const names = { harbor: 'Harbor / Dockyard', industrial: 'Industrial complex', factory: 'Indoor factory', camp: 'Military camp (FOB)', base: 'Military base', comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
+  const names = { harbor: 'Harbor / Dockyard', industrial: 'Industrial complex', factory: 'Indoor factory', camp: 'Military camp (FOB)', base: 'Military base', battlefield: 'Open battlefield', comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
   list.forEach(v => el.add(new Option(names[v] || v[0].toUpperCase() + v.slice(1), v)));
   el.value = value;
 }
@@ -183,8 +184,8 @@ function draw2d() {
   map.style.maxWidth = gridKind.value === 'off' ? '' : 'none'; // and shrinking to fit would undo it: scroll instead
   map.width = town.width * S; map.height = town.height * S;
   const comic = town.era in DRAWN, cars = comic && /comic|modern|future|fifties/.test(baseEra(town.era)) && town.setting !== 'alley';
-  const main = town.era === 'mainstreet' && !town.harbor && !town.industrial && !town.factory;
-  const drawn = comic && !printStyle && !town.factory ? comicFills(S, town.era) : {};
+  const main = town.era === 'mainstreet' && !town.harbor && !town.industrial && !town.factory && !town.battlefield;
+  const drawn = comic && !printStyle && !town.factory && !town.battlefield ? comicFills(S, town.era) : {};
   function ground(x, y, t) {
     tile(x, y, drawn[t] || colors[t]);
     if (main && drawn[t]) {
@@ -194,6 +195,7 @@ function draw2d() {
     }
   }
   if (town.factory) factoryHall.map(ctx,town,S);
+  else if (town.battlefield) battlefield.map(ctx,town,S);
   else town.tiles.forEach((row, y) => row.forEach((t, x) => {
     if (militaryTerrain.styles[town.terrain] && (t === T.GRASS || t === T.TREE))
       return militaryTerrain.mapTile(ctx, town, x, y, S, t === T.TREE);
@@ -230,7 +232,7 @@ function draw2d() {
   }));
   for (const p of town.parks || []) sports.map(ctx, p, town.era, S);
   if (main && !town.military) elm.map(ctx, town, S);
-  if (comic && !town.factory) { // inked lines where one kind of thing meets another
+  if (comic && !town.factory && !town.battlefield) { // inked lines where one kind of thing meets another
     const kind = t => t === T.WALL || t === T.DOOR || t === T.FLOOR ? 'building' : t === T.TREE || t === T.GRASS ? 'grass' : t === T.COVER ? 'cover' : t;
     ctx.beginPath();
     town.tiles.forEach((row, y) => row.forEach((t, x) => {
@@ -314,7 +316,7 @@ flashes.onchange = syncStorm;
 reducedMotion.addEventListener('change',syncStorm);
 document.addEventListener('visibilitychange',syncStorm);
 
-const mapCount = () => town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
+const mapCount = () => town.battlefield ? '2 pillboxes · 2 trench lines' : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
 let renderId = 0;
 async function render() {
   const id = ++renderId;
@@ -326,7 +328,8 @@ async function render() {
     plantsBox.hidden = exaggerateBox.hidden = true;
     roofsBox.hidden = !is3d || !walk.checked;
   }
-  roofLabel.textContent = town.factory ? 'Ceiling' : 'Roofs';
+  if (town.battlefield) exaggerateBox.hidden = true;
+  roofLabel.textContent = town.battlefield ? 'Pillbox roofs' : town.factory ? 'Ceiling' : 'Roofs';
   const count = mapCount();
   info.textContent = count + (view.value === 'tactical' ? ' · hover to see line of sight' : '');
   syncStorm();
@@ -347,7 +350,9 @@ async function render() {
     world.noir = printStyle;
     gridlines.lay(world, town, gridKind.value);
     walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
-    if (walk.checked) info.textContent = town.factory
+    if (walk.checked) info.textContent = town.battlefield
+      ? 'WASD or arrows · drag to look · enter pillboxes from behind · use the pale trench ramps · Esc to leave'
+      : town.factory
       ? 'Walk up the stairs · WASD or arrows to move · drag to look down · Esc to leave'
       : 'WASD or arrows to move · drag to look · Shift to run · Esc to leave';
   } catch (e) {
@@ -357,13 +362,14 @@ async function render() {
 }
 function rebuild() {
   town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, water: water.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
-  const special = !!(town.military || town.harbor || town.industrial);
+  const field = !!town.battlefield;
+  const special = !!(field || town.military || town.harbor || town.industrial);
   const factory = !!town.factory;
-  densityLabel.textContent = factory ? 'Machinery' : 'Population';
-  type.parentElement.hidden = condition.parentElement.hidden = vehicles.parentElement.hidden = factory;
+  densityLabel.textContent = field ? 'Damage' : factory ? 'Machinery' : 'Population';
+  type.parentElement.hidden = condition.parentElement.hidden = vehicles.parentElement.hidden = factory || field;
   warehousesBox.hidden = !town.industrial;
   terrainBox.hidden = !special;
-  waterBox.hidden = factory || !!(town.harbor || town.industrial);
+  waterBox.hidden = field || factory || !!(town.harbor || town.industrial);
   fleetLabel.textContent = town.harbor ? 'Vessels' : 'Vehicles';
   hoodsBox.hidden = civicBox.hidden = special || factory;
   next.textContent = factory ? 'New factory' : town.industrial ? 'New complex' : special ? 'New ' + town.setting : 'New town';

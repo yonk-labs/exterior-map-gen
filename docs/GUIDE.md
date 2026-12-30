@@ -24,9 +24,9 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Warehouses open | Off (default), On | Industrial complex only. Opens bays in production halls and larger warehouses |
-| Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases, harbors and industrial complexes |
+| Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases, battlefields, harbors and industrial complexes |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
@@ -106,6 +106,14 @@ Open [Indoor factory in Walk mode](http://localhost:8077/?setting=factory&era=mo
 | ![The production lines below the catwalk](images/factory-catwalk.jpg) | ![A raised garage door opens onto the loading yard](images/factory-bay.jpg) |
 
 Follow the yellow lines under the bridge to walk out through either raised garage door. **Machinery** changes how densely the floor is packed. The overhead view cuts away the roof. In Walk, **Ceiling** shows or hides the roof and its fixtures. On the 2D map, arrows point uphill and yellow rails outline the elevated route. Tactical sight lines use the ground floor.
+
+## Open battlefield
+
+[Walk onto the battlefield](http://localhost:8077/?setting=battlefield&view=3d&walk=1) or choose **Open battlefield** under **Setting**. Pick Woodland, Desert or Jungle. Increasing **Damage** adds more ruins and shell holes.
+
+In **3D**, turn on **Walk**. You start facing the rear door of Pillbox A. Walk straight in and look through the firing slit. Both pillboxes stay open with their roofs on. Turn off **Pillbox roofs** to inspect the floor plans from above.
+
+Take the pale ramps at either end of a trench or use the middle ramp facing the ruins. The timber sides block movement. Contour lines show high ground on the map. In **Tactical**, hover over a hilltop, a trench floor or a pillbox interior to compare sight lines.
 
 ## Military camps and bases
 
@@ -236,7 +244,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | Parameter | Values |
 |---|---|
 | `era` | `medieval castle japan west victorian fifties mainstreet nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
-| `setting` | `rural town downtown city street alley camp base harbor industrial factory` |
+| `setting` | `rural town downtown city street alley camp base battlefield harbor industrial factory` |
 | `terrain` | `woodland desert jungle` (military, harbor and industrial settings) |
 | `water` | `none river canals lake coast` |
 | `size` | `small standard large huge` |

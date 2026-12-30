@@ -1,12 +1,12 @@
 // Street-level walk mode. You collide with the same tile grid the game rules use.
 (() => {
-  const G = typeof module !== 'undefined' ? require('./town.js') : { T, WALKABLE };
+  const G = typeof module !== 'undefined' ? require('./town.js') : { T, WALKABLE, groundHeight };
   const R = 0.2, EYE = 0.72, SPEED = 2.6;
 
   // Roofed shells block entry. Furnished halls use their walls and equipment instead.
   function solid(town, x, y, roofs) {
     if (!G.WALKABLE.has(town.tiles[y]?.[x])) return true;
-    return roofs && town.buildings.some(b => !b.ruined && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+    return roofs && !town.battlefield && town.buildings.some(b => !b.ruined && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
   }
   const blocked = (town, x, z, roofs) =>
     [-R, R].some(i => [-R, R].some(j => solid(town, Math.floor(x + i), Math.floor(z + j), roofs)));
@@ -16,6 +16,14 @@
   // The same floor tile can have a deck overhead. Only the two stair ends
   // connect levels. Test the whole footprint so rails also stop diagonal cuts.
   function nextHeight(town, at, x, z, roofs) {
+    if (town.battlefield) {
+      if (blocked(town,x,z,roofs)) return null;
+      const height = G.groundHeight(town,x,z);
+      // The footprint must stay on the same side of a vertical trench wall.
+      for (const dx of [-R,R]) for (const dz of [-R,R])
+        if (Math.abs(G.groundHeight(town,x+dx,z+dz)-height)>.32) return null;
+      return height;
+    }
     const f = town.factory || (town.industrial?.warehouses && town.buildings.find(b =>
       b.hall && x>=b.x && x<b.x+b.w && z>=b.y && z<b.y+b.h)?.hall);
     if (f) {
@@ -46,6 +54,11 @@
 
   // The street tile nearest the middle, facing the longest clear view.
   function spawn(town, roofs) {
+    if (town.battlefield) {
+      const [x,y] = town.buildings.find(b=>b.kind==='pillbox').door;
+      const z = Math.min(town.height-1.5,y+5.5);
+      return {x:x+.5, z, yaw:Math.PI, height:G.groundHeight(town,x+.5,z)};
+    }
     if (town.factory) {
       const s = town.factory.stairs[0];
       return { x:s.x+s.w/2, z:Math.min(town.factory.back-.6,s.y+s.h+4), yaw:Math.PI, height:0 };

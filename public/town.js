@@ -78,6 +78,7 @@ const SETTINGS = {
   factory:  { indoor: true },
   camp:     { military: true },
   base:     { military: true },
+  battlefield: { battlefield: true },
   downtown: { grid: true, street: 2, bw: 14, bh: 14, lot: [5, 8], tall: 0.6, fill: { low: 0.55, medium: 0.8, high: 1 } },
   city:     { grid: true, street: 3, bw: 20, bh: 14, lot: [6, 10], tall: 1, fill: { low: 0.65, medium: 0.85, high: 1 } },
   // Long narrow battle maps: one corridor with buildings down both sides, fought from end to end.
@@ -158,6 +159,14 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
           else if (d <= radius + 1.2 && rand() < 0.18) g[r][c] = T.RUBBLE;
         }
     }
+  }
+
+  if (S.battlefield) {
+    const town = { seed, era, density, type:'village', setting, water:'none', size, condition:'wartorn',
+      terrain:TERRAINS.includes(terrain) ? terrain : 'woodland', width:W, height:H, lot:null, tiles:g, buildings:[] };
+    battlefieldMap(town, rand, int);
+    town.players = spread(g, town.spawns.A[0], 16);
+    return town;
   }
 
   if (S.indoor) {
@@ -1126,6 +1135,111 @@ function militaryMap(town, rand, int, vehicles, road) {
   town.spawns = { A: squad(H-2), B: squad(cy-1) };
 }
 
+// Two opposing lines, each with a rear-entry pillbox and three ways out of the trench.
+function battlefieldMap(town, rand, int) {
+  const { width:W, height:H, tiles:g, buildings } = town;
+  const depth = -.92, level = ['low','medium','high'].indexOf(town.density);
+  const heights = Array.from({length:H+1}, () => Array(W+1).fill(0));
+  const field = town.battlefield = { heights, trenches:{}, hills:[] };
+  const north = Math.round(H*.27), mid = W>>1;
+  town.spawns = {};
+  for (const side of [1,-1]) {
+    const row = y => side === 1 ? H-1-y : y;
+    const cx = Math.round(W*(side===1 ? .33 : .67)) + int(-2,2);
+    const rear = north-6, door = [cx,row(rear)];
+    const b = { kind:'pillbox', name:side===1?'Pillbox A':'Pillbox B', landmark:true,
+      x:cx-3, y:Math.min(row(rear),row(rear+4)), w:7, h:5, floors:1, door };
+    buildings.push(b);
+    for (let i=-3; i<=3; i++) for (let j=0; j<=4; j++) {
+      const flank = Math.abs(i)===3;
+      // COVER marks a firing slit. Solid below eye height, open to sight.
+      g[row(rear+j)][cx+i] = flank ? (j===2 ? T.COVER : T.WALL)
+        : j===0 ? (i===0 ? T.DOOR : T.WALL)
+        : j===4 ? (Math.abs(i)<=1 ? T.COVER : T.WALL) : T.FLOOR;
+    }
+    town.spawns[side===1?'A':'B'] = [-2,-1,1,2].map(i => [cx+i,row(rear-2)]);
+
+    // Each trench tile has its own NW, SW, SE, NE floor corners beneath the flat lip.
+    function dig(x,y,a=depth,b=depth,c=depth,d=depth) {
+      g[row(y)][x] = T.PATH;
+      field.trenches[row(y)*W+x] = side===1 ? [b,a,d,c] : [a,b,c,d];
+    }
+    const left = int(5,8), right = W-1-int(5,8);
+    const bend = [left+int(4,6), mid-int(4,6), mid+int(4,6), right-int(4,6)];
+    let y = north;
+    for (let x=left; x<=right; x++) {
+      dig(x,y);
+      if (bend.includes(x)) {
+        const target = y===north ? north+int(1,2) : north;
+        while (y!==target) { y+=Math.sign(target-y); dig(x,y); }
+      }
+    }
+    for (let i=0; i<2; i++) {
+      const a = i*depth/2, b = (i+1)*depth/2;
+      dig(left+i,north,a,a,b,b);
+      dig(right-i,north,b,b,a,a);
+      dig(mid,north+2-i,b,a,a,b);
+    }
+  }
+
+  // Leave a traversable apron around each broken shell, including on Small.
+  const count = 1+level+(W>=88 ? 1 : 0);
+  for (let n=0; n<count; n++) {
+    const w = int(5,7), h = int(5,7);
+    const x = Math.round(W*(.21+.58*(n+.5)/count)-w/2)+int(-1,1);
+    const y = Math.floor((H-h)/2)+int(-1,1);
+    const door = [x+(w>>1),y+h-1];
+    buildings.push({kind:'ruin', name:'Ruins', landmark:true, ruined:true, x,y,w,h,floors:1,door});
+    for (let j=0; j<h; j++) for (let i=0; i<w; i++) {
+      const edge = i===0 || j===0 || i===w-1 || j===h-1;
+      const breach = (j===0 && i===1) || (i===w-1 && j===h-2) || rand()<.26;
+      g[y+j][x+i] = !edge ? T.FLOOR : breach ? T.RUBBLE : T.WALL;
+    }
+    g[y][x+w-1] = g[y+1][x+w-1] = g[y][x+w-2] = T.WALL;
+    g[door[1]][door[0]] = T.DOOR;
+  }
+
+  // Broad flanking hills and lower ridges behind the lines. Cap the grade
+  // approaching foundations, the trench lips and the edge of the map.
+  for (const s of [-1,1]) {
+    const x = Math.round(W*(s<0 ? .13 : .87));
+    field.hills.push({x:x+int(-1,1), y:(H>>1)+int(-2,2), rx:W*.15, ry:H*.28, peak:int(26,35)/10},
+      {x:Math.round(W*(s<0 ? .24 : .76)), y:Math.round(H*(s<0 ? .12 : .88)), rx:W*.21, ry:H*.16, peak:int(17,26)/10});
+  }
+  for (let y=1; y<H; y++) for (let x=1; x<W; x++) {
+    if ([g[y][x],g[y-1][x],g[y][x-1],g[y-1][x-1]].some(t=>t!==T.GRASS)) continue;
+    for (const p of field.hills) {
+      const r2 = ((x-p.x)/p.rx)**2 + ((y-p.y)/p.ry)**2;
+      if (r2<1) heights[y][x] += p.peak*(1-r2)**2;
+    }
+    heights[y][x] = Math.round(heights[y][x]*100)/100;
+  }
+  for (const dir of [1,-1]) for (let y=dir>0?1:H-1; y>0 && y<H; y+=dir)
+    for (let x=dir>0?1:W-1; x>0 && x<W; x+=dir)
+      heights[y][x] = Math.min(heights[y][x], .48+Math.min(heights[y-dir][x], heights[y][x-dir]));
+
+  // Shell holes share the ground mesh. Keep trench entrances and foundations clear.
+  for (let i=0; i<W*H*(.006+level*.004); i++) {
+    const x=int(3,W-3), y=int(north-1,H-north+1);
+    if (g.slice(y-2,y+2).some(r=>r.slice(x-2,x+2).some(t=>t!==T.GRASS))) continue;
+    for (const r of [y-1,y]) for (const c of [x-1,x]) g[r][c]=T.CRATER;
+    heights[y][x] -= .28;
+  }
+}
+
+function fieldCorners(town,x,y) {
+  const {heights:h, trenches} = town.battlefield;
+  return trenches[y*town.width+x] || [h[y][x],h[y+1][x],h[y+1][x+1],h[y][x+1]];
+}
+
+// Interpolate the two rendered triangles on either side of the NW-SE diagonal.
+function groundHeight(town,x,y) {
+  if (!town.battlefield) return 0;
+  const i=Math.floor(x), j=Math.floor(y), u=x-i, v=y-j;
+  const [a,b,c,d]=fieldCorners(town,i,j);
+  return a*(1-Math.max(u,v)) + c*Math.min(u,v) + (u>v ? d*(u-v) : b*(v-u));
+}
+
 // Find recreation space after placement. Only grass and scattered trees are eligible.
 // Reserve existing starts, and use a summed-area table to check each rectangle in constant time.
 function sportsParks(town) {
@@ -1164,6 +1278,16 @@ function sportsParks(town) {
 // Bresenham line of sight. Endpoints are ordered so A sees B exactly when B sees A.
 function lineOfSight(town, ax, ay, bx, by) {
   if (by < ay || (by === ay && bx < ax)) [ax, ay, bx, by] = [bx, by, ax, ay];
+  if (town.battlefield) {
+    const eye = groundHeight(town,ax+.5,ay+.5)+.72, end = groundHeight(town,bx+.5,by+.5)+.72;
+    const steps = 4*Math.max(Math.abs(bx-ax),Math.abs(by-ay));
+    for (let i=1; i<steps; i++) {
+      const f=i/steps, x=ax+.5+(bx-ax)*f, y=ay+.5+(by-ay)*f;
+      const tile=town.tiles[Math.floor(y)][Math.floor(x)], ray=eye+(end-eye)*f;
+      if (groundHeight(town,x,y)>=ray || tile===T.WALL || (tile===T.COVER && (ray<.54 || ray>.91))) return false;
+    }
+    return true;
+  }
   const dx = Math.abs(bx - ax), dy = -Math.abs(by - ay), sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1;
   let x = ax, y = ay, err = dx + dy;
   while (x !== bx || y !== by) {
@@ -1176,4 +1300,4 @@ function lineOfSight(town, ax, ay, bx, by) {
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { DRAWN, baseEra, CIVIC, generate, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA };
+  module.exports = { DRAWN, baseEra, CIVIC, generate, lineOfSight, groundHeight, fieldCorners, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA };

@@ -49,10 +49,28 @@
   if (typeof module !== 'undefined') { module.exports = { cell, centre, count, label }; return; }
 
   // A see-through sheet just above the ground. kind 'off' removes it.
-  let sheet, made;
+  // Duplicate edge vertices where trench floors meet vertical banks.
+  function surface(THREE,town) {
+    const {width:w,height:h} = town;
+    if (!town.battlefield) return new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2).translate(w/2,0,h/2);
+    const positions=[], uv=[];
+    for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
+      const p=battlefield.corners(town,x,y);
+      for (const i of [0,1,2,0,2,3]) {
+        positions.push(...p[i]);
+        uv.push(p[i][0]/w,1-p[i][2]/h);
+      }
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    return geometry;
+  }
+  let sheet, made, relief;
   function lay(world, town, kind) {
     const key = kind === 'off' ? '' : `${kind} ${town.width}x${town.height}`;
-    if (made !== key) {
+    if (made !== key || relief !== town.battlefield) {
+      relief = town.battlefield;
       if (sheet) { world.scene.remove(sheet); sheet.geometry.dispose(); sheet.material.map.dispose(); sheet.material.dispose(); sheet = null; }
       made = key;
       if (key) {
@@ -60,9 +78,9 @@
         const canvas = Object.assign(document.createElement('canvas'), { width: town.width * s, height: town.height * s });
         draw(canvas.getContext('2d'), kind, town.width, town.height, s);
         const map = Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: world.renderer.capabilities.getMaxAnisotropy() });
-        sheet = new THREE.Mesh(new THREE.PlaneGeometry(town.width, town.height).rotateX(-Math.PI / 2),
+        sheet = new THREE.Mesh(surface(THREE,town),
           new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
-        sheet.position.set(town.width / 2, 0.06, town.height / 2);
+        sheet.position.y = .06;
         world.scene.add(sheet);
       }
     }

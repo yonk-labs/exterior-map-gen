@@ -32,6 +32,7 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `factory` | Hall and catwalk data for `setting: 'factory'`, described below |
 | `industrial` | Factory district data for `setting: 'industrial'`, described below |
 | `terrain` | Military, harbor and industrial maps only. One of `woodland` (default), `desert`, `jungle` |
+| `battlefield` | Ground and trench elevations for `setting: 'battlefield'` |
 | `military` | Compound data for `setting: 'camp'` or `setting: 'base'`, described below |
 | `lot` | `{ x, y, w, h }` of the car park, or `null` |
 
@@ -78,6 +79,14 @@ Pass `warehouses: true` to open intact factories and warehouses at least 12 tile
 | `cargo`, `gantries` | Same as the harbor fields above |
 | `vehicles` | Each `{name,x,y}` gives the north end of a 1 × 3 COVER rectangle for a truck or cart. The `vehicles` option sets the fraction of occupied bays |
 
+## Open battlefield
+
+`generate({ setting: 'battlefield', terrain: 'woodland' })` produces two opposing trench lines and open pillboxes. The map always uses `water: 'none'` and `condition: 'wartorn'`. The `density` setting controls damage. Buildings use `kind: 'pillbox'` or `kind: 'ruin'`. DOOR tiles are open. COVER tiles are firing slits that stop movement and allow sight at eye level.
+
+`battlefield.heights` is a grid of ground elevations in tile units, with `height + 1` rows and `width + 1` columns. Each `battlefield.hills` entry gives the original hill center, radii and peak before grading. PATH tiles form the trenches. Their floor corners override the ground at `battlefield.trenches[y * width + x]` in northwest, southwest, southeast, northeast order. A change in height across a tile marks a ramp. A discontinuity between tiles marks a retaining wall.
+
+Use `groundHeight(town, x, y)` from `town.js` for fractional positions inside the map. It interpolates each triangle across the northwest to southeast diagonal. `lineOfSight` checks terrain between the two tile centers at Walk eye height.
+
 ## Military maps
 
 Pass `terrain` to `generate` alongside `setting`, for example `generate({ setting: 'camp', terrain: 'desert', era: 'modern' })`. Changing terrain preserves the compound layout. The generator recalculates player starts for the available ground.
@@ -103,7 +112,7 @@ Both settings use the standard tile IDs. In the desert, GRASS represents open sa
 | 2 | PATH | yes | |
 | 3 | FLOOR | yes | |
 | 4 | WALL | | yes |
-| 5 | DOOR | yes | yes (counts as closed) |
+| 5 | DOOR | yes | yes, except on open battlefields |
 | 6 | TREE | | yes |
 | 7 | WATER | | |
 | 8 | BRIDGE | yes | |
@@ -115,7 +124,7 @@ Both settings use the standard tile IDs. In the desert, GRASS represents open sa
 | 14 | RUBBLE | yes | |
 | 15 | CRATER | yes | |
 
-`COVER` is a barrel, cart or vehicle. In 3D, vehicles are longer than one tile and walk mode stops you at the whole body; the tile data marks only the middle tile.
+In towns, `COVER` is a barrel, cart or vehicle. In 3D, vehicles are longer than one tile and walk mode stops you at the whole body; the tile data marks only the middle tile.
 
 ## Buildings
 

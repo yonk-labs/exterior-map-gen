@@ -187,13 +187,14 @@ function tufts(k, era, rand, x, z) {
   const count = dry ? (rand() < 0.25 ? 2 : 0) : 5;
   for (let i = 0; i < count; i++) {
     const px = x + rand(), pz = z + rand(), h = 0.08 + rand() * 0.14;
+    const base = k.ground ? k.ground(px,pz) : 0;
     const tint = dry ? '#b8a060' : era === 'future' ? '#70d0a8' : ['#6f9a38', '#86ac40', '#5c8830'][i % 3];
     for (let b = 0; b < 3; b++) {
       const a = rand() * Math.PI * 2, c = Math.cos(a) * 0.035, s = Math.sin(a) * 0.035;
-      k.tri('paint', tint, [px - c, 0, pz - s], [px + c, 0, pz + s], [px + s * 2.5, h, pz - c * 2.5]);
+      k.tri('paint', tint, [px - c, base, pz - s], [px + c, base, pz + s], [px + s * 2.5, base+h, pz - c * 2.5]);
     }
   }
-  if (!dry && rand() < 0.07)
+  if (!dry && !k.ground && rand() < 0.07)
     for (let i = 0; i < 4; i++)
       k.box('paint', ['#f4f0e0', '#f0d040', '#d870a0', '#8090e0'][Math.floor(x * 7 + z * 3) % 4], x + rand(), 0.07, z + rand(), 0.07, 0.06, 0.07);
 }

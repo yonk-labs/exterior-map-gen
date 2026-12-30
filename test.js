@@ -4,7 +4,7 @@ const walk = require('./public/walk');
 const { generate, baseEra, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, CIVIC } = require('./public/town');
 
 // Special maps have their own buildings and use the same movement rules.
-const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial && !SETTINGS[s].indoor);
+const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial && !SETTINGS[s].indoor && !SETTINGS[s].battlefield);
 const SEEDS = 1, mean = {}, floors = {};
 let runs = 0;
 const total = SEEDS * 2 * WATERS.length * Object.keys(SIZE_AREA).length * settlements.length * TYPES.length * Object.keys(ERAS).length * 3;
@@ -60,6 +60,67 @@ for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const sett
   walked++;
 }
 console.log(`ok: ${walked} walk starts`);
+
+// Battlefield: traverse the actual slopes, including the turns and all six ramps.
+{
+  const { groundHeight } = require('./public/town');
+  for (const size in SIZE_AREA) for (const density in DENSITY) for (const [seed,terrain] of TERRAINS.entries()) {
+    const options = {setting:'battlefield', size, density, terrain, seed, civic:'auto', water:'river'};
+    const town = generate(options), {tiles, width:W, height:H, battlefield:f} = town;
+    assert.deepStrictEqual(town,generate(options));
+    assert.equal(town.water,'none');
+    assert(town.buildings.some(b=>b.ruined && tiles[b.y].includes(T.RUBBLE)));
+    const pillboxes = town.buildings.filter(b=>b.kind==='pillbox');
+    assert.equal(pillboxes.length,2);
+    const start = walk.spawn(town,true);
+    assert.equal(start.x,pillboxes[0].door[0]+.5);
+    for (const b of pillboxes) for (const roofs of [true,false]) {
+      const [x,y] = b.door, dir = y===b.y ? 1 : -1;
+      const at = {x:x+.5,z:y+.5-3*dir,height:0};
+      for (let i=0;i<24;i++) assert(walk.move(town,at,at.x,at.z+.25*dir,roofs));
+      assert.equal(tiles[y+4*dir][x],T.COVER);
+      assert(!walk.free(town,at,at.x,at.z+.4*dir,roofs));
+      assert(lineOfSight(town,x,y-dir,x,y+5*dir)); // through door and front firing slit
+      assert(!lineOfSight(town,x+1,y-dir,x+1,y+2*dir)); // solid back wall
+      for (let i=0;i<24;i++) assert(walk.move(town,at,at.x,at.z-.25*dir,roofs));
+    }
+    const ramps = Object.keys(f.trenches).map(Number).filter(i=>Math.max(...f.trenches[i])===0);
+    assert.equal(ramps.length,6);
+    for (const i of ramps) {
+      const x=i%W,y=Math.floor(i/W), [a,b,,d]=f.trenches[i];
+      const dx=Math.sign(a-d), dz=Math.sign(a-b);
+      const at={x:x+.5-dx,z:y+.5-dz};
+      for (const dir of [1,-1]) for (let j=0;j<12;j++)
+        assert(walk.move(town,at,at.x+dx*dir/4,at.z+dz*dir/4,true));
+      assert(at.height>=0);
+    }
+    const cx=W>>1, ty=tiles.findIndex(row=>row[cx]===T.PATH);
+    const trench = {x:cx+.5,z:ty+.5};
+    assert(groundHeight(town,trench.x,trench.z)<-.72);
+    assert(!walk.free(town,trench,trench.x,trench.z-.4,true));
+    assert(!lineOfSight(town,cx,ty,cx,ty-5));
+    assert(lineOfSight(town,cx-2,ty,cx+2,ty));
+    const hill=f.hills[0];
+    assert(groundHeight(town,hill.x,hill.y)>1);
+    assert(!lineOfSight(town,1,hill.y,Math.round(W*.26),hill.y));
+    // Follow every reachable tile edge in running steps with roofs on.
+    const queue=[[Math.floor(start.x),Math.floor(start.z)]], seen=new Set([queue[0][1]*W+queue[0][0]]);
+    for (const [x,y] of queue) for (const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+      const key=(y+dz)*W+x+dx;
+      if (seen.has(key) || !WALKABLE.has(tiles[y+dz]?.[x+dx])) continue;
+      const at={x:x+.5,z:y+.5};
+      let steps=0;
+      while (steps<4 && walk.move(town,at,at.x+dx/4,at.z+dz/4,true)) steps++;
+      if (steps===4) {
+        assert.equal(at.height,groundHeight(town,at.x,at.z));
+        queue.push([x+dx,y+dz]);
+        seen.add(key);
+      }
+    }
+    assert.equal(seen.size,tiles.flat().filter(t=>WALKABLE.has(t)).length,JSON.stringify(options));
+  }
+  console.log('ok: battlefield hills, trenches, sight and open pillboxes');
+}
 
 // Factory: traverse both levels, including the same aisle above and below.
 for (const size in SIZE_AREA) for (const density in DENSITY) for (const seed of [0,7,19]) {
