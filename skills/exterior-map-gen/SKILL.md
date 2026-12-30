@@ -23,10 +23,11 @@ The same options give the same map, so save the options, not the tiles. **Export
 |---|---|
 | `era` | `medieval castle japan west victorian fifties nineties modern future` |
 | drawn eras | `comic` (1970s city), `comicmedieval comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning), `mainstreet` (1950s Maple Falls) |
-| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `battlefield` (hills, trenches, ruins and open pillboxes), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
+| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `battlefield` (trenches, towers, sandbags, ruins and open pillboxes), `forest jungle` (trails, huts, caves and outcrops), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
 | `type` | `village crossroads walled` (page label: Layout) |
 | `warehouses` | `true` to open industrial production halls and large warehouses, off by default. Use `warehouses=1` in a link |
 | `terrain` | `woodland desert jungle` (camp, base, battlefield, harbor and industrial) |
+| `flooding` | `dry mixed wet` (battlefield trench water) |
 | `water` | `none river canals lake coast` |
 | `size`, `density`, `condition` | `small standard large huge`, `low medium high`, `intact wartorn` |
 
@@ -44,6 +45,7 @@ Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=
 | Indoor factory and stairs | `factoryMap()` in `public/town.js`, `public/factory.js` and `public/walk.js` |
 | Industrial complex and cargo yards | `industrialMap()` and `freightYard()` in `public/town.js` and `public/industrial.js` |
 | Harbor | `harborMap()` in `public/town.js` and `public/harbor.js` |
+| Forest and Jungle | `wildernessMap()` in `public/town.js` with `public/wilderness.js` |
 | Open battlefield | `battlefieldMap()` and `groundHeight()` in `public/town.js` with `public/battlefield.js` |
 | Military compounds | `militaryMap()` in `public/town.js` with `public/military.js` and `public/terrain.js` |
 | Alley props | `public/alley.js` |

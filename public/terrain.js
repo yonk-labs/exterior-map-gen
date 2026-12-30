@@ -113,5 +113,11 @@ const militaryTerrain = (() => {
     }
     if (town.terrain === 'jungle' && !k.low) fronds(k,rand,X,.12,Z,.57,6);
   }
-  return { styles, shade, mapTile, draw };
+  return { styles, shade, mapTile, draw, fronds, obstacle };
 })();
+
+// Ground mesh and grid share the NW, SW, SE, NE winding and diagonal.
+function terrainCorners(town,x,y) {
+  const [a,b,c,d]=fieldCorners(town,x,y);
+  return [[x,a,y],[x,b,y+1],[x+1,c,y+1],[x+1,d,y]];
+}

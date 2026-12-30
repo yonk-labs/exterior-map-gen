@@ -79,6 +79,8 @@ const SETTINGS = {
   camp:     { military: true },
   base:     { military: true },
   battlefield: { battlefield: true },
+  forest:   { wilderness: true },
+  jungle:   { wilderness: true },
   downtown: { grid: true, street: 2, bw: 14, bh: 14, lot: [5, 8], tall: 0.6, fill: { low: 0.55, medium: 0.8, high: 1 } },
   city:     { grid: true, street: 3, bw: 20, bh: 14, lot: [6, 10], tall: 1, fill: { low: 0.65, medium: 0.85, high: 1 } },
   // Long narrow battle maps: one corridor with buildings down both sides, fought from end to end.
@@ -108,7 +110,7 @@ const CIVIC = {
 };
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 
-function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1, warehouses = false } = {}) {
+function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1, warehouses = false, flooding = 'dry' } = {}) {
   const S = SETTINGS[setting], strip = S.strip, area = SIZE_AREA[size];
   // In a strip the size is its length; how wide it is depends only on what runs down it.
   const W = Math.round((strip ? 112 : 72) * Math.sqrt(area));
@@ -161,11 +163,21 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     }
   }
 
+  if (S.wilderness) {
+    const town = { seed, era, density, type:'village', setting, water:'none', size, condition:'intact',
+      terrain:setting==='jungle'?'jungle':'woodland', width:W, height:H, lot:null, tiles:g, buildings:[] };
+    wildernessMap(town,rand,int);
+    town.players = spread(g,town.spawns.A[0],16);
+    return town;
+  }
+
   if (S.battlefield) {
-    const town = { seed, era, density, type:'village', setting, water:'none', size, condition:'wartorn',
+    const town = { seed, era, density, type:'village', setting, water, size, condition:'wartorn',
       terrain:TERRAINS.includes(terrain) ? terrain : 'woodland', width:W, height:H, lot:null, tiles:g, buildings:[] };
-    battlefieldMap(town, rand, int);
-    town.players = spread(g, town.spawns.A[0], 16);
+    battlefieldMap(town, rand, int, flooding);
+    const reserved = new Set();
+    g.forEach((row,y)=>row.forEach((t,x)=>{ if (t===T.PLAZA) reserved.add(y*W+x); }));
+    town.players = spread(g, town.spawns.A[0], 16, reserved);
     return town;
   }
 
@@ -1135,12 +1147,128 @@ function militaryMap(town, rand, int, vehicles, road) {
   town.spawns = { A: squad(H-2), B: squad(cy-1) };
 }
 
+// A loop through two rock tunnels with a woodland trail across the middle.
+// Stamp the clearings first so changes to tree density never close a doorway.
+function wildernessMap(town, rand, int) {
+  const { width:W, height:H, tiles:g, buildings, setting, density } = town;
+  const heights = Array.from({length:H+1},()=>Array(W+1).fill(0));
+  const woods = town.wilderness = { heights, outcrops:[] };
+  const centre = W>>1, mid = H>>1;
+  const clear = new Set();
+  function clearing(x,y,rx,ry) {
+    for (let j=y-ry; j<=y+ry; j++) for (let i=x-rx; i<=x+rx; i++)
+      if (((i-x)/rx)**2+((j-y)/ry)**2<=1) clear.add(j*W+i);
+  }
+
+  function shelter(name,kind,cx,cy,face) {
+    const cave = kind==='cave', r = cave ? 3 : 2;
+    const door = [cx,cy+r*face], x=cx-r, y=cy-r;
+    const b = { name,kind,landmark:true,x,y,w:r*2+1,h:r*2+1,floors:1,door };
+    clearing(cx,cy,r+3,r+2);
+    for (let j=-r;j<=r;j++) for (let i=-r;i<=r;i++) {
+      const edge = Math.max(Math.abs(i),Math.abs(j))===r;
+      // Taper the cave mouths and leave a broad chamber between them.
+      const shoulder = cave && Math.abs(i)===2 && Math.abs(j)===2;
+      g[cy+j][cx+i] = edge || shoulder ? T.WALL : T.FLOOR;
+    }
+    g[door[1]][cx]=T.DOOR;
+    if (cave) {
+      b.exit=[cx,cy-r*face];
+      g[b.exit[1]][cx]=T.DOOR;
+    }
+    buildings.push(b);
+    return b;
+  }
+
+  const north = shelter('Trail hut','hut',centre+int(-3,3),Math.round(H*.13),1);
+  const south = [.31,.69].map((p,i)=>shelter(i?'East hut':'West hut','hut',
+    Math.round(W*p)+int(-2,2),H-1-Math.round(H*.13)+int(-1,1),-1));
+  const caves = [.18,.82].map((p,i)=>shelter(i?'East cave':'West cave','cave',
+    Math.round(W*p)+int(-2,2),mid+int(-1,1),1));
+  const [sx,sy] = north.door;
+  const hub = [centre+int(-3,3),mid+int(-1,1)];
+  // Keep the bends on the approach side of the hut and cave walls.
+  function trail([x,y],[u,v],minY=1,maxY=H-2) {
+    const dx=u-x, dy=v-y, length=Math.hypot(dx,dy);
+    const bend = (rand()-.5)*Math.min(7,length*.34);
+    const stamp = (a,b)=>{
+      if (g[b][a]===T.GRASS) g[b][a]=T.PATH;
+      clearing(a,b,1,1);
+    };
+    let a=x, b=y;
+    stamp(a,b);
+    for (let i=1,n=Math.ceil(length*2); i<=n; i++) {
+      const t=i/n, wave=bend*Math.sin(t*Math.PI*2)/length;
+      const c=Math.round(x+dx*t-dy*wave), d=Math.max(minY,Math.min(maxY,Math.round(y+dy*t+dx*wave)));
+      while (a!==c) { a+=Math.sign(c-a); stamp(a,b); }
+      while (b!==d) { b+=Math.sign(d-b); stamp(a,b); }
+    }
+  }
+  const fork=[sx,sy+4];
+  for (let y=sy+1;y<=fork[1];y++) g[y][sx]=T.PATH;
+  clearing(...fork,4,3);
+  const lower = [centre,Math.min(H-Math.round(H*.24),...south.map(b=>b.door[1]-1))];
+  for (const [i,cave] of caves.entries()) {
+    const approach = [south[i].door[0],south[i].door[1]-2];
+    trail(fork,[cave.exit[0],cave.exit[1]-2],sy+1,cave.exit[1]-1);
+    trail([cave.door[0],cave.door[1]+2],approach,cave.door[1]+1,south[i].door[1]-1);
+    trail(approach,lower,1,south[i].door[1]-1);
+  }
+  trail(fork,hub);
+  trail(hub,lower);
+  // The trail through each cave must continue straight out of both mouths.
+  for (const b of buildings) for (const [x,y] of [b.door,b.exit].filter(Boolean))
+    for (const i of [1,2]) g[y+(y===b.y?-i:i)][x]=T.PATH;
+
+  const squad = ([x,y]) => {
+    clearing(x,y,3,2);
+    return [-2,-1,1,2].map(i=>[x+i,y]);
+  };
+  town.spawns = { A:squad(fork), B:squad(lower) };
+
+  // Keep a margin around rock clusters so their silhouettes read through the trees.
+  for (let i=0;i<100 && woods.outcrops.length<W*H/380;i++) {
+    const x=int(4,W-5), y=int(4,H-5), r=int(1,2);
+    const cells=[];
+    for (let j=-r;j<=r;j++) for (let a=-r;a<=r;a++)
+      if (a*a+j*j<=r*r && (a===0 || j===0 || rand()<.55)) cells.push([x+a,y+j]);
+    if (cells.some(([u,v])=>clear.has(v*W+u) || g[v][u]!==T.GRASS)) continue;
+    for (const [u,v] of cells) g[v][u]=T.RAMPART;
+    woods.outcrops.push({x,y,r});
+    clearing(x,y,r+2,r+2);
+  }
+
+  const thick = { low:.10, medium:.19, high:.29 }[density] + (setting==='jungle' ? .045 : 0);
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+    const edge = Math.min(x,y,W-1-x,H-1-y);
+    const grove = Math.sin(x*.47+y*.2+town.seed)+Math.cos(y*.59-x*.23);
+    if (!edge || (g[y][x]===T.GRASS && !clear.has(y*W+x) && rand()<thick*(1+.43*grove))) g[y][x]=T.TREE;
+  }
+  // Fill isolated pockets of grass. Trails, doors and interiors must all be connected.
+  const seen = new Set([fork[1]*W+fork[0]]), queue=[fork];
+  for (const [x,y] of queue) for (const [a,b] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]) {
+    if (!seen.has(b*W+a) && WALKABLE.has(g[b][a])) {
+      seen.add(b*W+a);
+      queue.push([a,b]);
+    }
+  }
+  for (let y=1;y<H;y++) for (let x=1;x<W;x++) {
+    if (g[y][x]===T.GRASS && !seen.has(y*W+x)) g[y][x]=T.TREE;
+    const distance = Math.min(...buildings.map(b=>Math.max(b.x-x,x-b.x-b.w,b.y-y,y-b.y-b.h)));
+    const slope = Math.min(x,y,W-x,H-y,distance-1,Math.hypot(x-sx,y-sy)-6);
+    if (slope<=0) continue;
+    const rise = 1+.52*Math.sin(.26*x+town.seed)+.54*Math.cos(.29*y+.14*x)+.4*Math.sin(.41*y-.16*x);
+    heights[y][x] = Math.round(Math.min(slope*.29,Math.max(0,rise))*100)/100;
+  }
+}
+
 // Two opposing lines, each with a rear-entry pillbox and three ways out of the trench.
-function battlefieldMap(town, rand, int) {
+function battlefieldMap(town, rand, int, flooding) {
   const { width:W, height:H, tiles:g, buildings } = town;
   const depth = -.92, level = ['low','medium','high'].indexOf(town.density);
   const heights = Array.from({length:H+1}, () => Array(W+1).fill(0));
-  const field = town.battlefield = { heights, trenches:{}, hills:[] };
+  const field = town.battlefield = { heights, trenches:{}, hills:[], towers:[], sandbags:[],
+    flooding:['mixed','wet'].includes(flooding) ? flooding : 'dry' };
   const north = Math.round(H*.27), mid = W>>1;
   town.spawns = {};
   for (const side of [1,-1]) {
@@ -1199,6 +1327,48 @@ function battlefieldMap(town, rand, int) {
     g[door[1]][door[0]] = T.DOOR;
   }
 
+  // Platforms and straight stair runs, with an unobstructed approach from the rear.
+  for (const up of [1,-1]) {
+    const x=Math.round(W*(up>0 ? .43 : .57))-1;
+    const y=up>0 ? north-4 : H-north+1;
+    const stairs={x:x+1,y:up>0 ? y-4 : y+3,w:1,h:4,up};
+    const tower={x,y,w:3,h:3,height:2.8,stairs};
+    field.towers.push(tower);
+    for (const r of [tower,stairs]) for (let j=r.y;j<r.y+r.h;j++)
+      g[j].fill(T.PLAZA,r.x,r.x+r.w);
+    // Low sandbag walls with a gap onto the deck stairs.
+    for (const d of [-1,1]) for (let i=2;i<5;i++) {
+      const a=x+1+d*i, b=y+1;
+      if (g[b][a]!==T.GRASS || buildings.some(p=>b>=p.y && b<p.y+p.h && Math.abs(p.door[0]-a)<5)) continue;
+      g[b][a]=T.COVER;
+      field.sandbags.push([a,b]);
+    }
+  }
+
+  // Waterways fit between the trench lines and the ruined buildings. A bridge
+  // always carries the middle ramp route, with alternate crossings on both flanks.
+  if (town.water==='river' || town.water==='canals') {
+    const river=town.water==='river';
+    const span=Math.max(1,Math.floor(H/2)-north-8);
+    const width=river ? Math.min(3,span) : 1;
+    const crossings=[Math.round(W*.19),mid,Math.round(W*.81)];
+    for (let x=0;x<W;x++) {
+      const meander=river ? Math.round((span-width)*(.5+.46*Math.sin(x*.19+town.seed))) : 0;
+      const start=north+3+meander;
+      const t=crossings.some(c=>x===c || x===c+1) ? T.BRIDGE : T.WATER;
+      for (let y=start;y<start+width;y++) {
+        g[y][x]=t;
+        if (!river) g[H-1-y][x]=t;
+      }
+    }
+  } else if (town.water==='lake') {
+    const rx=W*.072, ry=H*.115;
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++)
+      if (((x-W*.84)/rx)**2+((y-H*.5)/ry)**2<1+.09*Math.sin(x+y) && g[y][x]===T.GRASS) g[y][x]=T.WATER;
+  } else if (town.water==='coast') {
+    for (let y=0;y<H;y++) g[y].fill(T.WATER,0,2+Math.round(.5+.49*Math.sin(y*.39+town.seed)));
+  }
+
   // Broad flanking hills and lower ridges behind the lines. Cap the grade
   // approaching foundations, the trench lips and the edge of the map.
   for (const s of [-1,1]) {
@@ -1228,13 +1398,23 @@ function battlefieldMap(town, rand, int) {
 }
 
 function fieldCorners(town,x,y) {
-  const {heights:h, trenches} = town.battlefield;
-  return trenches[y*town.width+x] || [h[y][x],h[y+1][x],h[y+1][x+1],h[y][x+1]];
+  const {heights:h, trenches} = town.battlefield || town.wilderness;
+  if (town.battlefield && town.tiles[y][x]===T.PLAZA) {
+    const inRow=r=>y>=r.y && y<r.y+r.h;
+    const tower=town.battlefield.towers.find(t=>inRow(t) || inRow(t.stairs));
+    const s=tower.stairs;
+    if (inRow(tower)) return Array(4).fill(tower.height);
+    const step=tower.height/s.h;
+    const a=(s.up>0 ? y-s.y : s.y+s.h-y)*step;
+    const b=a+s.up*step;
+    return [a,b,b,a];
+  }
+  return trenches?.[y*town.width+x] || [h[y][x],h[y+1][x],h[y+1][x+1],h[y][x+1]];
 }
 
 // Interpolate the two rendered triangles on either side of the NW-SE diagonal.
 function groundHeight(town,x,y) {
-  if (!town.battlefield) return 0;
+  if (!town.battlefield && !town.wilderness) return 0;
   const i=Math.floor(x), j=Math.floor(y), u=x-i, v=y-j;
   const [a,b,c,d]=fieldCorners(town,i,j);
   return a*(1-Math.max(u,v)) + c*Math.min(u,v) + (u>v ? d*(u-v) : b*(v-u));
@@ -1278,13 +1458,18 @@ function sportsParks(town) {
 // Bresenham line of sight. Endpoints are ordered so A sees B exactly when B sees A.
 function lineOfSight(town, ax, ay, bx, by) {
   if (by < ay || (by === ay && bx < ax)) [ax, ay, bx, by] = [bx, by, ax, ay];
-  if (town.battlefield) {
+  if (town.battlefield || town.wilderness) {
     const eye = groundHeight(town,ax+.5,ay+.5)+.72, end = groundHeight(town,bx+.5,by+.5)+.72;
     const steps = 4*Math.max(Math.abs(bx-ax),Math.abs(by-ay));
     for (let i=1; i<steps; i++) {
       const f=i/steps, x=ax+.5+(bx-ax)*f, y=ay+.5+(by-ay)*f;
       const tile=town.tiles[Math.floor(y)][Math.floor(x)], ray=eye+(end-eye)*f;
-      if (groundHeight(town,x,y)>=ray || tile===T.WALL || (tile===T.COVER && (ray<.54 || ray>.91))) return false;
+      if (groundHeight(town,x,y)>=ray || tile===T.TREE || tile===T.RAMPART || tile===T.WALL) return false;
+      if (tile===T.COVER) {
+        if (ray<.54) return false;
+        const low=town.battlefield.sandbags.some(([u,v])=>u===Math.floor(x) && v===Math.floor(y));
+        if (!low && ray>.91 && ray<1.54) return false;
+      }
     }
     return true;
   }

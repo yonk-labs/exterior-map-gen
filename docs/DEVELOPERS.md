@@ -18,7 +18,8 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/harbor.js` | Shared hull outlines, dock map, 3D harbor scenery, water and warehouses |
 | `public/factory.js` | Indoor hall, floor plan, catwalks and Walk-only upper walls and roof |
 | `public/industrial.js` | Factory halls, tank farm, freight symbols, shared container and gantry models, walk scenery |
-| `public/battlefield.js` | Contours, trenches, pillboxes, ruins and distant ridges |
+| `public/battlefield.js` | Contours, trenches, water, towers, sandbags, pillboxes and ruins |
+| `public/wilderness.js` | Trees, rock outcrops, open huts and caves on the shared terrain mesh |
 | `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |
 | `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
 | `public/elm.js` | Elm Street cottage palettes, porches and picket fences |
@@ -48,6 +49,10 @@ Both `industrialMap` and modern `harborMap` use `freightYard` to place loads ins
 For `camp` and `base`, `militaryMap` in `town.js` lays out the compound and terrain. It shares the damage and player placement code with towns. The renderer uses `town.military` to distinguish vehicles, targets, crates and sandbags on COVER tiles.
 
 The generator uses its own seeded random numbers, so a seed repeats exactly. Adding or reordering a random call changes the town every seed gives.
+
+The Forest, Jungle and Open battlefield settings share `fieldCorners` and `groundHeight` in `town.js`. The grid, Walk camera and tactical visibility sample the same northwest to southeast diagonal. Each tower has a raised platform and a straight stair run. Walk follows the incline underneath the individual treads. A trench jump checks the landing tile first, then `advanceJump` moves the camera through a short arc.
+
+In `wildernessMap`, trails and clearings reserve open ground before rock and tree placement. A flood fill from the trail junction finds any isolated grass to fill in with trees. Tree density changes leave the buildings, paths and ground elevations in place.
 
 ## How 3D draws it
 

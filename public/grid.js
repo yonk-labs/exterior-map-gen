@@ -52,10 +52,10 @@
   // Duplicate edge vertices where trench floors meet vertical banks.
   function surface(THREE,town) {
     const {width:w,height:h} = town;
-    if (!town.battlefield) return new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2).translate(w/2,0,h/2);
+    if (!town.battlefield && !town.wilderness) return new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2).translate(w/2,0,h/2);
     const positions=[], uv=[];
     for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
-      const p=battlefield.corners(town,x,y);
+      const p=town.battlefield ? battlefield.gridCorners(town,x,y) : terrainCorners(town,x,y);
       for (const i of [0,1,2,0,2,3]) {
         positions.push(...p[i]);
         uv.push(p[i][0]/w,1-p[i][2]/h);
@@ -69,8 +69,9 @@
   let sheet, made, relief;
   function lay(world, town, kind) {
     const key = kind === 'off' ? '' : `${kind} ${town.width}x${town.height}`;
-    if (made !== key || relief !== town.battlefield) {
-      relief = town.battlefield;
+    const land = town.battlefield || town.wilderness;
+    if (made !== key || relief !== land) {
+      relief = land;
       if (sheet) { world.scene.remove(sheet); sheet.geometry.dispose(); sheet.material.map.dispose(); sheet.material.dispose(); sheet = null; }
       made = key;
       if (key) {

@@ -1,8 +1,7 @@
 // Both views use the same corner order as the walk surface, clockwise on the mesh.
 const battlefield = (() => {
-  const offsets = [[0,0],[0,1],[1,1],[1,0]];
   const sides = [[-1,0],[0,1],[1,0],[0,-1]];
-  const corners = (town,x,y) => fieldCorners(town,x,y).map((h,i)=>[x+offsets[i][0],h,y+offsets[i][1]]);
+  const waterLine = -.7, stepsPerTile = 4;
 
   // Trace half-tile contours across the same triangles used for hills in 3D.
   function contour(g,points) {
@@ -25,7 +24,7 @@ const battlefield = (() => {
     g.scale(S,S);
     g.beginPath();
     town.tiles.forEach((row,y)=>row.forEach((t,x)=>{
-      const [a,b,c,d] = corners(town,x,y);
+      const [a,b,c,d] = terrainCorners(town,x,y);
       const shade = militaryTerrain.shade(town.terrain,town.seed,x,y);
       box(palette[Math.floor(shade*palette.length)],x,y,1,1);
       const relief = (a[1]-c[1])*.45+(a[1]+c[1])*.055;
@@ -33,17 +32,25 @@ const battlefield = (() => {
         box(relief>0 ? `rgba(255,236,160,${relief})` : `rgba(43,40,22,${-relief})`,x,y,1,1);
         contour(g,[a,b,c]); contour(g,[a,c,d]);
       } else if (t===T.PATH) {
-        box('#483423',x,y,1,1);
+        const wet=flooded(town,y) && Math.min(a[1],c[1])<-.6;
+        box(wet?'#336579':'#483423',x,y,1,1);
         const along=row[x-1]===T.PATH || row[x+1]===T.PATH;
         const ramp = a[1]!==c[1];
         for (let i=0;i<4;i++) {
           const u=.06+i*.25;
-          box(ramp?'#e3c384':'#927150',x+(along?u:.17),y+(along?.17:u),along ? .16 : .66,along ? .66 : .16);
+          box(wet?'#68b1bf':ramp?'#e3c384':'#927150',x+(along?u:.17),y+(along?.17:u),along ? .16 : .66,along ? .66 : .16);
         }
         sides.forEach(([dx,dy])=>{
           if (town.tiles[y+dy][x+dx]===T.PATH || (ramp && (along ? dx : dy))) return;
           box('#35271e',x+.5+dx*.48-(dx ? .08 : .5),y+.5+dy*.48-(dy ? .08 : .5),dx ? .16 : 1,dy ? .16 : 1);
         });
+      } else if (t===T.WATER || t===T.BRIDGE) {
+        box(t===T.WATER?'#43839e':'#ae8053',x,y,1,1);
+        if (t===T.BRIDGE) for (let j=0;j<4;j++) box('#61462d',x,y+j*.25,1,.045);
+        else box('#74b5c3',x+.17,y+.32+.18*Math.sin(x*7+y*3),.46,.07);
+      } else if (t===T.PLAZA) {
+        box('#473d2c',x,y,1,1);
+        for (let j=0;j<4;j++) box('#d1a16a',x+.1,y+j*.25,.8,.16);
       } else if (t===T.WALL || t===T.COVER) {
         box('#343933',x,y,1,1);
         box('#606358',x+.06,y+.06,.88,.88);
@@ -65,12 +72,96 @@ const battlefield = (() => {
         g.fillStyle=c; g.beginPath(); g.arc(x+1,y+1,r,0,Math.PI*2); g.fill();
       }
     }));
+    for (const [x,y] of town.battlefield.sandbags) {
+      box('#58472c',x,y,1,1);
+      for (const i of [.06,.52]) for (const j of [.06,.52]) box('#d2b681',x+i,y+j,.41,.4);
+    }
+    for (const {x,y} of town.battlefield.towers) {
+      box('#493b2b',x,y,3,3); box('#a67849',x+.15,y+.15,2.7,2.7);
+      g.fillStyle='#fff3cb'; g.font='bold .82px system-ui'; g.textAlign='center'; g.textBaseline='middle';
+      g.fillText('Tower',x+1.5,y+1.5,2.7);
+    }
     g.restore();
+  }
+
+  function tower(k,t) {
+    const {x,y,height:h,stairs:s}=t, X=x+1.5, Z=y+1.5;
+    const wood='#90613e', trim='#4b4335', rail='#cba163';
+    // Boarded base, braced on all four faces. The stairs ascend from the rear.
+    k.box('planks','#926341',X,0,Z,2.96,h-.16,2.96);
+    k.box('boards','#c3925a',X,h-.16,Z,3.12,.16,3.12);
+    for (const i of [-1,1]) {
+      for (const j of [-1,1]) {
+        k.box('timber',trim,X+1.43*i,0,Z+1.43*j,.14,h+1.28,.14);
+        k.tube('timber',wood,[X+1.44*i,.13,Z+1.5*j],[X-1.44*i,h-.15,Z+1.5*j],.079,.079);
+        k.tube('timber',wood,[X+1.5*i,.13,Z+1.44*j],[X+1.5*i,h-.15,Z-1.44*j],.079,.079);
+      }
+      for (const v of [.23,.49]) {
+        k.box('timber',rail,X+1.44*i,h+v,Z,.08,.07,2.9);
+        k.box('timber',rail,X+i,h+v,Z-1.44*s.up,1,.07,.08);
+        k.box('timber',rail,X,h+v,Z+1.44*s.up,2.9,.07,.08);
+      }
+    }
+    const end=s.up>0?s.y:s.y+s.h;
+    const steps=s.h*stepsPerTile;
+    for (let i=0;i<steps;i++) {
+      const z=end+s.up*(i+.5)*s.h/steps;
+      k.box('timber',wood,X,0,z,1,h*(i+1)/steps-.05,s.h/steps);
+      k.box('boards',rail,X,h*(i+1)/steps-.05,z,1,.05,s.h/steps);
+    }
+    for (const d of [-1,1]) {
+      const a=X+d*.48;
+      for (let n=0;n<=4;n++) k.box('timber',trim,a,h*n/4,end+s.up*n,.09,.56,.09);
+      k.tube('timber',rail,[a,.56,end],[a,h+.56,end+s.up*s.h],.05,.05);
+    }
+    const corners=[[x-.3,y-.3],[x+3.3,y-.3],[x+3.3,y+3.3],[x-.3,y+3.3]];
+    corners.forEach(([u,v],i)=>{
+      const [a,b]=corners[(i+1)%4];
+      k.tri('corrugated','#64714f',[u,h+1.28,v],[a,h+1.28,b],[X,h+1.91,Z]);
+      k.tube('timber',trim,[u,h+1.27,v],[a,h+1.27,b],.061,.061);
+    });
+    k.tube('metal',trim,[X,h+1.87,Z],[X,h+3.23,Z],.04,.025);
+    k.box('paint',s.up<0?'#498dcc':'#bf4b34',X+.39,h+2.66,Z,.78,.51,.035);
+  }
+
+  function flooded(town,y) {
+    const mode=town.battlefield.flooding;
+    return mode==='wet' || (mode==='mixed' && y>=town.height/2);
+  }
+
+  // Float the grid above shallow water and the visible stair treads.
+  function gridCorners(town,x,y) {
+    const p=terrainCorners(town,x,y), tile=town.tiles[y][x];
+    if (tile===T.PATH && flooded(town,y))
+      for (const v of p) v[1]=Math.max(v[1],waterLine);
+    if (tile===T.PLAZA) {
+      const rise=Math.abs(p[0][1]-p[1][1])/stepsPerTile;
+      for (const v of p) v[1]+=rise;
+    }
+    return p;
+  }
+
+  function water(k,town,x,y,t) {
+    const X=x+.5,Z=y+.5;
+    k.quad('water','#4888a0',[x,-.2,y],[x,-.2,y+1],[x+1,-.2,y+1],[x+1,-.2,y]);
+    for (const [dx,dy] of sides) {
+      const other=town.tiles[y+dy]?.[x+dx];
+      if (other===T.BRIDGE || other===T.WATER || (x===0 && dx<0 && town.water==='coast')) continue;
+      k.box('soil','#897051',X+.5*dx,-.35,Z+.5*dy,dx ? .04 : 1,.35,dy ? .04 : 1);
+    }
+    if (t===T.BRIDGE) {
+      k.box('planks','#b18b5a',X,-.14,Z,1,.16,1);
+      for (const d of [-1,1]) if (town.tiles[y][x+d]===T.WATER)
+        k.box('timber','#705033',X+d*.44,-.3,Z,.1,.56,.1);
+    }
   }
 
   function trench(k,town,x,y,p) {
     const ramp = p[0][1]!==p[2][1];
     k.quad('boards',ramp?'#ffe0a1':'#b19274',...p);
+    // A shallow water table naturally intersects the rising ramp surface.
+    if (flooded(town,y) && Math.min(p[0][1],p[2][1])<waterLine)
+      k.quad('water','#508d99',...p.map(([u,,v])=>[u,waterLine,v]));
     sides.forEach(([dx,dy],i)=>{
       if (town.tiles[y+dy][x+dx]===T.PATH) return;
       const a=p[i], b=p[(i+1)%4];
@@ -173,7 +264,15 @@ const battlefield = (() => {
   }
 
   function tile(k,town,x,y,t,rand) {
-    const p=corners(town,x,y);
+    const p=terrainCorners(town,x,y);
+    if (t===T.PLAZA) return; // tower and stair treads supply this surface
+    if (t===T.WATER || t===T.BRIDGE) return water(k,town,x,y,t);
+    if (t===T.COVER && town.battlefield.sandbags.some(([a,b])=>x===a && y===b)) {
+      k.quad('soil','#927249',...p);
+      for (let j=0;j<3;j++) for (const d of [-.25,.25]) for (const s of [-.2,.2])
+        k.shape('soil',j%2?'#e4c38c':'#dac694',k.puff,x+.5+d+(j%2)*.07,.09+j*.17,y+.5+s,.63,.24,.51);
+      return;
+    }
     if (t===T.PATH) return trench(k,town,x,y,p);
     if (t===T.RUBBLE) {
       k.quad('rubble','#b7a794',...p);
@@ -211,6 +310,10 @@ const battlefield = (() => {
     const W=town.width, H=town.height;
     const mat=town.terrain==='desert'?'dirt':'grass';
     for (const [x,z,dx,dz,len] of [[0,0,1,0,W],[W,0,0,1,H],[W,H,-1,0,W],[0,H,0,-1,H]]) {
+      if (town.water==='coast' && dz===-1) {
+        k.quad('water','#4888a0',[0,-.2,H],[-240,-.2,H+240],[-240,-.2,-240],[0,-.2,0]);
+        continue;
+      }
       for (let i=0;i<len;i+=3) k.box('timber','#594737',x+dx*i,0,z+dz*i,.09,.86,.09);
       for (const h of [.29,.58,.78]) k.box('metal','#4e4942',x+dx*len/2,h,z+dz*len/2,dx*len+.02,.018,dz*len+.02);
       const edge = (i,d,h)=>[x+dx*(i*len+d*(2*i-1))+dz*d,h,z+dz*(i*len+d*(2*i-1))-dx*d];
@@ -234,5 +337,5 @@ const battlefield = (() => {
       }
     }
   }
-  return {map,tile,pillbox,crater,backdrop,corners};
+  return {map,tile,pillbox,tower,crater,backdrop,gridCorners};
 })();

@@ -31,7 +31,8 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `harbor` | Dockyard data for `setting: 'harbor'`, described below |
 | `factory` | Hall and catwalk data for `setting: 'factory'`, described below |
 | `industrial` | Factory district data for `setting: 'industrial'`, described below |
-| `terrain` | Military, harbor and industrial maps only. One of `woodland` (default), `desert`, `jungle` |
+| `terrain` | Military, battlefield, wilderness, harbor and industrial maps. One of `woodland` (default), `desert`, `jungle` |
+| `wilderness` | Terrain elevations and outcrops for Forest and Jungle |
 | `battlefield` | Ground and trench elevations for `setting: 'battlefield'` |
 | `military` | Compound data for `setting: 'camp'` or `setting: 'base'`, described below |
 | `lot` | `{ x, y, w, h }` of the car park, or `null` |
@@ -79,9 +80,19 @@ Pass `warehouses: true` to open intact factories and warehouses at least 12 tile
 | `cargo`, `gantries` | Same as the harbor fields above |
 | `vehicles` | Each `{name,x,y}` gives the north end of a 1 × 3 COVER rectangle for a truck or cart. The `vehicles` option sets the fraction of occupied bays |
 
+## Forest and Jungle
+
+Use `setting: 'forest'` or `setting: 'jungle'`. Both support `seed`, `size`, `era` and `density`. The setting picks woodland or tropical vegetation. These maps are intact and dry. The `density` option controls trees. PATH tiles mark the trails, TREE tiles represent trunks and RAMPART tiles represent rock outcrops. Both obstacles block movement and sight.
+
+All three huts and two caves have open DOOR tiles. The `kind` field is `hut` or `cave`. Each cave has a second opening in `exit`, an `[x,y]` tile opposite its `door`. The `wilderness.heights` grid uses the same corner format as the battlefield. The `wilderness.outcrops` list gives each patch center and radius as `{x,y,r}`. Use the tile grid for the exact outlines.
+
 ## Open battlefield
 
-`generate({ setting: 'battlefield', terrain: 'woodland' })` produces two opposing trench lines and open pillboxes. The map always uses `water: 'none'` and `condition: 'wartorn'`. The `density` setting controls damage. Buildings use `kind: 'pillbox'` or `kind: 'ruin'`. DOOR tiles are open. COVER tiles are firing slits that stop movement and allow sight at eye level.
+`generate({ setting: 'battlefield', terrain: 'woodland' })` produces two opposing trench lines and open pillboxes. The map always uses `condition: 'wartorn'` and accepts every `water` option. Rivers and canals have BRIDGE crossings. The `density` setting controls damage. Buildings use `kind: 'pillbox'` or `kind: 'ruin'`. DOOR tiles are open. COVER tiles are firing slits or sandbags. The `battlefield.sandbags` array lists the low barriers as `[x,y]` pairs.
+
+Pass `flooding` to set the shallow water independently of the map waterways. `battlefield.flooding` is `dry` by default, `mixed` for the southern line only or `wet` for both. The water surface sits at −0.7 tiles. Flooded trenches stay walkable.
+
+Each entry in `battlefield.towers` gives the deck rectangle `{x,y,w,h}`, its `height` in tiles and a `stairs` rectangle with row direction `up`. Both use PLAZA tiles. The deck is accessible only from the stairs.
 
 `battlefield.heights` is a grid of ground elevations in tile units, with `height + 1` rows and `width + 1` columns. Each `battlefield.hills` entry gives the original hill center, radii and peak before grading. PATH tiles form the trenches. Their floor corners override the ground at `battlefield.trenches[y * width + x]` in northwest, southwest, southeast, northeast order. A change in height across a tile marks a ramp. A discontinuity between tiles marks a retaining wall.
 
@@ -112,7 +123,7 @@ Both settings use the standard tile IDs. In the desert, GRASS represents open sa
 | 2 | PATH | yes | |
 | 3 | FLOOR | yes | |
 | 4 | WALL | | yes |
-| 5 | DOOR | yes | yes, except on open battlefields |
+| 5 | DOOR | yes | yes, except on battlefields and wilderness maps |
 | 6 | TREE | | yes |
 | 7 | WATER | | |
 | 8 | BRIDGE | yes | |

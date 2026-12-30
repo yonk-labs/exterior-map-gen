@@ -695,7 +695,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const traffic = VEHICLES[town.era] || VEHICLES[baseEra(town.era)];
   const fort = town.military, terrain = militaryTerrain.styles[town.terrain];
   const port = town.harbor, works = town.industrial, hall = town.factory, battle = town.battlefield;
-  const fleet = port || works || hall || battle ? [] : fort ? military.models(fort)
+  const woods = town.wilderness, land = battle || woods;
+  const fleet = port || works || hall || land ? [] : fort ? military.models(fort)
     : [...traffic, ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
   world.storm?.setActive(false);
   world.comic = town.era in DRAWN;
@@ -717,9 +718,9 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const era = baseEra(town.era), t = TEMPLATES[town.era] || TEMPLATES[era];
   const dark = light === 'night' || light === 'storm';
   const k = builder(THREE, materials, dark ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
-  const main = town.era === 'mainstreet' && !fort && !port && !works && !hall && !battle;
+  const main = town.era === 'mainstreet' && !fort && !port && !works && !hall && !land;
   const grassEra = town.terrain === 'desert' ? 'west' : town.terrain === 'jungle' ? 'modern'
-    : (battle || fort || port || works) && era === 'west' ? 'medieval' : era;
+    : (land || fort || port || works) && era === 'west' ? 'medieval' : era;
   const groundTint = terrain ? terrain.tint : grassEra === 'west' ? ['#c89c68', '#f4d8a0']
     : grassEra === 'future' ? ['#80c0a8', '#c0f0d8'] : ['#a8c480', '#f4f8c8'];
   const geo = {
@@ -731,7 +732,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     dome: new THREE.SphereGeometry(0.5, low ? 10 : 18, low ? 4 : 8, 0, Math.PI * 2, 0, Math.PI / 2),
   };
   k.puff = geo.leaves;
-  if (battle) k.ground = (x,z)=>groundHeight(town,x,z);
+  if (land) k.ground = (x,z)=>groundHeight(town,x,z);
   const at = (x, y) => town.tiles[y]?.[x];
   const noise = (x, y, n = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7 + town.seed) * 43758.5453; return v - Math.floor(v); };
   const built = ['downtown', 'city', 'alley'].includes(town.setting); // full height: fire escapes hang on it
@@ -746,14 +747,22 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   if (port || works) industry.draw(k,geo,town,roofsOn);
   if (fort) military.draw(k, geo, town, parked, parkBodies);
   for (const p of town.parks || []) sports.draw(k, p, town.era, parkBodies);
-  if (battle) {
-    for (const b of town.buildings) if (b.kind==='pillbox') battlefield.pillbox(k,town,b,roofsOn);
+  if (woods) wilderness.draw(k,town,roofsOn,rng);
+  if (land) {
+    for (const tower of battle?.towers || []) battlefield.tower(k,tower);
+    if (battle) for (const b of town.buildings) if (b.kind==='pillbox') battlefield.pillbox(k,town,b,roofsOn);
     for (const x of [0,town.width]) k.box('dirt','#7a6248',x,-1.5,town.height/2,.01,1.5,town.height);
     for (const z of [0,town.height]) k.box('dirt','#7a6248',town.width/2,-1.5,z,town.width,1.5,.01);
   }
   if (!hall) k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
   const openHalls = town.buildings.filter(b=>b.hall);
   if (!hall) town.tiles.forEach((row, y) => row.forEach((tile, x) => {
+    if (woods) {
+      if (tile===T.WALL || tile===T.DOOR || tile===T.FLOOR) return;
+      if (tile===T.PATH) return k.quad('dirt','#c59c6a',...terrainCorners(town,x,y));
+      if (tile===T.RAMPART) wilderness.rock(k,town,x,y,rng(x,y));
+      if (tile===T.TREE) wilderness.tree(k,town,x,y,rng(x,y));
+    }
     if (battle && tile!==T.GRASS && tile!==T.CRATER) return battlefield.tile(k,town,x,y,tile,rng(x,y));
     if (port && y >= port.shore) return; // dockyard.draw builds the basin and piers as a unit
     const X = x + 0.5, Z = y + 0.5;
@@ -825,20 +834,21 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
         const m = terrain ? militaryTerrain.shade(town.terrain, town.seed, i, j) : 0.5 + 0.25 * (Math.sin((i + town.seed) * 0.31) + Math.sin(j * 0.23 + i * 0.11)) + (noise(i, j, 9) - 0.5) * 0.3;
         const [lo, hi] = groundTint;
         const color = new THREE.Color(lo).lerp(new THREE.Color(hi), Math.max(0, Math.min(1, m)));
-        if (battle) {
-          const h = battle.heights[j][i];
-          const light = .23*(h-battle.heights[Math.min(j+1,town.height)][Math.min(i+1,town.width)]) + h*.09;
+        if (land) {
+          const h = land.heights[j][i];
+          const light = .23*(h-land.heights[Math.min(j+1,town.height)][Math.min(i+1,town.width)]) + h*.09;
           color.multiplyScalar(1+light);
         }
         return '#' + color.getHexString();
       };
       const c = [shade(x, y), shade(x, y + 1), shade(x + 1, y + 1), shade(x + 1, y)];
       const mat = terrain ? terrain.ground : grassEra === 'west' ? 'dirt' : 'grass';
-      const p = battle ? battlefield.corners(town,x,y) : [[x,0,y],[x,0,y+1],[x+1,0,y+1],[x+1,0,y]];
+      const p = land ? terrainCorners(town,x,y) : [[x,0,y],[x,0,y+1],[x+1,0,y+1],[x+1,0,y]];
       k.tri(mat, [c[0], c[1], c[2]], p[0],p[1],p[2]);
       k.tri(mat, [c[0], c[2], c[3]], p[0],p[2],p[3]);
       if (surface === T.GRASS && tile !== T.CRATER && tile !== T.TREE && tile !== T.RAMPART && !town.parks?.some(p => x >= p.x && x < p.x+p.w && y >= p.y && y < p.y+p.h)) tufts(k, grassEra, rng(x, y), x, y);
     }
+    if (woods) return;
     // Banks under anything bordering water.
     if (surface !== T.WATER && surface !== T.BRIDGE && nextTo(T.WATER)) k.box('stone', '#8a8478', X, -0.6, Z, 1, 0.59, 1);
 
@@ -945,7 +955,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     const name = traffic[Math.floor(noise(x, z, 5) * traffic.length)];
     if (parked.some(p => traffic.includes(p.name))) parked.push({ name, x, z, y: 0.06, turn });
   };
-  if (roofsOn && !battle) town.buildings.forEach((b, i) => {
+  if (roofsOn && !land) town.buildings.forEach((b, i) => {
     if (b.hall) return;
     if (b.ruined) return ruin(k, town, b, i);
     if (b.kind === 'factory') return industry.factory(k,geo,town,b,i,bendy);
@@ -964,9 +974,11 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   });
   world.group = k.build();
   world.backdrop = [];
-  if (works || port || hall || battle) {
+  if (works || port || hall || land) {
     const background = builder(THREE,materials,0,true);
-    if (battle) battlefield.backdrop(background,town,rng(2,4));
+    background.puff = geo.leaves;
+    if (woods) wilderness.backdrop(background,town,rng(2,4));
+    else if (battle) battlefield.backdrop(background,town,rng(2,4));
     else industry.backdrop(background,geo,town);
     if (hall) factoryHall.interior(background,town,roofsOn);
     world.backdrop = [...background.build().children];

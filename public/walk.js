@@ -6,7 +6,7 @@
   // Roofed shells block entry. Furnished halls use their walls and equipment instead.
   function solid(town, x, y, roofs) {
     if (!G.WALKABLE.has(town.tiles[y]?.[x])) return true;
-    return roofs && !town.battlefield && town.buildings.some(b => !b.ruined && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+    return roofs && !town.battlefield && !town.wilderness && town.buildings.some(b => !b.ruined && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
   }
   const blocked = (town, x, z, roofs) =>
     [-R, R].some(i => [-R, R].some(j => solid(town, Math.floor(x + i), Math.floor(z + j), roofs)));
@@ -16,10 +16,15 @@
   // The same floor tile can have a deck overhead. Only the two stair ends
   // connect levels. Test the whole footprint so rails also stop diagonal cuts.
   function nextHeight(town, at, x, z, roofs) {
-    if (town.battlefield) {
+    if (town.battlefield || town.wilderness) {
       if (blocked(town,x,z,roofs)) return null;
       const height = G.groundHeight(town,x,z);
-      // The footprint must stay on the same side of a vertical trench wall.
+      // Stop at the side rails even on the lowest stair.
+      for (const {stairs:s} of town.battlefield?.towers || []) {
+        if (z+R<=s.y || z-R>=s.y+s.h || x+R<=s.x || x-R>=s.x+s.w) continue;
+        if (x-R<s.x || x+R>s.x+s.w) return null;
+      }
+      // Keep the footprint on one side of a trench bank or tower edge.
       for (const dx of [-R,R]) for (const dz of [-R,R])
         if (Math.abs(G.groundHeight(town,x+dx,z+dz)-height)>.32) return null;
       return height;
@@ -52,8 +57,43 @@
     return true;
   }
 
+  // Jump one trench bank in the direction of travel (or view when stationary).
+  // Choose the landing before takeoff so a vault cannot bypass cover or water.
+  function jump(town,at,dx,dz) {
+    if (!town.battlefield || at.jump) return false;
+    const i=Math.floor(at.x), j=Math.floor(at.z);
+    const inside=town.tiles[j][i]===G.T.PATH;
+    const dot=([a,b])=>dx*a+dz*b;
+    const directions=[[1,0],[-1,0],[0,1],[0,-1]].sort((a,b)=>dot(b)-dot(a));
+    for (const dir of directions) {
+      if (dot(dir)<.45*Math.hypot(dx,dz)) break;
+      const [a,b]=dir, tile=town.tiles[j+b]?.[i+a];
+      if ((tile===G.T.PATH)===inside || !G.WALKABLE.has(tile) || tile===G.T.PLAZA || tile===G.T.DOOR) continue;
+      const x=a ? i+a+.5 : at.x, z=b ? j+b+.5 : at.z;
+      const height=nextHeight(town,at,x,z,true);
+      if (height===null || Math.abs(height-at.height)>1.35) continue;
+      at.jump={x:at.x,z:at.z,h:at.height,dx:x-at.x,dz:z-at.z,rise:height-at.height,time:0};
+      return true;
+    }
+    return false;
+  }
+
+  function advanceJump(at,dt) {
+    const p=at.jump, t=Math.min(1,(p.time+=dt)/.52);
+    // Rise first when climbing out, clear the lip first when jumping in.
+    const u=p.rise>.3 ? t*t : p.rise<-.3 ? t*(2-t) : t;
+    at.x=p.x+p.dx*u;
+    at.z=p.z+p.dz*u;
+    at.height=p.h+t*p.rise+3.4*t*(1-t);
+    if (t===1) delete at.jump;
+  }
+
   // The street tile nearest the middle, facing the longest clear view.
   function spawn(town, roofs) {
+    if (town.wilderness) {
+      const [x,y] = town.buildings[0].door, z=y+4.5;
+      return {x:x+.5,z,yaw:Math.PI,pitch:.09,height:G.groundHeight(town,x+.5,z)};
+    }
     if (town.battlefield) {
       const [x,y] = town.buildings.find(b=>b.kind==='pillbox').door;
       const z = Math.min(town.height-1.5,y+5.5);
@@ -88,10 +128,10 @@
     return { x: best.x, z: best.z, yaw };
   }
 
-  if (typeof module !== 'undefined') { module.exports = { solid, blocked, spawn, free, move }; return; }
+  if (typeof module !== 'undefined') { module.exports = { solid, blocked, spawn, free, move, jump, advanceJump }; return; }
 
   const stick = { x: 0, y: 0 }; // touch thumb stick, -1..1
-  let pad, knob, leave;
+  let pad, knob, leave, leap;
   const keys = new Set(), MOVES = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   let world, town, roofs, el, at, saved, pitch = 0, last = 0, hooked = false;
   const live = () => saved && !el.hidden;
@@ -103,18 +143,32 @@
     world.draw();
   }
 
-  // Runs only while a movement key is held.
+  const held = (...k) => k.some(n => keys.has(n)) ? 1 : 0;
+  function direction() {
+    const f = held('w','arrowup')-held('s','arrowdown')-stick.y, s = held('d')-held('a')+stick.x;
+    const sin=Math.sin(at.yaw), cos=Math.cos(at.yaw);
+    return [sin*f-cos*s,cos*f+sin*s];
+  }
+  function takeoff() {
+    const idle=!moving();
+    let [dx,dz]=direction();
+    if (Math.hypot(dx,dz)<.1) { dx=Math.sin(at.yaw); dz=Math.cos(at.yaw); }
+    if (jump(town,at,dx,dz) && idle) requestAnimationFrame(step);
+  }
+
+  // Keep stepping through the landing even after the key is released.
   function step(now) {
     if (!live() || !moving()) { last = 0; return; }
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
     last = now;
-    const held = (...k) => k.some(n => keys.has(n)) ? 1 : 0;
     at.yaw += (held('arrowleft') - held('arrowright')) * 2 * dt;
-    const f = held('w', 'arrowup') - held('s', 'arrowdown') - stick.y, s = held('d') - held('a') + stick.x;
-    const v = SPEED * (held('shift') ? 2 : 1) * dt / Math.max(1, Math.hypot(f, s)); // a half-pushed stick walks slowly
-    const dx = (Math.sin(at.yaw) * f - Math.cos(at.yaw) * s) * v, dz = (Math.cos(at.yaw) * f + Math.sin(at.yaw) * s) * v;
-    move(town, at, at.x + dx, at.z, roofs); // one axis at a time, so you slide along walls
-    move(town, at, at.x, at.z + dz, roofs);
+    if (at.jump) advanceJump(at,dt);
+    else {
+      const [dx,dz]=direction();
+      const v = SPEED * (held('shift') ? 2 : 1) * dt / Math.max(1,Math.hypot(dx,dz));
+      move(town,at,at.x+dx*v,at.z,roofs);
+      move(town,at,at.x,at.z+dz*v,roofs);
+    }
     look();
     requestAnimationFrame(step);
   }
@@ -125,6 +179,11 @@
       const k = e.key.toLowerCase();
       if (!live() || e.ctrlKey || e.metaKey || e.altKey || /SELECT|TEXTAREA/.test(e.target.tagName) || e.target.type === 'number') return;
       if (k === 'escape') return exit();
+      if (k===' ' && town.battlefield && !/BUTTON|INPUT/.test(e.target.tagName)) {
+        e.preventDefault();
+        if (!e.repeat) takeoff();
+        return;
+      }
       if (!MOVES.includes(k)) return;
       e.preventDefault();
       const idle = !moving();
@@ -152,14 +211,16 @@
     touchControls(exit);
   }
 
-  const moving = () => keys.size || stick.x || stick.y;
+  const moving = () => at?.jump || keys.size || stick.x || stick.y;
 
   // A thumb stick and an exit button, shown only while walking on a touch screen.
   function touchControls(exit) {
     pad = Object.assign(document.createElement('div'), { id: 'stick', hidden: true });
     knob = pad.appendChild(document.createElement('i'));
     leave = Object.assign(document.createElement('button'), { id: 'leave', textContent: 'Leave walk', hidden: true, onclick: exit });
-    el.append(pad, leave);
+    leap = Object.assign(document.createElement('button'), { id:'leap', hidden:true, textContent:'Jump' });
+    leap.onpointerdown = e => { e.preventDefault(); takeoff(); };
+    el.append(pad,leave,leap);
     let id;
     const push = e => {
       const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1;
@@ -179,6 +240,7 @@
   function touchUI(on) {
     const show = on && matchMedia('(pointer: coarse)').matches;
     pad.hidden = leave.hidden = !show;
+    leap.hidden = !show || !town.battlefield;
     document.body.classList.toggle('touchwalk', show);
     if (!show) release();
   }
@@ -198,7 +260,8 @@
         saved = { size: world.size, p: camera.position.clone(), t: controls.target.clone() };
       controls.enabled = false;
       camera.near = 0.12; camera.fov = 70; camera.updateProjectionMatrix();
-      if (!at || !free(town, at, at.x, at.z, roofs)) { at = spawn(town, roofs); pitch = at.pitch || 0; }
+      if (!at || (!at.jump && !free(town, at, at.x, at.z, roofs))) { at = spawn(town, roofs); pitch = at.pitch || 0; }
+      if (at.jump) advanceJump(at,1);
       look();
     } else if (saved) {
       keys.clear();

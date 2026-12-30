@@ -4,7 +4,7 @@ const walk = require('./public/walk');
 const { generate, baseEra, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, CIVIC } = require('./public/town');
 
 // Special maps have their own buildings and use the same movement rules.
-const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial && !SETTINGS[s].indoor && !SETTINGS[s].battlefield);
+const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial && !SETTINGS[s].indoor && !SETTINGS[s].battlefield && !SETTINGS[s].wilderness);
 const SEEDS = 1, mean = {}, floors = {};
 let runs = 0;
 const total = SEEDS * 2 * WATERS.length * Object.keys(SIZE_AREA).length * settlements.length * TYPES.length * Object.keys(ERAS).length * 3;
@@ -61,11 +61,84 @@ for (const era of Object.keys(ERAS)) for (const water of WATERS) for (const sett
 }
 console.log(`ok: ${walked} walk starts`);
 
+// Follow every reachable tile edge in running steps with roofs on. This catches
+// broken stairs and abrupt changes in height that a tile flood fill cannot detect.
+function checkWalkRoutes(town,id,allowed=WALKABLE) {
+  const {tiles,width:W}=town, start=walk.spawn(town,true);
+  const {groundHeight}=require('./public/town');
+  const queue=[[Math.floor(start.x),Math.floor(start.z)]], seen=new Set([queue[0][1]*W+queue[0][0]]);
+  for (const [x,y] of queue) for (const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+    const key=(y+dz)*W+x+dx;
+    if (seen.has(key) || !allowed.has(tiles[y+dz]?.[x+dx])) continue;
+    const at={x:x+.5,z:y+.5};
+    let steps=0;
+    while (steps<4 && walk.move(town,at,at.x+dx/4,at.z+dz/4,true)) steps++;
+    if (steps===4) {
+      assert.equal(at.height,groundHeight(town,at.x,at.z));
+      queue.push([x+dx,y+dz]);
+      seen.add(key);
+    }
+  }
+  assert.equal(seen.size,tiles.flat().filter(t=>allowed.has(t)).length,id);
+  return seen;
+}
+
+// Woodland and jungle: the same seed keeps paths and clearings at every tree density.
+{
+  const { groundHeight } = require('./public/town');
+  let checked=0;
+  for (const setting of ['forest','jungle']) for (const size in SIZE_AREA) for (const seed of [0,7,31,52]) {
+    let previous;
+    for (const density in DENSITY) {
+      const options={setting,seed,size,density,water:'lake',civic:'auto',condition:'wartorn'};
+      const town=generate(options), {buildings,tiles,width:W,spawns,wilderness}=town;
+      const id=JSON.stringify(options);
+      assert.deepStrictEqual(town,generate(options),id);
+      assert.equal(buildings.filter(b=>b.kind==='hut').length,3,id);
+      assert.equal(buildings.filter(b=>b.kind==='cave').length,2,id);
+      assert(wilderness.outcrops.length && wilderness.outcrops.every(({x,y})=>tiles[y][x]===T.RAMPART),id);
+      assert(Math.max(...wilderness.heights.flat())>1,id);
+      if (previous) {
+        assert.deepStrictEqual(previous.buildings,buildings,id);
+        assert.deepStrictEqual(previous.wilderness,wilderness,id);
+        assert(tiles.flat().filter(t=>t===T.TREE).length>previous.tiles.flat().filter(t=>t===T.TREE).length,id);
+      }
+      previous=town;
+      const at=walk.spawn(town,true);
+      assert.equal(at.height,groundHeight(town,at.x,at.z));
+      assert(!walk.blocked(town,at.x,at.z,true),id);
+      const seen=checkWalkRoutes(town,id);
+      // Even without crossing grass the marked loop visits every shelter.
+      checkWalkRoutes(town,id,new Set([T.PATH,T.DOOR,T.FLOOR]));
+      for (const [x,y] of [...spawns.A,...spawns.B,...town.players]) assert(seen.has(y*W+x),id);
+      for (const b of buildings) {
+        const [x,y]=b.door, d=y===b.y?1:-1;
+        assert.equal(tiles[y][x],T.DOOR,id);
+        assert(lineOfSight(town,x,y-d,x,y+d),id);
+        assert(!lineOfSight(town,x-1,y-d,x-1,y+d),id);
+        if (b.exit) assert.equal(tiles[b.exit[1]][b.exit[0]],T.DOOR,id);
+        for (const roofs of [true,false]) {
+          const pos={x:x+.5,z:y+.5-2*d};
+          const steps=(b.exit?b.h+3:5)*4;
+          for (const dir of [1,-1]) for (let j=0;j<steps;j++)
+            assert(walk.move(town,pos,pos.x,pos.z+dir*d/4,roofs),id);
+        }
+      }
+      for (const t of [T.TREE,T.RAMPART]) {
+        const y=tiles.findIndex(r=>r.includes(t)), x=tiles[y].indexOf(t);
+        assert(walk.solid(town,x,y,false),id);
+      }
+      checked++;
+    }
+  }
+  console.log(`ok: ${checked} forests and jungles with connected paths, open huts and cave tunnels`);
+}
+
 // Battlefield: traverse the actual slopes, including the turns and all six ramps.
 {
   const { groundHeight } = require('./public/town');
   for (const size in SIZE_AREA) for (const density in DENSITY) for (const [seed,terrain] of TERRAINS.entries()) {
-    const options = {setting:'battlefield', size, density, terrain, seed, civic:'auto', water:'river'};
+    const options = {setting:'battlefield', size, density, terrain, seed, civic:'auto'};
     const town = generate(options), {tiles, width:W, height:H, battlefield:f} = town;
     assert.deepStrictEqual(town,generate(options));
     assert.equal(town.water,'none');
@@ -103,23 +176,52 @@ console.log(`ok: ${walked} walk starts`);
     const hill=f.hills[0];
     assert(groundHeight(town,hill.x,hill.y)>1);
     assert(!lineOfSight(town,1,hill.y,Math.round(W*.26),hill.y));
-    // Follow every reachable tile edge in running steps with roofs on.
-    const queue=[[Math.floor(start.x),Math.floor(start.z)]], seen=new Set([queue[0][1]*W+queue[0][0]]);
-    for (const [x,y] of queue) for (const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
-      const key=(y+dz)*W+x+dx;
-      if (seen.has(key) || !WALKABLE.has(tiles[y+dz]?.[x+dx])) continue;
-      const at={x:x+.5,z:y+.5};
-      let steps=0;
-      while (steps<4 && walk.move(town,at,at.x+dx/4,at.z+dz/4,true)) steps++;
-      if (steps===4) {
-        assert.equal(at.height,groundHeight(town,at.x,at.z));
-        queue.push([x+dx,y+dz]);
-        seen.add(key);
-      }
-    }
-    assert.equal(seen.size,tiles.flat().filter(t=>WALKABLE.has(t)).length,JSON.stringify(options));
+    checkWalkRoutes(town,JSON.stringify(options));
   }
   console.log('ok: battlefield hills, trenches, sight and open pillboxes');
+}
+
+// Vary the waterways independently of trench flooding. Walk every tower stair
+// and jump both ways across a bank, including when the trench is flooded.
+{
+  const { groundHeight } = require('./public/town');
+  for (const size in SIZE_AREA) for (const water of WATERS) for (const flooding of ['dry','mixed','wet']) {
+    const options={setting:'battlefield',size,water,flooding,seed:7};
+    const town=generate(options), {tiles,width:W,battlefield:f}=town;
+    const id=JSON.stringify(options);
+    assert.equal(town.water,water);
+    assert.equal(f.flooding,flooding);
+    assert.equal(tiles.some(r=>r.includes(T.WATER)),water!=='none',id);
+    assert.equal(tiles.some(r=>r.includes(T.BRIDGE)),['river','canals'].includes(water),id);
+    assert(f.sandbags.length>0);
+    for (const [x,y] of f.sandbags) assert(walk.solid(town,x,y,false),id);
+    assert.equal(f.towers.length,2);
+    for (const tower of f.towers) {
+      const s=tower.stairs, z=s.up>0?s.y-.5:s.y+s.h+.5;
+      const at={x:s.x+.5,z,height:0};
+      for (let i=0;i<24;i++) assert(walk.move(town,at,at.x,at.z+s.up/4,true),id);
+      assert.equal(at.height,tower.height);
+      assert(!walk.free(town,at,at.x+1.4,at.z,true));
+      for (let i=0;i<24;i++) assert(walk.move(town,at,at.x,at.z-s.up/4,true),id);
+      assert.equal(at.height,groundHeight(town,at.x,z));
+      assert.equal(at.z,z);
+    }
+    const x=(W>>1)-1.5, y=tiles.findLastIndex(r=>r[Math.floor(x)]===T.PATH);
+    const at={x,z:y+1.5,height:groundHeight(town,x,y+1.5)};
+    assert(!walk.free(town,at,x,y+1.1,true));
+    for (const d of [-1,1]) {
+      assert(walk.jump(town,at,0,d),id);
+      assert(!walk.jump(town,at,0,d),id);
+      walk.advanceJump(at,.26);
+      assert(at.height>0);
+      walk.advanceJump(at,.26);
+      assert(!at.jump);
+      assert.equal(at.z,y+(d<0 ? .5 : 1.5));
+      assert(Math.abs(at.height-groundHeight(town,at.x,at.z))<1e-8);
+    }
+    checkWalkRoutes(town,id);
+  }
+  console.log('ok: battlefield jumps, water, sandbags and observation towers');
 }
 
 // Factory: traverse both levels, including the same aisle above and below.

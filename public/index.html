@@ -19,6 +19,7 @@
   body.touchwalk #view3d { position: fixed; inset: 0; z-index: 1; }
   #stick { position: absolute; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%; background: #0006; border: 2px solid #fff6; touch-action: none; z-index: 2; }
   #stick i { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%; background: #fffb; }
+  #leap { position: absolute; right: 24px; bottom: 40px; padding: 18px 22px; border-radius: 28px; z-index: 2; font-size: 17px; touch-action: none; }
   #leave { position: absolute; right: 12px; top: 12px; z-index: 2; font: 16px system-ui; padding: 10px 16px; }
   input[type=number] { width: 80px; }
   [hidden] { display: none !important; }
@@ -28,6 +29,7 @@
   <label id="warehousesBox" hidden><input type="checkbox" id="warehouses"> Warehouses open</label>
   <label id="terrainBox" hidden>Terrain <select id="terrain"></select></label>
   <label id="waterBox">Water <select id="water"></select></label>
+  <label id="floodingBox" hidden>Trenches <select id="flooding"><option value="dry">Dry</option><option value="mixed">South flooded</option><option value="wet">Both flooded</option></select></label>
   <label>Size <select id="size"></select></label>
   <label>Era <select id="era"></select></label>
   <label><span id="densityLabel">Population</span> <select id="density"></select></label>
@@ -88,6 +90,7 @@
 <script src="harbor.js"></script>
 <script src="military.js"></script>
 <script src="battlefield.js"></script>
+<script src="wilderness.js"></script>
 <script src="sports.js"></script>
 <script src="outdoor.js"></script>
 <script src="mainstreet.js"></script>
@@ -184,8 +187,9 @@ function draw2d() {
   map.style.maxWidth = gridKind.value === 'off' ? '' : 'none'; // and shrinking to fit would undo it: scroll instead
   map.width = town.width * S; map.height = town.height * S;
   const comic = town.era in DRAWN, cars = comic && /comic|modern|future|fifties/.test(baseEra(town.era)) && town.setting !== 'alley';
-  const main = town.era === 'mainstreet' && !town.harbor && !town.industrial && !town.factory && !town.battlefield;
-  const drawn = comic && !printStyle && !town.factory && !town.battlefield ? comicFills(S, town.era) : {};
+  const custom = town.factory || town.battlefield || town.wilderness;
+  const main = town.era === 'mainstreet' && !town.harbor && !town.industrial && !custom;
+  const drawn = comic && !printStyle && !custom ? comicFills(S, town.era) : {};
   function ground(x, y, t) {
     tile(x, y, drawn[t] || colors[t]);
     if (main && drawn[t]) {
@@ -195,6 +199,7 @@ function draw2d() {
     }
   }
   if (town.factory) factoryHall.map(ctx,town,S);
+  else if (town.wilderness) wilderness.map(ctx,town,S);
   else if (town.battlefield) battlefield.map(ctx,town,S);
   else town.tiles.forEach((row, y) => row.forEach((t, x) => {
     if (militaryTerrain.styles[town.terrain] && (t === T.GRASS || t === T.TREE))
@@ -232,7 +237,7 @@ function draw2d() {
   }));
   for (const p of town.parks || []) sports.map(ctx, p, town.era, S);
   if (main && !town.military) elm.map(ctx, town, S);
-  if (comic && !town.factory && !town.battlefield) { // inked lines where one kind of thing meets another
+  if (comic && !custom) { // inked lines where one kind of thing meets another
     const kind = t => t === T.WALL || t === T.DOOR || t === T.FLOOR ? 'building' : t === T.TREE || t === T.GRASS ? 'grass' : t === T.COVER ? 'cover' : t;
     ctx.beginPath();
     town.tiles.forEach((row, y) => row.forEach((t, x) => {
@@ -316,7 +321,7 @@ flashes.onchange = syncStorm;
 reducedMotion.addEventListener('change',syncStorm);
 document.addEventListener('visibilitychange',syncStorm);
 
-const mapCount = () => town.battlefield ? '2 pillboxes · 2 trench lines' : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
+const mapCount = () => town.wilderness ? '3 huts · 2 caves' : town.battlefield ? '2 pillboxes · 2 towers · 2 trench lines' : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
 let renderId = 0;
 async function render() {
   const id = ++renderId;
@@ -328,8 +333,8 @@ async function render() {
     plantsBox.hidden = exaggerateBox.hidden = true;
     roofsBox.hidden = !is3d || !walk.checked;
   }
-  if (town.battlefield) exaggerateBox.hidden = true;
-  roofLabel.textContent = town.battlefield ? 'Pillbox roofs' : town.factory ? 'Ceiling' : 'Roofs';
+  if (town.battlefield || town.wilderness) exaggerateBox.hidden = true;
+  roofLabel.textContent = town.wilderness ? 'Roofs & cave ceilings' : town.battlefield ? 'Pillbox roofs' : town.factory ? 'Ceiling' : 'Roofs';
   const count = mapCount();
   info.textContent = count + (view.value === 'tactical' ? ' · hover to see line of sight' : '');
   syncStorm();
@@ -350,8 +355,10 @@ async function render() {
     world.noir = printStyle;
     gridlines.lay(world, town, gridKind.value);
     walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
-    if (walk.checked) info.textContent = town.battlefield
-      ? 'WASD or arrows · drag to look · enter pillboxes from behind · use the pale trench ramps · Esc to leave'
+    if (walk.checked) info.textContent = town.wilderness
+      ? 'WASD or arrows · drag to look · follow trails to huts and caves · Shift to run · Esc to leave'
+      : town.battlefield
+      ? 'WASD or arrows · drag to look · Space to jump a trench bank · climb towers from the rear · Esc to leave'
       : town.factory
       ? 'Walk up the stairs · WASD or arrows to move · drag to look down · Esc to leave'
       : 'WASD or arrows to move · drag to look · Shift to run · Esc to leave';
@@ -361,18 +368,19 @@ async function render() {
   }
 }
 function rebuild() {
-  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, water: water.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
-  const field = !!town.battlefield;
+  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
+  const field = !!town.battlefield, woods = !!town.wilderness;
   const special = !!(field || town.military || town.harbor || town.industrial);
   const factory = !!town.factory;
-  densityLabel.textContent = field ? 'Damage' : factory ? 'Machinery' : 'Population';
-  type.parentElement.hidden = condition.parentElement.hidden = vehicles.parentElement.hidden = factory || field;
+  densityLabel.textContent = woods ? 'Tree density' : field ? 'Damage' : factory ? 'Machinery' : 'Population';
+  type.parentElement.hidden = condition.parentElement.hidden = vehicles.parentElement.hidden = factory || field || woods;
   warehousesBox.hidden = !town.industrial;
   terrainBox.hidden = !special;
-  waterBox.hidden = field || factory || !!(town.harbor || town.industrial);
+  floodingBox.hidden = !field;
+  waterBox.hidden = woods || factory || !!(town.harbor || town.industrial);
   fleetLabel.textContent = town.harbor ? 'Vessels' : 'Vehicles';
-  hoodsBox.hidden = civicBox.hidden = special || factory;
-  next.textContent = factory ? 'New factory' : town.industrial ? 'New complex' : special ? 'New ' + town.setting : 'New town';
+  hoodsBox.hidden = civicBox.hidden = special || factory || woods;
+  next.textContent = factory ? 'New factory' : town.industrial ? 'New complex' : special || woods ? 'New ' + town.setting : 'New town';
   // On Auto the boxes show what this town got.
   civicBoxes.forEach(c => {
     c.disabled = civicAuto.checked;
@@ -381,7 +389,7 @@ function rebuild() {
   hover = null;
   render();
 }
-warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
+flooding.onchange = warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
 players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = exaggerate.onchange = render;
 overlay.onchange = palette.onchange = halftone.onchange = grain.onchange = accent.oninput = () => {
   updateOverlay();
@@ -422,7 +430,7 @@ if (new URLSearchParams(location.search).get('neighborhoods') === '0') hoods.che
 const wanted = new URLSearchParams(location.search).get('civic');
 if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.checked = wanted.split(',').includes(c.value)); }
 for (const [k, v] of new URLSearchParams(location.search)) {
-  const el = { condition, setting, terrain, water, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
+  const el = { condition, setting, terrain, water, flooding, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
   if (el) el.value = v;
   if (k === 'overlay' && v === 'noir') overlay.value = v;
   if (k === 'palette' && [...palette.options].some(o => o.value === v)) palette.value = v;

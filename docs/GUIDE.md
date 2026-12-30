@@ -24,10 +24,12 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Forest, Jungle, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Warehouses open | Off (default), On | Industrial complex only. Opens bays in production halls and larger warehouses |
 | Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases, battlefields, harbors and industrial complexes |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
+| Trenches | Dry, South flooded, Both flooded | Choose shallow water in the battlefield trenches independently of rivers and lakes |
+| Tree density | Low, Medium, High | Changes how thickly trees grow in Forest and Jungle |
 | Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
 | Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1990s, Modern, Comic (1970s city), Comic (medieval), Comic (feudal Japan), Comic (future), Toon (modern city), Cel (1980s city), Future | Buildings, names, vehicles, fields and ground |
@@ -107,13 +109,23 @@ Open [Indoor factory in Walk mode](http://localhost:8077/?setting=factory&era=mo
 
 Follow the yellow lines under the bridge to walk out through either raised garage door. **Machinery** changes how densely the floor is packed. The overhead view cuts away the roof. In Walk, **Ceiling** shows or hides the roof and its fixtures. On the 2D map, arrows point uphill and yellow rails outline the elevated route. Tactical sight lines use the ground floor.
 
+## Forest and Jungle
+
+Choose [Forest](http://localhost:8077/?setting=forest&view=3d&walk=1) for pine woods and timber huts or [Jungle](http://localhost:8077/?setting=jungle&view=3d&walk=1) for palms, vines and thatch. Each map has three open huts and two caves. Walk starts just outside the Trail hut. Follow either side trail through the rocks to a cave, then walk through to the path on the other side. The middle trail bypasses both caves.
+
+Turn off **Roofs & cave ceilings** to see the rooms from above. **Tree density** changes the vegetation while keeping the same routes and landmarks for your seed. Trees and rock outcrops block movement and tactical sight.
+
 ## Open battlefield
 
 [Walk onto the battlefield](http://localhost:8077/?setting=battlefield&view=3d&walk=1) or choose **Open battlefield** under **Setting**. Pick Woodland, Desert or Jungle. Increasing **Damage** adds more ruins and shell holes.
 
 In **3D**, turn on **Walk**. You start facing the rear door of Pillbox A. Walk straight in and look through the firing slit. Both pillboxes stay open with their roofs on. Turn off **Pillbox roofs** to inspect the floor plans from above.
 
-Take the pale ramps at either end of a trench or use the middle ramp facing the ruins. The timber sides block movement. Contour lines show high ground on the map. In **Tactical**, hover over a hilltop, a trench floor or a pillbox interior to compare sight lines.
+Walk up to a trench side, face across it and press **Space** or tap **Jump** to jump in or out. When moving, jump follows your direction of travel. The ramps at either end and in the middle still work.
+
+**Water** adds a river, canals, lake or coast. Use the bridges to cross rivers or canals. **Trenches** separately controls shallow water. Choose **South flooded** for one wet and one dry trench line, or **Both flooded** to wade through both. [Try a river and one flooded trench](http://localhost:8077/?setting=battlefield&water=river&flooding=mixed&view=3d).
+
+Walk up the rear stairs of either observation tower for a view above the sandbags. Use the same stairs to descend. Contours mark hills on the map. In **Tactical**, hover over a tower, a trench floor or a pillbox interior to compare sight lines.
 
 ## Military camps and bases
 
@@ -171,10 +183,11 @@ Setting **Vehicles** to 10% cuts more on top of any level.
 | W A S D, or up/down arrows | Move |
 | Left/right arrows, or drag | Turn and look |
 | Shift | Run |
+| Space | Jump into or out of a battlefield trench |
 | Esc | Back to the overhead view |
 
 - Walls, water, trees, fences, cover and vehicles stop you.
-- With **Roofs** on, intact buildings are closed except for the indoor factory and halls enabled by **Warehouses open**. With it off you can walk through doors and rooms. War-torn ruins are always open.
+- With **Roofs** on, intact buildings are closed except for wilderness huts, caves, pillboxes, the indoor factory and halls enabled by **Warehouses open**. With it off you can walk through doors and rooms. War-torn ruins are always open.
 - On a touch screen the view goes full screen: push the stick (bottom left) to move, drag anywhere else to look, **Leave walk** to get out.
 - A tile is about 2.3 m.
 
@@ -244,9 +257,10 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | Parameter | Values |
 |---|---|
 | `era` | `medieval castle japan west victorian fifties mainstreet nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
-| `setting` | `rural town downtown city street alley camp base battlefield harbor industrial factory` |
+| `setting` | `rural town downtown city street alley camp base battlefield forest jungle harbor industrial factory` |
 | `terrain` | `woodland desert jungle` (military, harbor and industrial settings) |
 | `water` | `none river canals lake coast` |
+| `flooding` | `dry mixed wet` (battlefield only) |
 | `size` | `small standard large huge` |
 | `density` | `low medium high` |
 | `type` | `village crossroads walled` |
