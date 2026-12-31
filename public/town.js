@@ -1581,7 +1581,7 @@ function build(town, x, y, kind, { turn = 0, team = null, seed = 0, style, stage
   const [w, h] = buildSize(kind, turn), land = town.battlefield || town.wilderness || town.openland;
   if (!Number.isInteger(x) || !Number.isInteger(y) || !canBuild(town, x, y, kind, turn)) return changed;
   const place = placer(plan, x, y, turn);
-  const b = { kind, x, y, w, h, turn, style: style || styleOf(town.era), seed, team, stage: part(stage) };
+  const b = { kind, x, y, w, h, turn, style: style || styleOf(town.era), seed, team, stage: Math.min(1, Math.max(0, stage)) };
   let level = null;
   if (land && !line) { // halfway between the lowest and the highest corner
     let low = Infinity, high = -Infinity;
@@ -1599,7 +1599,6 @@ function build(town, x, y, kind, { turn = 0, team = null, seed = 0, style, stage
   (town.placed ||= []).push(b);
   return changed;
 }
-const part = stage => Math.min(1, Math.max(0, stage)); // of the work that is done
 const styleOf = era => ({ future: 'future', modern: 'modern', nineties: 'modern', comic: 'modern', fifties: 'modern' })[baseEra(era)] || 'old';
 const placedAt = (town, x, y) => town.placed?.find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h);
 
@@ -1607,7 +1606,7 @@ const placedAt = (town, x, y) => town.placed?.find(b => x >= b.x && y >= b.y && 
 function update(town, x, y, { stage, team, open } = {}) {
   const b = placedAt(town, x, y), squares = [];
   if (!b || b.ruined) return squares;
-  if (stage !== undefined) b.stage = part(stage);
+  if (stage !== undefined) b.stage = Math.min(1, Math.max(0, stage));
   if (team !== undefined) b.team = team;
   if (b.kind !== 'gate' || b.stage < 1) open = undefined; // a gate opens once it is finished
   if (stage === undefined && team === undefined && open === undefined) return squares;
@@ -1907,5 +1906,39 @@ function destroy(town, x, y, how = 'blast') {
   }
 }
 
+// Whether one can walk from one square to another, both [x, y]. It is false once a wall closes one of them off.
+// On foot from square to square, without jumping a trench. In a factory it is the ground floor. Parked cars and units don't count.
+function isConnected(town, from, to) {
+  const { width: W, height: H, tiles: g } = town, free = ([x, y]) => WALKABLE.has(g[y]?.[x]), goal = to[1] * W + to[0];
+  if (!free(from) || !free(to)) return false;
+  const seen = new Uint8Array(W * H), next = [from[1] * W + from[0]], uneven = town.battlefield || ((town.wilderness || town.openland) && town.pads);
+  seen[next[0]] = 1;
+  for (const n of next) { // grows while it is read
+    if (n === goal) return true;
+    const x = n % W, y = (n - x) / W, here = uneven && fieldCorners(town, x, y);
+    for (const [i, j, a, b, c, d] of [[x + 1, y, 3, 0, 2, 1], [x - 1, y, 0, 3, 1, 2], [x, y + 1, 1, 0, 2, 3], [x, y - 1, 0, 1, 3, 2]]) {
+      if (i < 0 || i >= W || seen[j * W + i] || !free([i, j])) continue;
+      if (uneven) { const there = fieldCorners(town, i, j); if (Math.max(Math.abs(here[a] - there[b]), Math.abs(here[c] - there[d])) > .4) continue; } // the bank of a trench
+      seen[j * W + i] = 1; next.push(j * W + i);
+    }
+  }
+  return false;
+}
+
+// A saved game is its options and a list of calls, such as ['build', 12, 8, 'tent', { team: 1 }].
+// replay() makes the calls and returns every square that changed. record() makes one and adds it to the list, unless nothing changed.
+function replay(town, log) {
+  const calls = { build, update, destroy };
+  return log.flatMap(([call, ...args]) => {
+    if (!Object.hasOwn(calls, call)) throw new Error(`replay: ${call} is not one of ${Object.keys(calls).join(', ')}`);
+    return calls[call](town, ...args);
+  });
+}
+function record(town, log, ...call) {
+  const squares = replay(town, [call]);
+  if (squares.length) log.push(call);
+  return squares;
+}
+
 if (typeof module !== 'undefined')
-  module.exports = { DRAWN, baseEra, CIVIC, generate, lineOfSight, groundHeight, fieldCorners, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, LANDSCAPES, LAND_AREA, HILLS, BUILDABLE, LINES, STYLES, PLAYER_COLOURS, buildSize, build, update, placedAt, canBuild, destroy };
+  module.exports = { isConnected, record, replay, DRAWN, baseEra, CIVIC, generate, lineOfSight, groundHeight, fieldCorners, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, LANDSCAPES, LAND_AREA, HILLS, BUILDABLE, LINES, STYLES, PLAYER_COLOURS, buildSize, build, update, placedAt, canBuild, destroy };

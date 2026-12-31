@@ -65,7 +65,7 @@ Drawn variants use `baseEra(town.era)` for layout rules. Main Street also overri
 
 ## Verify
 
-`node test.js` takes about 12 minutes: run it in the background (a 10-minute command limit kills it).
+`node tools/test_fast.js` runs all tests in 3 to 7 minutes: run it in the background. `node tools/test_fast.js "Placing buildings"` runs only the check with those words in its comment.
 It cannot judge looks. For any visual change, serve `public/` and screenshot the overview, street level (`walk=1`) and the flat map,
 then look at them.
 

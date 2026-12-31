@@ -8,7 +8,7 @@ Seeded town maps for RPGs and tactical games: 2D map, tactical line of sight and
 
 ```sh
 python3 -m http.server 8077 --directory public   # then open http://localhost:8077
-node test.js                                      # takes a few minutes
+node tools/test_fast.js                           # all tests, in a few minutes
 ```
 
 - `public/town.js`: the generator (no dependencies, usable from node)

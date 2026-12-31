@@ -36,6 +36,8 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/storm.js` | Cloud texture, lightning and scene lighting during a storm |
 | `public/wonky.js` | Exaggerated buildings |
 | `test.js` | All tests |
+| `tools/test_fast.js` | The same tests, several at a time |
+| `tools/check_redraw.py`, `tools/check_rooms.py` | Checks in a real browser: fast redraws, and the interiors project |
 | `AGENTS.md` | How a coding agent uses the maps in a game, and what to keep intact here. `CLAUDE.md` points to it |
 | `tools/` | Asset scripts |
 
@@ -62,7 +64,7 @@ In `openMap`, water comes first, then the starts, then the levels and ramps. Slo
 
 ## How 3D draws it
 
-Noir is a view option independent of the era. The 2D canvas caches the printed base while the pointer moves in Tactical mode. In 3D the existing ink shader reads `world.noir` on each draw. Halftone and grain shift the thresholds before color selection.
+Noir is a view option independent of the era. In Tactical mode the page keeps the finished map as a picture, in every style. Moving the pointer puts it back and darkens what cannot be seen, so nothing is drawn again. In 3D the existing ink shader reads `world.noir` on each draw. Halftone and grain shift the thresholds before color selection.
 
 The storm caches two sky textures. A timer schedules each bolt, and animation frames adjust the lighting only during the fade. `syncStorm` stops the timer and resets the lighting on leaving 3D, hiding the tab or disabling flashes.
 
@@ -203,7 +205,7 @@ The 3D view fetches only the sets a map is drawn with (`dress` in `view3d.js`), 
 ## Other projects that use these files
 
 - To use the files in a project of your own, start with [AGENTS.md](../AGENTS.md).
-- The [interiors generator](https://github.com/Yonk-labs/interior-map-gen) runs on this `public/` folder. It calls `setup`, `builder`, `world.load` and `world.quality`, and copies `world.materials`, so `world.quality(level)` loads every texture set. Only `show3d` passes `false` and fetches what the town needs. After a change to `view3d.js`, `ink.js`, `noir.js` or `storm.js`, open a few rooms there as well.
+- The [interiors generator](https://github.com/Yonk-labs/interior-map-gen) runs on this `public/` folder. It calls `setup`, `builder`, `world.load` and `world.quality`, and copies `world.materials`, so `world.quality(level)` loads every texture set. Only `show3d` passes `false` and fetches what the town needs. After a change to `view3d.js`, `ink.js`, `noir.js` or `storm.js`, run `python3 tools/check_rooms.py`. It opens six rooms there and fails if a surface has lost its picture.
 - Games built with a copy of `town.js` save the seed and not the map. A change that moves squares, starts or doors on an existing map goes behind an option that is off by default, as with `stations: 'kerb'`; the page can turn it on. `node test.js` stops if maps without that option change.
 
 ## Known rough edges

@@ -258,7 +258,8 @@ Pictures and code to copy: the [building book](BUILDING-BOOK.md).
 - `destroy(town, x, y, 'blast')` leaves a wreck, `'bulldoze'` takes the building or its wreck away and brings the old ground back.
 - `town.placed` lists what stands there: `{ kind, x, y, w, h, turn, style, seed, team, stage, door, exit, open, ruined }`. `exit` is the tile in front of the door, where units can come out. Nothing can be built on it while the building stands. Units are up to your game, so check that none stands on the tiles first.
 - A building half finished blocks the same tiles as a whole one.
-- **Saving:** save the calls to `build`, `update` and `destroy` in order, next to the seed. After loading, call `show3d` first, repeat them, and pass all their tiles to one `redraw`.
+- **Saving:** `record(town, log, 'build', x, y, kind, options)` makes a call and adds it to the list `log` if anything changed. It takes `'update'` and `'destroy'` as well. Save the list next to the options of the map. After loading, call `show3d` first, then `world.redraw(replay(town, log))`.
+- **Closed off:** `isConnected(town, [x, y], [x, y])` says whether one can walk from one tile to another. It moves up, down, left and right over walkable tiles, and not over a cliff or the bank of a trench. Parked cars, units and the upper floor of a factory do not count.
 
 ## Player starts
 

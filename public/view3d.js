@@ -199,6 +199,15 @@ async function setup(el) {
   new ResizeObserver(resize).observe(el);
   resize();
   const world = { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, dress, draw, paint, texture, group: null, comic: false, look: 'comic' };
+  // The square under the pointer as [x, y], or null beside the map. Plants, smoke and signs don't count. A building counts where it is seen, not what is behind it.
+  world.squareAt = event => {
+    const r = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(), [w, h] = (world.size || '').split('x').map(Number);
+    ray.setFromCamera(new THREE.Vector2((event.clientX - r.left) / r.width * 2 - 1, 1 - (event.clientY - r.top) / r.height * 2), camera);
+    const [hit] = ray.intersectObjects(world.group?.children.filter(o => o.isMesh && o.visible && !o.userData.full && !o.material.transparent) || [], false);
+    if (!hit) return null;
+    const [x, y] = ['x', 'z'].map(axis => Math.floor(hit.point[axis] + ray.ray.direction[axis] * 0.1)); // a little further on, inside the wall that was hit
+    return x >= 0 && y >= 0 && x < w && y < h ? [x, y] : null;
+  };
   const tiles = {};
   world.drawnTiles = p => tiles[p] ||= Promise.all(Object.keys(SCALE).filter(n => n.startsWith(`${p}_`)).map(async name => {
     materials.set(name, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.4 }));

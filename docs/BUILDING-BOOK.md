@@ -127,13 +127,11 @@ The recipes build on each other. They use `options` and `town` from above, and o
 ### Change the map in one place
 
 ```js
-const calls = { build, update, destroy }, log = [];
-function order(call, ...args) {
-  const squares = calls[call](town, ...args);
-  if (squares.length) log.push([call, ...args]);
-  return squares;
-}
+const log = [];
+const order = (call, ...args) => record(town, log, call, ...args);
 ```
+
+`record` makes the call, adds it to the list if anything changed, and returns the squares.
 
 A saved game is then the options of the map and this list. See [Save and load](#save-and-load).
 
@@ -159,19 +157,7 @@ function nearest(kind, x, y, turn = 0, reach = 3) {
 }
 ```
 
-In 3D, this gives the square under the pointer:
-
-```js
-function squareAt(event) {
-  const r = world.renderer.domElement.getBoundingClientRect(), ray = new world.THREE.Raycaster();
-  ray.setFromCamera(new world.THREE.Vector2((event.clientX - r.left) / r.width * 2 - 1, 1 - (event.clientY - r.top) / r.height * 2), world.camera);
-  const solid = world.group.children.filter(o => o.isMesh && o.visible && !o.material.transparent);
-  const [hit] = ray.intersectObjects(solid, false);
-  return hit && [Math.floor(hit.point.x), Math.floor(hit.point.z)];
-}
-```
-
-One square is one unit in the 3D scene: `x` is across, `z` is down the map and `y` is up.
+In 3D, `world.squareAt(event)` gives the square under the pointer, or `null` beside the map. One square is one unit in the 3D scene: `x` is across, `z` is down the map and `y` is up.
 
 A drag turns the camera, a right drag moves it and the wheel zooms. So count only a press that stays in place as a click:
 
@@ -181,7 +167,7 @@ const canvas = world.renderer.domElement;
 canvas.addEventListener('pointerdown', e => { press = [e.clientX, e.clientY]; }, true);
 canvas.addEventListener('click', e => {
   if (Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 4) return;
-  const square = squareAt(e);
+  const square = world.squareAt(e);
   if (square) onSquare(...square); // your game
 });
 ```
@@ -311,9 +297,8 @@ async function load(saved) {
   Object.assign(options, game.options);
   town = generate(game.options);
   await show3d(element, town, true, 'day', 'medium', 'simple'); // first the map as it was
-  log.length = 0;                                               // order() fills it again
-  const squares = game.log.flatMap(([call, ...args]) => order(call, ...args));
-  await world.redraw(squares);                                  // then everything that happened, at once
+  log.splice(0, log.length, ...game.log);
+  await world.redraw(replay(town, log));                        // then everything that happened, at once
 }
 ```
 
@@ -362,6 +347,8 @@ for (const [a, b, c, d] of [[3, 20, 10, 20], [15, 20, 21, 20], [3, 1, 21, 1], [1
 **It says that nothing fits.** `canBuild` wants grass, level ground and a way to the door. On open land use `bases: 'large'`. Rubble and craters have to be bulldozed first.
 
 **It is on the map but not in the picture.** The squares did not reach `world.redraw`, or the view was given a copy of `town`. See [AGENTS.md](../AGENTS.md#when-something-is-wrong).
+
+**Can a wall lock units in?** Yes, `build` only checks the way to a door. Ask `isConnected(town, a, b)` whether one can still walk from one square to another, for example from each start to the next, and take the wall away again if not.
 
 **Can I add my own building?** Yes: a plan of a few lines and one drawing function. See the [developer guide](DEVELOPERS.md#buildings-a-game-places).
 

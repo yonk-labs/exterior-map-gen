@@ -401,7 +401,7 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
 
 // Odd input: a wrong name is reported, a sight check always ends, and what was destroyed is not left in any list.
 {
-  const { build, update, destroy, groundHeight, placedAt } = require('./public/town.js');
+  const { build, update, destroy, groundHeight, placedAt, isConnected, record, replay } = require('./public/town.js');
   for (const [key, bad, good] of [['setting', 'twon', /downtown/], ['era', 'mediaeval', /medieval/], ['density', 'huge', /medium/], ['civic', ['polise'], /police/]])
     assert.throws(() => generate({ [key]: bad }), e => String(bad) && e.message.includes(`generate: ${key} ${bad}`) && good.test(e.message), `${key} ${bad}`);
   for (const civic of ['auto', [], ['church', 'police']]) generate({ civic, seed: 2 });
@@ -436,6 +436,44 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   build(lot, 20, 10, 'tent', { stage: 4 });
   assert.equal(placedAt(lot, 20, 10).stage, 1);
   assert.deepEqual([update(lot, 20, 10), update(lot, 20, 10, {}), update(lot, 20, 10, { open: true })], [[], [], []], 'nothing was asked, or it is no gate');
+  // Can you still get there? Off the map, inside a wall and behind a closed gate you cannot.
+  const yard = generate({ setting: 'openland', seed: 4 });
+  yard.tiles = yard.tiles.map(r => r.map(() => T.GRASS)); yard.openland.heights = yard.openland.heights.map(r => r.map(() => 0));
+  const inside = [22, 22], outside = [5, 5], way = () => isConnected(yard, inside, outside);
+  assert(way() && isConnected(yard, inside, inside));
+  for (const [x, y, to] of [[18, 18, [26, 18]], [26, 19, [26, 26]], [25, 26, [18, 26]], [18, 25, [18, 23]]]) build(yard, x, y, 'wall', { to });
+  assert(way(), 'a gap in a wall was missed');
+  build(yard, 18, 19, 'gate', { turn: 1 });
+  assert(!way() && !isConnected(yard, outside, inside), 'got through a wall');
+  update(yard, 18, 20, { open: true });
+  assert(way(), 'an open gate is a way in');
+  update(yard, 18, 20, { open: false });
+  destroy(yard, 22, 18, 'blast');
+  assert(way(), 'a breach is a way in');
+  assert(!isConnected(yard, [18, 24], outside) && !isConnected(yard, [-1, 3], outside) && !isConnected(yard, outside, [3, 1e4]) && !isConnected(yard, [NaN, 1], outside));
+  for (const seed of [1, 2, 3]) { const town = generate({ setting: 'openland', seed, water: 'river' }); for (const p of town.players) assert(isConnected(town, town.players[0], p)); }
+
+  // In and out of a trench only over its ramps, and up a tower only by its stairs.
+  for (const seed of [2, 5]) {
+    const war = generate({ setting: 'battlefield', seed }), { trenches, towers } = war.battlefield, [start] = war.players, key = Object.keys(trenches).map(Number), low = key.find(i => trenches[i].every(c => c < -.8)), pit = [low % war.width, Math.floor(low / war.width)];
+    const { x, y, stairs } = towers[0], deck = [x + 1, y + 1];
+    assert(isConnected(war, start, pit) && isConnected(war, start, deck));
+    for (const i of key) if (Math.max(...trenches[i]) > -.1) war.tiles[Math.floor(i / war.width)][i % war.width] = T.RAMPART;
+    assert(!isConnected(war, start, pit), 'climbed out of a trench');
+    for (let i = stairs.x; i < stairs.x + stairs.w; i++) war.tiles[stairs.y][i] = T.RAMPART;
+    assert(!isConnected(war, start, deck), 'climbed a tower');
+  }
+
+  // What happened, written down and played again.
+  const options = { setting: 'openland', seed: 9, bases: 'large' }, town = generate(options), log = [], [px, py] = town.players[0];
+  assert.equal(record(town, log, 'build', px, py, 'tent', { team: 2 }).length, 12);
+  assert.deepEqual(record(town, log, 'build', px, py, 'tent'), []); // no room: not written down
+  record(town, log, 'update', px, py, { stage: .5 }); record(town, log, 'destroy', px, py, 'blast');
+  assert.equal(log.length, 3);
+  const again = generate(options), squares = replay(again, JSON.parse(JSON.stringify(log)));
+  assert.equal(JSON.stringify(again), JSON.stringify(town));
+  assert.equal(new Set(squares.map(String)).size, 12);
+  assert.throws(() => record(town, log, 'explode', 1, 1), /build, update, destroy/); assert.throws(() => replay(town, [['constructor']]), /build, update, destroy/);
   console.log('ok: odd input');
 }
 

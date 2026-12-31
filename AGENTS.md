@@ -28,15 +28,19 @@ update(town, x, y, { stage?, team?, open? }): Square[]
 destroy(town, x, y, 'blast' | 'bulldoze'): Square[]
 placedAt(town, x, y): Placed | undefined
 lineOfSight(town, ax, ay, bx, by): boolean
+isConnected(town, a: Square, b: Square): boolean     // can one walk from a to b
+record(town, log, 'build' | 'update' | 'destroy', ...args): Square[]   // makes the call, and adds it to log if anything changed
+replay(town, log): Square[]                          // makes all the calls of a log again
 
 // 3D, in a browser
 show3d(element, town, roofs, light, quality, plants): Promise<void>   // the whole map. Sets the global `world`
                                                      // three more arguments, all optional: docs/DEVELOPERS.md
 world.redraw(squares: Square[], falling?: boolean): Promise<void>     // only what changed
+world.squareAt(event): Square | null                 // under the pointer
 ```
 
 - `x, y` is the **top left** square of a building. `turn` is where its front faces: 0 south, 1 west, 2 north, 3 east. Width and height swap for 1 and 3.
-- `build`, `update` and `destroy` change `town` in place and return the squares that changed. **An empty list means that nothing happened**: it did not fit, or there was nothing there. They throw only for an unknown kind, style or way to destroy.
+- `build`, `update` and `destroy` change `town` in place and return the squares that changed. **An empty list means that nothing happened**: it did not fit, or there was nothing there. They throw only for an unknown kind, style or way to destroy. `generate` throws for an unknown `setting`, `era`, `density` or `civic`.
 - `team` is 0 to 15 or `null`. `seed` 0 is the standard model. `stage` runs from 0 to 1. `style` is `old`, `modern` or `future`, and follows the era if left out. `to: [x, y]` draws a line of `wall`, `fence` or `sandbags`.
 - What was built is in `town.placed`, which is missing until the first `build`. `exit` is the square in front of a door.
 - `WALKABLE.has(town.tiles[y][x])` says whether a unit can stand there. It is right as soon as `build` returns.
@@ -47,17 +51,11 @@ This runs as it is, from the root of the repository. `node test.js` runs it too.
 
 ```js
 // runnable
-const { generate, canBuild, buildSize, build, update, destroy, placedAt, WALKABLE } = require('./public/town.js');
+const { generate, canBuild, buildSize, placedAt, isConnected, record, replay, WALKABLE } = require('./public/town.js');
 
 const options = { setting: 'openland', seed: 6, size: 'standard', bases: 'large' };
-const calls = { build, update, destroy };
-let town = generate(options);
-const log = [];
-const order = (call, ...args) => {
-  const squares = calls[call](town, ...args);
-  if (squares.length) log.push([call, ...args]);
-  return squares; // for world.redraw
-};
+const town = generate(options), log = [];
+const order = (call, ...args) => record(town, log, call, ...args); // returns squares, for world.redraw
 
 // The spot nearest to a start where it fits, with a free square all round.
 const spotFor = (kind, [sx, sy], turn = 0) => {
@@ -71,14 +69,14 @@ const [x, y] = spotFor('barracks', town.players[0]);
 order('build', x, y, 'barracks', { team: 0, stage: 0 }); // the site is marked, and blocks already
 order('update', x, y, { stage: 1 });                     // finished
 const [ux, uy] = placedAt(town, x, y).exit;              // new units come out here
-if (!WALKABLE.has(town.tiles[uy][ux])) throw new Error('the way out is blocked');
+if (!WALKABLE.has(town.tiles[uy][ux]) || !isConnected(town, [ux, uy], town.players[1])) throw new Error('the way out is blocked');
 order('destroy', x, y, 'blast');                         // a wreck: units can walk over it
 order('destroy', x, y, 'bulldoze');                      // and the ground is as it was
 
 // A saved game is the options and the list.
 const saved = JSON.stringify({ options, log });
 const again = JSON.parse(saved), copy = generate(again.options);
-for (const [call, ...args] of again.log) calls[call](copy, ...args);
+replay(copy, again.log);
 if (JSON.stringify(copy) !== JSON.stringify(town)) throw new Error('the saved game differs');
 ```
 
@@ -129,7 +127,7 @@ Serve `public/` over HTTP. Opening the file from disk does not work. All the scr
 
 On a page every function of the contract is a global, and so are `T`, `WALKABLE`, `BUILDABLE` and `groundHeight`. **Call `show3d` again to show another map**, for example after loading a game. The canvas and the camera stay, so add your event listeners only once.
 
-A drag turns the camera (`world.controls`). Do not count it as a click: the building book has the code, and the one that finds the square under the pointer.
+A drag turns the camera (`world.controls`). Do not count it as a click: the building book has the code. `world.squareAt(event)` finds the square under the pointer.
 
 Your own models go into `world.scene`, not into `world.group`, which is replaced. Then call `world.draw()`. One square is one unit: `x` is across, `z` is down the map, and `groundHeight(town, x, z)` is the height of the ground.
 
@@ -169,7 +167,7 @@ The files share one scope, like scripts on a page. Join them in the order above,
 | `buildings is not defined` | `buildings.js` is missing |
 | Nothing happens on the second blast | It is a wreck already. Use `'bulldoze'` |
 | One click acts twice | Your listeners were added again after a second `show3d`. The canvas is still the same one |
-| Units are locked in | A wall closed them off. `build` checks the way to a door, not the way across the map |
+| Units are locked in | A wall closed them off. `build` checks the way to a door, not the way across the map. Ask `isConnected` |
 | Fields look different after loading | The calls were repeated before `show3d` |
 | `world.redraw` is null | `show3d` was called with its ninth argument, `blocks`, set to `false`. Leave it out |
 
@@ -184,8 +182,8 @@ The files share one scope, like scripts on a page. Join them in the order above,
 ## If you change this repository
 
 - **A saved seed must give the same map forever.** Games save only the seed. Anything that changes a map goes behind a new option that is off by default, and a new random draw goes at the end or in a stream of its own. `node test.js` has a fingerprint of the default maps.
-- `node test.js` takes minutes. Run it in the background. It cannot judge looks: take pictures as well.
-- After a change to the drawing, run `tools/check_redraw.py` against a local server. It compares fast redraws with full ones.
+- `node tools/test_fast.js` runs all of `node test.js` in 3 to 7 minutes. Run it in the background. With some words from the comment above a check, such as `"Placing buildings"`, it runs only that one. It cannot judge looks: take pictures as well.
+- After a change to the drawing, run `tools/check_redraw.py` against a local server. It compares fast redraws with full ones. If the interiors project is beside this one, run `tools/check_rooms.py` too.
 - New building: its plan goes into `BUILDABLE` in `public/town.js`, its drawing into `KINDS` in `public/buildings.js`. See the [developer guide](docs/DEVELOPERS.md#buildings-a-game-places). Look at it in `public/buildings.html`.
 - Other projects copy these files and edit them by exact text. Do not reformat lines that you do not change.
 - `public/` is the live site. A push to `main` publishes it.
