@@ -666,7 +666,15 @@ console.log('ok: square and hex coordinates');
 const fs = require('fs');
 assert(!/https?:\/\//.test(fs.readFileSync('public/index.html', 'utf8')), 'index.html loads something from the internet');
 for (const f of fs.readdirSync('public/models').filter(f => f.endsWith('.glb'))) assert(fs.existsSync('public/models/low/' + f), 'no light model for ' + f);
-console.log('ok: self-contained, with light models');
+for (const dir of ['public/models/', 'public/models/low/']) for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.glb')))
+  assert(fs.readFileSync(dir + f).includes('KHR_mesh_quantization'), `${dir + f} is not packed: run node tools/pack_models.mjs`);
+// Textures load only when a map uses them, so a missing one would otherwise go unnoticed.
+const viewSource = fs.readFileSync('public/view3d.js', 'utf8');
+const sets = Object.keys(new Function(viewSource.slice(viewSource.indexOf('const SCALE ='), viewSource.indexOf('// In the drawn eras')) + 'return SCALE')());
+assert(sets.length > 60, 'texture list not found');
+for (const name of sets) for (const file of /^[cte]_/.test(name) ? ['color'] : ['color', 'normal', 'rough'])
+  assert(fs.existsSync(`public/textures/${name}/${file}.jpg`), `no ${file} picture for ${name}`);
+console.log('ok: self-contained, with light, packed models and every texture');
 // Every relative import inside the bundled three.js points at a file that is there.
 const path = require('path');
 for (const f of fs.readdirSync('public/vendor/three', { recursive: true }).filter(f => f.endsWith('.js'))) {

@@ -42,5 +42,5 @@ for folder, prefix in (('art-src/raw/comic', 'c'), ('art-src/raw/toon', 't'), ('
             for dx, dy, im in ((0, 0, q), (256, 0, ImageOps.mirror(q)), (0, 256, q if name in ROWS else ImageOps.flip(q)), (256, 256, ImageOps.mirror(q) if name in ROWS else ImageOps.flip(ImageOps.mirror(q)))):
                 tile.paste(im, (dx, dy))
         os.makedirs(f'public/textures/{prefix}_{name}', exist_ok=True)
-        tile.save(f'public/textures/{prefix}_{name}/color.jpg', quality=86)
+        tile.save(f'public/textures/{prefix}_{name}/color.jpg', quality=86, optimize=True, progressive=True)
 print('drawn tiles written')

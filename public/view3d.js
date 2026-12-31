@@ -103,20 +103,15 @@ async function setup(el) {
   scene.add(sun, sun.target, hemi);
 
   const loader = new THREE.TextureLoader();
-  const materials = new Map(), maps = {};
+  const materials = new Map(), pictures = {};
   const texture = async (name, file) => {
     const t = await loader.loadAsync(`textures/${name}/${file}.jpg`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     return t;
   };
-  const scanned = Object.keys(SCALE).filter(name => !/^[cte]_/.test(name)); // drawn tiles load on demand, and have no normal maps
-  await Promise.all(scanned.map(async name => {
-    const map = await texture(name, 'color');
-    map.colorSpace = THREE.SRGBColorSpace;
-    maps[name] = { map };
-    materials.set(name, new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide }));
-  }));
+  const scanned = Object.keys(SCALE).filter(name => !/^[cte]_/.test(name)); // drawn tiles have no normal maps
+  for (const name of scanned) materials.set(name, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })); // dress() brings the pictures
   Object.assign(materials.get('copper'), { metalness: 0.45 });
   Object.assign(materials.get('solar'), { metalness: 0.5 });
   materials.get('metal').color.setScalar(3.2); // the scanned plates are very dark
@@ -155,19 +150,33 @@ async function setup(el) {
     models[name] = { ...m, scale: PROPS[name][0] / m.size };
   };
 
+  // A town uses about a third of the pictures, so fetch only those it is drawn with. A failed one is asked for again next time.
+  const picture = (name, file) => pictures[`${name}/${file}`] ||= texture(name, file).catch(e => { delete pictures[`${name}/${file}`]; throw e; });
+  const dress = async group => {
+    const worn = new Set();
+    group.traverse(o => worn.add(o.material));
+    await Promise.all([...materials].filter(([name, m]) => worn.has(m) && (name in SCALE || name === 'water')).map(async ([name, m]) => {
+      const water = name === 'water', fine = level === 'high' && (water || scanned.includes(name));
+      const [map, normal, rough] = await Promise.all([
+        water ? null : picture(name, 'color'),
+        fine ? picture(water ? 'concrete' : name, 'normal') : null,
+        fine && !water && name !== 'grass' ? picture(name, 'rough') : null, // the grass scan glints like wet grass up close
+      ]);
+      if (map) { map.colorSpace = THREE.SRGBColorSpace; m.map = map; }
+      if (level === 'high') { m.normalMap = normal; m.roughnessMap = rough; } // not if Low was picked meanwhile
+      m.needsUpdate = true;
+    }));
+  };
+
   // High: everything. Medium: colour textures only, light models, softer shadows. Low (phones): no shadows either.
   const apply = async next => {
     if (level === next) return;
     level = next;
     const plain = level !== 'high';
-    await Promise.all(scanned.map(async name => {
-      const m = materials.get(name), t = maps[name];
-      if (!plain && !t.normalMap) [t.normalMap, t.roughnessMap] = await Promise.all([texture(name, 'normal'), texture(name, 'rough')]);
-      if (plain) { t.normalMap?.dispose(); t.roughnessMap?.dispose(); } // frees graphics memory; re-uploaded if High returns
-      m.normalMap = plain ? null : t.normalMap;
-      m.roughnessMap = plain || name === 'grass' ? null : t.roughnessMap; // the grass scan glints like wet grass up close
-    }));
-    materials.get('water').normalMap = plain ? null : maps.concrete.normalMap;
+    if (plain) for (const m of [...scanned, 'water'].map(name => materials.get(name))) {
+      m.normalMap?.dispose(); m.roughnessMap?.dispose(); // frees graphics memory; re-uploaded if High returns
+      m.normalMap = m.roughnessMap = null;
+    }
     renderer.shadowMap.enabled = sun.castShadow = level !== 'low';
     sun.shadow.mapSize.setScalar(level === 'high' ? 4096 : 2048);
     sun.shadow.map?.dispose(); sun.shadow.map = null; // rebuilt at the new size
@@ -188,12 +197,10 @@ async function setup(el) {
   };
   new ResizeObserver(resize).observe(el);
   resize();
-  const world = { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, draw, paint, texture, group: null, comic: false, look: 'comic' };
+  const world = { THREE, scene, camera, controls, renderer, sun, hemi, materials, models, load, quality, dress, draw, paint, texture, group: null, comic: false, look: 'comic' };
   const tiles = {};
   world.drawnTiles = p => tiles[p] ||= Promise.all(Object.keys(SCALE).filter(n => n.startsWith(`${p}_`)).map(async name => {
-    const map = await texture(name, 'color');
-    map.colorSpace = THREE.SRGBColorSpace;
-    materials.set(name, new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.4 }));
+    materials.set(name, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.4 }));
   }));
   return world;
 }
@@ -692,7 +699,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const low = level === 'low';
   const ticket = ++latest;
   world = await (loading ||= setup(el));
-  const traffic = VEHICLES[town.era] || VEHICLES[baseEra(town.era)];
+  const traffic = (VEHICLES[town.era] || VEHICLES[baseEra(town.era)])
+    .filter(n => n !== 'semi' || town.setting !== 'street'); // it reaches into the wall at a bend
   const fort = town.military, terrain = militaryTerrain.styles[town.terrain];
   const port = town.harbor, works = town.industrial, hall = town.factory, battle = town.battlefield;
   const woods = town.wilderness, land = battle || woods;
@@ -706,10 +714,6 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   await Promise.all(fleet.map(world.load));
   if (ticket !== latest) return; // a newer town was asked for while models loaded
   const { THREE, scene, materials } = world;
-  if (world.group) {
-    world.group.children.forEach(m => m.isInstancedMesh ? m.dispose() : m.userData.shared || m.geometry.dispose()); // models and signs are reused
-    scene.remove(world.group);
-  }
   if (grass === 'lush' && !world.plants) {
     const [map, normalMap, roughnessMap] = await Promise.all(['color', 'normal', 'rough'].map(f => world.texture('foliage', f)));
     map.colorSpace = THREE.SRGBColorSpace;
@@ -874,7 +878,6 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
       const station = town.buildings.find(b => b.parking?.[0] === x && b.parking?.[1] === y);
       let list = station ? SERVICE[station.civic] : war && MOTORED.test(era) && noise(x, y, 2) < 0.4 ? MILITARY : traffic;
       if (inLot) list = list.filter(n => world.models[n].scale <= 2.2); // nothing longer than a stall
-      if (town.setting === 'street') list = list.filter(n => n !== 'semi'); // it reaches into the wall at a bend
       if (town.setting === 'alley' && !station) alley.cover(k, geo, era, rng(x, y), X, Z);
       else if (station || MOTORED.test(era) || noise(x, y, 3) < 0.45) {
         const name = list[Math.floor(noise(x, y, 5) * list.length)];
@@ -973,8 +976,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.01, y + 0.5, 0.85, 0.07, 0.85);
     k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.05, y + 0.5, 0.08, 2.4, 0.08);
   });
-  world.group = k.build();
-  world.backdrop = [];
+  const group = k.build();
+  let backdrop = [];
   if (works || port || hall || land) {
     const background = builder(THREE,materials,0,true);
     background.puff = geo.leaves;
@@ -982,12 +985,19 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     else if (battle) battlefield.backdrop(background,town,rng(2,4));
     else industry.backdrop(background,geo,town);
     if (hall) factoryHall.interior(background,town,roofsOn);
-    world.backdrop = [...background.build().children];
-    for (const mesh of world.backdrop) {
+    backdrop = [...background.build().children];
+    for (const mesh of backdrop) {
       mesh.visible = mesh.castShadow = false;
-      world.group.add(mesh);
+      group.add(mesh);
     }
   }
+  await world.dress(group);
+  if (ticket !== latest) return; // the old town stays up until the newest one is ready
+  if (world.group) {
+    world.group.children.forEach(m => m.isInstancedMesh ? m.dispose() : m.userData.shared || m.geometry.dispose()); // models and signs are reused
+    scene.remove(world.group);
+  }
+  Object.assign(world, { group, backdrop });
   starts.forEach(([x, y], i) => {
     const sign = new THREE.Sprite(badge(THREE, i));
     sign.position.set(x + 0.5, 3.1+groundHeight(town,x+.5,y+.5), y + 0.5);

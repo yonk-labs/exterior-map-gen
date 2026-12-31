@@ -26,7 +26,7 @@ node test.js                                      # takes a few minutes
 - `public/storm.js` adds thunderstorm lighting and optional lightning flashes
 - `public/wonky.js`: exaggerated cartoon buildings
 - `public/walk.js`: walk mode (3D view, tick Walk: WASD or arrows, drag to look, Shift runs, Esc leaves)
-- `public/models/`: vehicles from Meshy: `tools/meshy_props.py` (API) or `tools/import_uploads.py` (web-app downloads), then `blender -b --python tools/shrink_props.py`
+- `public/models/`: vehicles from Meshy: `tools/meshy_props.py` (API) or `tools/import_uploads.py` (web-app downloads), then `blender -b --python tools/shrink_props.py` and `node tools/pack_models.mjs`
 - Textures are CC0 from ambientCG, listed in `public/textures/SOURCES.txt`
 - three.js (MIT) is bundled in `public/vendor/three/`, so the app runs offline
 

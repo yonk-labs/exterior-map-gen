@@ -37,7 +37,7 @@ def save(name, color, height, rough, strength=3.0):
     n = np.dstack([-gx, gy, np.ones_like(gx)])
     n /= np.linalg.norm(n, axis=2, keepdims=True)
     for file, img in (('color', color), ('normal', n * 127.5 + 127.5), ('rough', np.dstack([rough * 255] * 3))):
-        Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(f'{d}/{file}.jpg', quality=85)
+        Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(f'{d}/{file}.jpg', quality=85, optimize=True, progressive=True)
 
 def paint(base, vary, mask=None, mask_color=None):
     c = base * vary[..., None]

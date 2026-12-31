@@ -91,17 +91,19 @@ It does not test how anything looks.
    - Or through the API: add a prompt to `tools/meshy_props.py` and run it with `MESHY_API_KEY` set. It spends credits (15 per model).
 2. `blender -b --python tools/shrink_props.py -- <name>` writes `public/models/<name>.glb` (about 3,000 triangles, 512 px colour texture)
    and `public/models/low/<name>.glb` (about 1,400 triangles, 256 px) for Medium and Low quality.
-3. `view3d.js`: add `PROPS.<name>` (height in tiles, roughness) and put it in `VEHICLES`, `SERVICE` or `MILITARY`.
+3. `node tools/pack_models.mjs` stores the new models as whole numbers, about a third smaller. The test fails if you forget.
+4. `view3d.js`: add `PROPS.<name>` (height in tiles, roughness) and put it in `VEHICLES`, `SERVICE` or `MILITARY`.
 
 Original downloads go to `art-src/`, which is not in git.
 
 ## Textures
 
 Scanned sets are CC0 from ambientCG; `tools/make_textures.py` generates the original ones. Sources are listed in `public/textures/SOURCES.txt`.
+The 3D view fetches only the sets a map is drawn with (`dress` in `view3d.js`), so a new set costs nothing on maps that do not use it.
 
 ## Known rough edges
 
-- A failed 3D load stays failed until the page is reloaded.
+- A vehicle model that fails to load stays failed until the page is reloaded. A failed texture is asked for again on the next map.
 - No recovery if the browser drops the WebGL context.
 - An unknown value in a link leaves the page blank or a control empty.
 
