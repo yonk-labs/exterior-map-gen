@@ -43,6 +43,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Vehicles | All, Half, 10% | How many vehicles, carts and barrels. Station vehicles always stay. Streets, war damage and player starts stay the same |
 | Grid | Off, Squares, Hexes | Numbered cells |
 | View | Map, Tactical, 3D | |
+| Click | Off, Blows up, Bulldozes | See [Blowing things up](#blowing-things-up) |
 | Overlay | Off, Noir | Changes the rendering of any era without changing the map |
 | Light (3D) | Day, Sunset, Night, Thunderstorm | Thunderstorm includes an optional lightning effect |
 | Quality (3D) | Auto, High, Medium, Low | See below |
@@ -134,7 +135,19 @@ A blank natural map for a strategy, survival or city-building game: no buildings
 - **Alien** has giant mushrooms for trees and crystals and stone columns for rocks. At night the water, crystals and mushrooms glow.
 - Vast is about 30,000 squares. On a slow computer use Medium or Low quality for it.
 
-**In your own game** you can build on this land and blow things up. `canBuild` says whether a building fits on a spot, and `destroy` removes one tree, one rock or a whole building. `destroy` works on towns and the other maps as well. The page itself only shows maps, so there is no button for it. See [Destroying things](MAP-FORMAT.md#destroying-things) for the calls and [Blocks](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) for how the 3D view keeps up.
+**In your own game** you can build on this land and blow things up. `canBuild` says whether a building fits on a spot, and `destroy` removes one tree, one rock or a whole building. `destroy` works on towns and the other maps as well. To try it here, see [Blowing things up](#blowing-things-up). See [Destroying things](MAP-FORMAT.md#destroying-things) for the calls and [Blocks](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) for how the 3D view keeps up.
+
+## Blowing things up
+
+Set **Click** to **Blows up** or **Bulldozes**, then click a building, a tree, a car or the ground. It works in Map, Tactical and 3D, also while you walk, and on every map except the indoor factory. [Try it on a battlefield](http://localhost:8077/?setting=battlefield&view=3d&hit=blast).
+
+![A pillbox before, during and after a blast](images/collapse.jpg)
+
+- In 3D the building comes apart where it stood. A blast throws the pieces outwards, and a bulldozer lets them drop. Trees tip over and cars are thrown into the air.
+- A pillbox leaves a wreck: broken walls, roof slabs over a crater and, for about half of them, a column of smoke. You can walk through it. Other buildings leave flat rubble.
+- Dragging still turns the view, and the camera stays where it is.
+- The damage is not part of the seed. Any change to the map's settings, or a new seed, builds the map whole again. **Export JSON** saves it as you see it.
+- If your system asks for reduced motion, the pieces are left out and only the result is shown.
 
 ## Open battlefield
 
@@ -289,6 +302,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `condition` | `intact wartorn` |
 | `seed` | a number |
 | `view` | `map tactical 3d` |
+| `hit` | `blast bulldoze`: what a click does |
 | `overlay` | `off noir` |
 | `palette` | `classic steel neon pulp custom` |
 | `accent` | Six hex digits for the custom ink, for example `9a70ff` |

@@ -208,9 +208,9 @@ Whatever stands on that tile goes, on any kind of map, and the function returns 
 - `town.before` keeps what stood on every changed tile: `town.before['12,7']` is the tile id that `12, 7` had on the new map. It is not there until something is destroyed. The 3D view uses it to leave a parked car pointing the same way when the road or the car beside it goes. A game that works out the direction itself should do the same.
 - A building stays in `buildings`, marked `ruined` or `gone`, because how each one looks depends on its place in the list.
 - Some things are drawn from a fixed layout and stay: everything in the indoor factory, a port's basin, cranes and cargo, an industrial complex's tanks and freight, and the vehicles, crates and sandbags of a military compound.
-- Hit points, explosions and falling debris are up to your game. Save the calls you made next to the seed, and repeat them after loading.
+- Hit points are up to your game. Save the calls you made next to the seed, and repeat them after loading.
 
-To show it in 3D, call `await world.redraw(squares)`: it draws only the [blocks](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) that were hit and leaves the camera alone. After loading a save, call `show3d` first and then repeat the damage.
+To show it in 3D, call `await world.redraw(squares)`: it draws only the [blocks](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) that were hit and leaves the camera alone. With `world.redraw(squares, true)` the building also comes down in pieces. After loading a save, call `show3d` first and then repeat the damage.
 
 ## Player starts
 

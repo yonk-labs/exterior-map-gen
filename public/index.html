@@ -53,6 +53,7 @@
   <label>Grid <select id="gridKind"><option value="off">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
   <label>Players <select id="players"><option value="0">Off</option></select></label>
   <label>View <select id="view"><option value="map">Map</option><option value="tactical">Tactical</option><option value="3d">3D</option></select></label>
+  <label id="hitBox">Click <select id="hit"><option value="">Off</option><option value="blast">Blows up</option><option value="bulldoze">Bulldozes</option></select></label>
   <label>Overlay <select id="overlay"><option value="off">Off</option><option value="noir">Noir</option></select></label>
   <span id="noirControls" hidden>
     <label>Palette <select id="palette">
@@ -327,7 +328,7 @@ flashes.onchange = syncStorm;
 reducedMotion.addEventListener('change',syncStorm);
 document.addEventListener('visibilitychange',syncStorm);
 
-const mapCount = () => town.openland ? `${town.width} × ${town.height} squares · ${town.players.length} starts` : town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox').length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
+const mapCount = () => town.openland ? `${town.width} × ${town.height} squares · ${town.players.length} starts` : town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox' && !b.ruined && !b.gone).length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
 let renderId = 0;
 async function render() {
   const id = ++renderId;
@@ -396,6 +397,7 @@ function rebuild() {
   terrainBox.hidden = !special && !open;
   hillsBox.hidden = !open;
   floodingBox.hidden = !field;
+  hitBox.hidden = factory; // nothing in there can be destroyed
   waterBox.hidden = !!town.wilderness || factory || !!(town.harbor || town.industrial);
   fleetLabel.textContent = town.harbor ? 'Vessels' : 'Vehicles';
   hoodsBox.hidden = civicBox.hidden = special || factory || woods;
@@ -435,6 +437,29 @@ map.onmousemove = e => {
     annotations();
   } else draw2d();
 };
+// Click: blow up or bulldoze what is under the pointer.
+const strike = (x, y) => {
+  const squares = destroy(town, x, y, hit.value);
+  if (!squares.length) return;
+  info.textContent = mapCount();
+  const flat = view.value !== '3d';
+  if (built?.town === town) world.redraw(squares, !flat && !reducedMotion.matches); // also while the flat map is on, or 3D would still show it standing
+  if (flat) draw2d();
+};
+map.onclick = e => {
+  const r = map.getBoundingClientRect();
+  if (hit.value) strike(Math.floor((e.clientX - r.left) / r.width * town.width), Math.floor((e.clientY - r.top) / r.height * town.height));
+};
+let press = [0, 0];
+view3d.addEventListener('pointerdown', e => { press = [e.clientX, e.clientY]; }, true);
+view3d.addEventListener('click', e => {
+  // A drag turns the view, and while a map is being drawn there is nothing to hit yet.
+  if (!hit.value || !built || e.target !== world.renderer.domElement || Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 4) return;
+  const r = e.target.getBoundingClientRect(), ray = new world.THREE.Raycaster();
+  ray.setFromCamera(new world.THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), world.camera);
+  const [first] = ray.intersectObjects(world.group.children.filter(o => o.isMesh && o.visible && !o.userData.full && !o.material.transparent), false); // not grass, smoke or signs
+  if (first) strike(...['x', 'z'].map(axis => Math.floor(first.point[axis] + ray.ray.direction[axis] * 0.1)));
+});
 save.onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...town, bodies: undefined, tileNames: Object.keys(T) })], { type: 'application/json' }));
@@ -450,7 +475,7 @@ if (new URLSearchParams(location.search).get('neighborhoods') === '0') hoods.che
 const wanted = new URLSearchParams(location.search).get('civic');
 if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.checked = wanted.split(',').includes(c.value)); }
 for (const [k, v] of new URLSearchParams(location.search)) {
-  const el = { condition, setting, terrain, hills, water, flooding, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
+  const el = { condition, setting, terrain, hills, water, flooding, size, era, density, type, seed, view, light, quality, plants, vehicles, players, hit, grid: gridKind }[k];
   if (el && (!el.options || [...el.options].some(o => o.value === v))) el.value = v; // an unknown choice keeps the default
   if (k === 'overlay' && v === 'noir') overlay.value = v;
   if (k === 'palette' && [...palette.options].some(o => o.value === v)) palette.value = v;

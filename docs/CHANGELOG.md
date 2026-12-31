@@ -15,6 +15,9 @@ Newest first. **Same seed** says whether a map you already use looks different a
 | `destroy()` | Blows up or bulldozes what stands on a tile, on any map. See the [format](MAP-FORMAT.md#destroying-things) |
 | `canBuild()` | Says whether a building fits on a spot |
 | Blocks | Redraws only the part of a map that was hit, first on open land and now on every map. See the [developer guide](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) |
+| Falling buildings | What you destroy comes apart in pieces, trees tip over and cars are thrown. In code: `world.redraw(squares, true)` |
+| Pillbox wrecks | A pillbox that was blown up leaves broken walls and roof slabs over a crater, where it left flat rubble |
+| **Click** on the page | Blows up or bulldozes what you click. See the [guide](GUIDE.md#blowing-things-up) |
 
 Same seed: no change to any other map.
 

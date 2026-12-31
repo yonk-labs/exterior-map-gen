@@ -644,14 +644,129 @@ function ruin(k, town, b, i) {
     const x = b.x + 1 + r(n) * (b.w - 2), z = b.y + 1 + r(n + 10) * (b.h - 2);
     k.tube('timber', '#2e2420', [x, 0.1, z], [x + (r(n + 20) - 0.5) * 3, 0.4 + r(n + 30) * 1.4, z + (r(n + 40) - 0.5) * 3], 0.12, 0.09);
   }
-  if (r(50) < 0.45) { // smoke column drifting downwind
-    const x = b.x + b.w / 2, z = b.y + b.h / 2;
-    for (let n = 0; n < 9; n++) {
-      const s = 0.7 + n * 0.28;
-      k.shape('smoke', '#6a6662', k.puff, x + n * n * 0.06 + r(60 + n) * 0.5, 1 + n * 0.85, z + r(70 + n) * 0.5, s, s * 0.85, s);
-    }
-    k.box('fire', '#ffffff', x, 0.05, z, 0.5, 0.25, 0.5);
+  if (r(50) < 0.45) smoulder(k, b, r);
+}
+function smoulder(k, b, r) { // a smoke column drifting downwind
+  const x = b.x + b.w / 2, z = b.y + b.h / 2;
+  for (let n = 0; n < 9; n++) {
+    const s = 0.7 + n * 0.28;
+    k.shape('smoke', '#6a6662', k.puff, x + n * n * 0.06 + r(60 + n) * 0.5, 1 + n * 0.85, z + r(70 + n) * 0.5, s, s * 0.85, s);
   }
+  k.box('fire', '#ffffff', x, 0.05, z, 0.5, 0.25, 0.5);
+}
+
+// What was destroyed comes down: the triangles of the old blocks that the new ones no longer have, in lumps, and vehicles whole.
+// A blast throws them outwards, a bulldozer drops them. `cars` are instanced meshes of one vehicle each.
+// ponytail: the lumps are moved on the CPU. Put that in a vertex shader if whole streets must fall at once.
+function collapse(town, old, fresh, cars, squares) {
+  const { THREE, scene, group } = world, stage = new THREE.Group(), lumps = new Map(), pieces = [], G = 13, any = (a, b) => a + Math.random() * (b - a);
+  // Where each blast was: the middle of a building, or of the hit squares close by.
+  const spots = [], sources = squares.map(([x, y]) => {
+    const b = town.buildings.find(b => (b.ruined || b.gone) && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h);
+    let spot = spots.find(s => b ? s.b === b : !s.b && Math.abs(s.x - x) < 4 && Math.abs(s.z - y) < 4);
+    if (!spot) {
+      const near = squares.filter(([i, j]) => Math.abs(i - x) < 4 && Math.abs(j - y) < 4), mean = n => near.reduce((sum, p) => sum + p[n], 0) / near.length + 0.5;
+      spots.push(spot = { b, x: b ? b.x + b.w / 2 : mean(0), z: b ? b.y + b.h / 2 : mean(1), blast: [T.RUBBLE, T.CRATER].includes(town.tiles[y][x]), wide: b ? Math.min(b.w, b.h) : 1.6 });
+    }
+    return { x: x + 0.5, z: y + 0.5, spot, tree: town.before?.[`${x},${y}`] === T.TREE };
+  });
+  const nearest = (x, z) => sources.reduce((best, s) => { const d = (s.x - x) ** 2 + (s.z - z) ** 2; return d < best.d ? { d, s } : best; }, { d: Infinity }).s;
+  const felled = sources.some(s => s.tree);
+  const lump = (x, y, z, key) => lumps.get(key) || lumps.set(key, { x: 0, y: 0, z: 0, n: 0 }).get(key);
+  const print = (words, i) => { let h = 7; for (let n = i; n < i + 9; n++) h = Math.imul(h ^ words[n], 0x5bd1e995) ^ (h >>> 13); return h; };
+  const solid = list => list.filter(o => o.geometry && !o.isInstancedMesh && !o.userData.shared && !o.material.transparent), kept = new Set();
+  const read = o => { const p = o.geometry.attributes.position.array; return [p, new Int32Array(p.buffer, p.byteOffset, p.length)]; };
+  for (const o of solid(fresh)) { const [p, words] = read(o); for (let i = 0; i < p.length; i += 9) kept.add(print(words, i)); }
+  for (const o of solid(old)) {
+    const [p, words] = read(o), { normal, uv, color } = o.geometry.attributes, out = { rest: [], normal: [], uv: [], color: [], of: [] };
+    const cut = (a, b, c) => { // no piece longer than a tile and a half, or a wall falls as one sheet
+      const far = (u, v) => (u[0] - v[0]) ** 2 + (u[1] - v[1]) ** 2 + (u[2] - v[2]) ** 2, ab = far(a, b), bc = far(b, c), ca = far(c, a), most = Math.max(ab, bc, ca);
+      if (most > 2.2) {
+        if (most !== ab) return most === bc ? cut(b, c, a) : cut(c, a, b); // the longest side first
+        const m = a.map((v, n) => (v + b[n]) / 2);
+        cut(a, m, c); return cut(m, b, c);
+      }
+      const x = (a[0] + b[0] + c[0]) / 3, y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3;
+      const tree = felled && nearest(x, z), whole = tree && tree.tree; // a tree tips over in one piece, around its foot
+      const l = lump(x, y, z, whole ? `tree ${tree.x} ${tree.z}` : `${Math.floor(x / 0.9)} ${Math.floor(y / 0.9)} ${Math.floor(z / 0.9)}`);
+      if (whole) Object.assign(l, { x: tree.x, y: groundHeight(town, tree.x, tree.z), z: tree.z, n: 1, tree: true });
+      else { l.x += x; l.y += y; l.z += z; l.n++; }
+      for (const v of [a, b, c]) { out.rest.push(v[0], v[1], v[2]); out.normal.push(v[3], v[4], v[5]); out.uv.push(v[6], v[7]); out.color.push(v[8], v[9], v[10]); out.of.push(l); }
+    };
+    for (let i = 0; i < p.length; i += 9) {
+      if (kept.has(print(words, i))) continue;
+      const x = (p[i] + p[i + 3] + p[i + 6]) / 3, z = (p[i + 2] + p[i + 5] + p[i + 8]) / 3;
+      if (Math.max(p[i + 1], p[i + 4], p[i + 7]) < groundHeight(town, Math.min(town.width - 0.01, Math.max(0, x)), Math.min(town.height - 0.01, Math.max(0, z))) + 0.12) continue; // the floor stays down
+      cut(...[0, 1, 2].map(n => { const v = i / 3 + n; return [p[v * 3], p[v * 3 + 1], p[v * 3 + 2], normal.getX(v), normal.getY(v), normal.getZ(v), uv.getX(v), uv.getY(v), color.getX(v), color.getY(v), color.getZ(v)]; }));
+    }
+    if (!out.of.length) continue;
+    const geometry = new THREE.BufferGeometry(), at = new Float32Array(out.rest.length);
+    geometry.setAttribute('position', new THREE.BufferAttribute(at, 3).setUsage(THREE.DynamicDrawUsage));
+    for (const [name, size] of [['normal', 3], ['uv', 2], ['color', 3]]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(out[name], size));
+    const mesh = new THREE.Mesh(geometry, o.material);
+    mesh.frustumCulled = false;
+    pieces.push({ ...out, at, mesh }); stage.add(mesh);
+  }
+  for (const [n, car] of cars.entries()) {
+    const m = new THREE.Matrix4(); car.getMatrixAt(0, m);
+    const [x, y, z] = m.elements.slice(12, 15), l = lump(x, y, z, 'car ' + n);
+    Object.assign(l, { x, y: y + 0.3, z, n: 1, car }); car.matrixAutoUpdate = false; car.frustumCulled = false; stage.add(car);
+  }
+  let end = 1.7;
+  for (const l of lumps.values()) {
+    for (const axis of 'xyz') l[axis] /= l.n;
+    const { spot } = nearest(l.x, l.z);
+    const dx = l.x - spot.x, dz = l.z - spot.z, away = Math.hypot(dx, dz) || 1, push = spot.blast ? any(1, 3.4) : any(0, 0.7);
+    l.v = [dx / away * push + any(-0.5, 0.5), spot.blast ? any(2, 6.5) : 0, dz / away * push + any(-0.5, 0.5)];
+    l.wait = spot.blast ? away * 0.025 : l.y * 0.07 + any(0, 0.12); // a bulldozed house goes from the ground up
+    const floor = groundHeight(town, Math.min(town.width - 0.01, Math.max(0, l.x)), Math.min(town.height - 0.01, Math.max(0, l.z))) + 0.1;
+    l.land = (l.v[1] + Math.sqrt(l.v[1] ** 2 + 2 * G * Math.max(0, l.y - floor))) / G;
+    l.axis = new THREE.Vector3(any(-1, 1), any(-0.4, 0.4), any(-1, 1)).normalize(); l.spin = any(1, spot.blast ? 7 : 2.5) * (l.car ? 0.5 : 1);
+    if (l.tree) { const a = any(0, 6.3); l.v = [0, 0, 0]; l.land = 1.1; l.axis.set(Math.cos(a), 0, Math.sin(a)); }
+    l.matrix = new THREE.Matrix4();
+    end = Math.max(end, l.wait + l.land + 0.75);
+  }
+  // Used again by the next blast: throwing them away would build their shaders anew each time.
+  const spare = world.spare ||= [], look = spare.pop() || {
+    dust: new THREE.MeshStandardMaterial({ color: '#b3a792', roughness: 1, transparent: true, depthWrite: false }),
+    flash: new THREE.MeshBasicMaterial({ color: '#ffc866', transparent: true, toneMapped: false }),
+  };
+  const dust = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), look.dust, Math.min(70, 6 + squares.length));
+  const puffs = Array.from({ length: dust.count }, (_, n) => { const s = sources[Math.floor(n * sources.length / dust.count)]; return { x: s.x + any(-0.6, 0.6), z: s.z + any(-0.6, 0.6), size: any(1.1, 2.6), wait: any(0, 0.35), up: any(0.5, 2) }; });
+  dust.frustumCulled = false; stage.add(dust);
+  const flashes = spots.filter(s => s.blast).map(s => { const f = new THREE.Mesh(dust.geometry, look.flash); f.position.set(s.x, 0.7 + groundHeight(town, s.x, s.z), s.z); f.userData.wide = s.wide; stage.add(f); return f; });
+  const ground = puffs.map(p => groundHeight(town, p.x < 0 ? 0 : Math.min(p.x, town.width - 0.01), p.z < 0 ? 0 : Math.min(p.z, town.height - 0.01)));
+  const place = new THREE.Vector3(), turn = new THREE.Quaternion(), scale = new THREE.Vector3(), m = new THREE.Matrix4(), began = performance.now();
+  const step = () => {
+    const now = (performance.now() - began) / 1000;
+    if (now > end || world.group !== group) {
+      scene.remove(stage);
+      for (const o of stage.children) { if (!cars.includes(o)) o.geometry.dispose(); o.dispose?.(); }
+      spare.push(look);
+      return world.draw();
+    }
+    for (const l of lumps.values()) {
+      const t = Math.min(l.land, Math.max(0, now - l.wait)), left = 1 - Math.min(1, Math.max(0, now - l.wait - l.land - 0.2) / 0.5); // lies a moment, then sinks into the rubble
+      place.set(l.x + l.v[0] * t, l.y + l.v[1] * t - (l.tree ? 0 : G * t * t / 2), l.z + l.v[2] * t);
+      l.matrix.compose(place, turn.setFromAxisAngle(l.axis, l.tree ? 1.5 * (t / l.land) ** 2 : l.spin * t), scale.setScalar(Math.max(left, 1e-4)));
+      if (l.car) l.car.matrix.copy(l.matrix).multiply(m.makeTranslation(-l.x, -l.y, -l.z));
+    }
+    for (const { rest, of, at, mesh } of pieces) {
+      for (let i = 0, v = 0; v < of.length; v++, i += 3) {
+        const l = of[v], e = l.matrix.elements, x = rest[i] - l.x, y = rest[i + 1] - l.y, z = rest[i + 2] - l.z;
+        at[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; at[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; at[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      }
+      mesh.geometry.attributes.position.needsUpdate = true;
+    }
+    puffs.forEach((p, n) => { const t = Math.max(0, now - p.wait) / end, s = p.size * (0.25 + 1.3 * Math.sqrt(t)); dust.setMatrixAt(n, m.makeScale(s, s * 0.8, s).setPosition(p.x, ground[n] + 0.3 + p.up * t, p.z)); });
+    dust.instanceMatrix.needsUpdate = true;
+    look.dust.opacity = 0.5 * Math.max(0, 1 - now / end);
+    for (const f of flashes) { const t = now / 0.28; f.visible = t < 1; f.scale.setScalar(f.userData.wide * (0.3 + t * 0.9)); look.flash.opacity = 0.9 * (1 - t); }
+    world.draw();
+    requestAnimationFrame(step);
+  };
+  scene.add(stage);
+  step();
 }
 
 // sky top, horizon, sun colour, sun strength, sun height, sky light, ground light, fill, reflections
@@ -776,7 +891,11 @@ function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBo
   if (works) industry.fittings(k,geo,town,roofsOn);
   if (woods) wilderness.draw(k,town,roofsOn,rng);
   for (const tower of battle?.towers || []) if (k.part(tower.x, tower.y)) battlefield.tower(k,tower);
-  if (battle) for (const b of town.buildings) if (b.kind==='pillbox' && !b.ruined && !b.gone && k.part(b.x, b.y)) battlefield.pillbox(k,town,b,roofsOn);
+  if (battle) for (const b of town.buildings) if (b.kind==='pillbox' && !b.gone && k.part(b.x, b.y)) {
+    if (!b.ruined) { battlefield.pillbox(k,town,b,roofsOn); continue; }
+    battlefield.wreck(k,town,b,rng(b.x,b.y));
+    if (noise(b.x,b.y,50) < 0.5) smoulder(k,b,n => noise(b.x,b.y,n));
+  }
   const openHalls = town.buildings.filter(b=>b.hall);
   const eachBlock = draw => { for (let y = 0; y < town.height; y += BLOCK) for (let x = 0; x < town.width; x += BLOCK) if (k.part(x, y)) draw(x, y); };
   if (open) eachBlock((x, y) => openland.block(k, geo, town, x, y, BLOCK, rng));
@@ -1054,27 +1173,29 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     });
     town.bodies.push(...parkBodies);
     // One instanced mesh per model: the shape is stored once however many are parked.
-    const pose = new THREE.Object3D(), shade = new THREE.Color(war ? '#5a4c44' : '#ffffff');
     for (const name of Object.keys(world.models)) {
       const here = parked.filter(p => p.name === name);
-      if (!here.length) continue;
-      const { geometry, material } = world.models[name];
-      const enamel = main && !war && traffic.includes(name);
-      const mesh = new THREE.InstancedMesh(geometry, enamel ? mainStreet.carMaterial(material, name) : material, here.length);
-      const body = new THREE.Color();
-      here.forEach((p, i) => {
-        pose.position.set(p.x, p.y + (PROPS[name][2] || 0), p.z);
-        pose.rotation.y = p.turn;
-        pose.scale.setScalar(world.models[name].scale);
-        pose.updateMatrix();
-        mesh.setMatrixAt(i, pose.matrix);
-        mesh.setColorAt(i, enamel ? body.set(mainStreet.carColor(town.seed, Math.floor(p.x), Math.floor(p.z))) : shade);
-      });
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.userData.block = 'vehicles';
-      group.add(mesh);
+      if (here.length) group.add(vehicles(name, here));
     }
     return group;
+  };
+  const vehicles = (name, here) => {
+    const pose = new THREE.Object3D(), shade = new THREE.Color(war ? '#5a4c44' : '#ffffff');
+    const { geometry, material } = world.models[name];
+    const enamel = main && !war && traffic.includes(name);
+    const mesh = new THREE.InstancedMesh(geometry, enamel ? mainStreet.carMaterial(material, name) : material, here.length);
+    const body = new THREE.Color();
+    here.forEach((p, i) => {
+      pose.position.set(p.x, p.y + (PROPS[name][2] || 0), p.z);
+      pose.rotation.y = p.turn;
+      pose.scale.setScalar(world.models[name].scale);
+      pose.updateMatrix();
+      mesh.setMatrixAt(i, pose.matrix);
+      mesh.setColorAt(i, enamel ? body.set(mainStreet.carColor(town.seed, Math.floor(p.x), Math.floor(p.z))) : shade);
+    });
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData.block = 'vehicles';
+    return mesh;
   };
   const group = draw(null);
   let backdrop = [];
@@ -1105,15 +1226,18 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   }
   Object.assign(world, { group, backdrop });
   // After destroy(): draws only the blocks its squares are in. One call at a time, so an older picture never lands on a newer one.
+  // With `falling`, what was destroyed comes down in pieces first seen where it stood. The call does not wait for them.
   let busy = Promise.resolve();
-  world.redraw = !blocks ? null : squares => busy = busy.catch(() => {}).then(async () => {
+  world.redraw = !blocks ? null : (squares, falling = false) => busy = busy.catch(() => {}).then(async () => {
     if (world.group !== group || !squares.length) return;
-    const only = blocksNear(town, squares), fresh = [...draw(only).children], worn = new Set();
+    const stood = parked, only = blocksNear(town, squares), fresh = [...draw(only).children], worn = new Set();
     group.traverse(o => worn.add(o.material));
     const added = fresh.filter(o => !worn.has(o.material));
     if (added.length) await world.dress({ traverse: each => added.forEach(each) }); // rubble, say, on a map that had none
     if (world.group !== group) return;
-    for (const o of group.children.filter(o => only.has(o.userData.block) || o.userData.block === 'vehicles')) {
+    const old = group.children.filter(o => only.has(o.userData.block) || o.userData.block === 'vehicles');
+    if (falling) collapse(town, old, fresh, stood.filter(p => !parked.some(q => q.x === p.x && q.z === p.z)).map(p => vehicles(p.name, [p])), squares);
+    for (const o of old) {
       if (!o.isInstancedMesh && !o.userData.shared) o.geometry.dispose(); // plants and vehicles are used again
       o.dispose?.();
       group.remove(o);

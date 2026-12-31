@@ -4,7 +4,8 @@
     python3 tools/check_redraw.py [http://localhost:8077] [0/4 for the first of four parts] [1-8 for the seeds]
 
 Compares every triangle, plant, vehicle and sign, so a block that keeps something it should have lost shows up. Also checks that nothing
-more than twelve tiles from what was hit (twenty with crooked houses, whose tall hats lean far out) changes its looks. Needs playwright.
+more than twelve tiles from what was hit (twenty with crooked houses, whose tall hats lean far out) changes its looks, and that the pieces
+that fall are cleared away. Needs playwright.
 """
 import itertools
 import sys
@@ -51,7 +52,7 @@ CHECK = '''async ([opts, view, how]) => {
     squares.splice(0, 9, ...squares.flatMap(([x, y]) => destroy(town, x, y, how)));
     hits += squares.length;
     const before = new Set(world.group.children); let t = performance.now();
-    await world.redraw(squares); fast += performance.now() - t; parts += world.group.children.filter(o => !before.has(o)).length;
+    await world.redraw(squares, true); fast += performance.now() - t; parts += world.group.children.filter(o => !before.has(o)).length;
     const redrawn = seen(), bodies = JSON.stringify([...town.bodies].sort());
     t = performance.now(); await draw(); slow += performance.now() - t;
     const lines = differ(redrawn, seen()).map(l => 'redrawn ' + l), moved = differ(was, seen(hit)).map(l => 'far away ' + l);
@@ -62,6 +63,10 @@ CHECK = '''async ([opts, view, how]) => {
     if (world.camera.matrixWorld.elements.join() !== camera) lines.push('the camera moved');
     if (lines.length) { bad.push(...lines.slice(0, 4), `round ${round}`); break; }
   }
+  // The whole map was drawn again, so nothing may still be falling a moment later.
+  for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame);
+  const left = world.scene.children.filter(o => o.isGroup && o !== world.group).length;
+  if (left) bad.push(left + ' heaps of falling pieces left behind');
   return { bad, hits, fast: fast / 3, slow: slow / 3 };
 }'''
 

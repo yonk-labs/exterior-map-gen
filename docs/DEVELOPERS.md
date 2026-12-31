@@ -102,6 +102,8 @@ else await show3d(el, town, true);             // blocks turned off: all of it
 3. Heights never change, so blocks always meet without a gap. What was not hit looks the same afterwards.
 4. Calls wait for each other, so a game does not have to. A call for a map that is no longer shown does nothing.
 
+**To see it fall**, call `world.redraw(squares, true)`. The map changes at once, as without it, and what is gone comes down on top of it in pieces for a few seconds. The call does not wait for that. After a `'blast'` the pieces fly outwards from the middle of the building with a flash, after a `'bulldoze'` they drop. Trees tip over and vehicles are thrown whole. The pieces are only a picture: nothing collides with them, and they are cleared away by themselves. Leave the `true` out after loading a save, and for people who ask for reduced motion.
+
 One redraw after a blast, at Medium quality on a computer with Intel integrated graphics:
 
 | Map | Blocks on | Blocks off |
@@ -131,7 +133,7 @@ They are optional. A game that destroys nothing can pass `false` as the last arg
 - `if (k.part(x, y)) ...` before drawing what stands at `x, y`. It is `false` when that block is not wanted now.
 - `if (k.part()) ...` for what `destroy` cannot touch. It is drawn once, with the whole map.
 - Take random numbers from `rng(x, y)`, which starts again at each tile. If one stream runs over many things, call `back(key)` before each of them, as `field` in `scenery.js` does. Without it, destroying one thing changes all that come after it.
-- Then run `tools/check_redraw.py`. It destroys things on 112 maps and compares every triangle after `redraw` with a complete new drawing.
+- Then run `tools/check_redraw.py`. It destroys things on 112 maps and compares every triangle after `redraw` with a complete new drawing. It also checks that the falling pieces are cleared away.
 
 ### How `destroy` keeps the map in order
 

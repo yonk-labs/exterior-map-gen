@@ -183,6 +183,32 @@ const battlefield = (() => {
     });
   }
 
+  // What a blast leaves of a pillbox: stumps of wall, the roof broken over a crater, bent rods. Low, because people walk through it.
+  function wreck(k,town,b,rand) {
+    const {x,y,w,h,door}=b, X=x+w/2, Z=y+h/2, cement=['#8f8d7e','#a3a191','#77766a'];
+    crater(k,town,X,Z,rand);
+    for (let j=y;j<y+h;j++) for (let i=x;i<x+w;i++) {
+      const ew=i===x || i===x+w-1, ns=j===y || j===y+h-1;
+      if (!(ew || ns) || (i===door[0] && j===door[1])) continue;
+      const stump=rand()<.2 ? .1 : .22+rand()*(ew && ns ? .75 : .42); // corners hold best
+      for (let n=0;n<3;n++) {
+        const u=(n-1)/3, high=Math.max(.07,stump-rand()*.3), along=ns;
+        k.box('concrete',cement[n],i+.5+(along?u:0),0,j+.5+(along?0:u),along?.34:.62,high,along?.62:.34);
+        if (rand()<.3) k.tube('metal','#5b4336',[i+.5+(along?u:0),high,j+.5],[i+.5+(rand()-.5)*.6,high+.2+rand()*.3,j+.5+(rand()-.5)*.6],.022,.016);
+      }
+    }
+    for (let n=0;n<6;n++) { // the roof, in slabs that lie one end up
+      const a=rand()*Math.PI, long=.7+rand()*.8, wide=.5+rand()*.5, tilt=.12+rand()*.38, side=n%2?1:-1;
+      const cx=X+(n-2.5)*(w-2)/6+(rand()-.5)*.5, cz=Z+side*(h/2-1.3)*rand(), base=.1+rand()*.12;
+      const p=(u,v,up)=>[cx+Math.cos(a)*u*long-Math.sin(a)*v*wide, base+(u+1)*long*tilt*.5+up, cz+Math.sin(a)*u*long+Math.cos(a)*v*wide];
+      const edge=[[-1,-1],[1,-.8],[.8,1],[-1,.7]];
+      for (const up of [0,.2]) k.quad('concrete',up?'#9b9988':'#6d6b60',...edge.map(([u,v])=>p(u,v,up)));
+      edge.forEach(([u,v],m)=>{ const [r,s]=edge[(m+1)%4]; k.quad('concrete','#807e70',p(u,v,0),p(r,s,0),p(r,s,.2),p(u,v,.2)); });
+      if (n%2) k.quad('soil','#7f7a50',...edge.map(([u,v])=>p(u*.8,v*.75,.215))); // the turf that was on it
+      for (const v of [-.5,.1,.6]) { const from=p(.95,v,.1); k.tube('metal','#5b4336',from,[from[0]+Math.cos(a)*.3,from[1]+rand()*.35,from[2]+Math.sin(a)*.3+(rand()-.5)*.2],.022,.016); }
+    }
+  }
+
   function pillbox(k,town,b,roofs) {
     const {x,y,w,h,door:[dx,dy]}=b, X=x+w/2, Z=y+h/2;
     const face=dy===y?-1:1, rear=dy+.5+face*.5;
@@ -334,5 +360,5 @@ const battlefield = (() => {
       }
     }
   }
-  return {map,tile,pillbox,tower,crater,backdrop,gridCorners};
+  return {map,tile,pillbox,wreck,tower,crater,backdrop,gridCorners};
 })();
