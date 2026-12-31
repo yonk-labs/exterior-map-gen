@@ -209,7 +209,7 @@ Whatever stands on that tile goes, on any kind of map, and the function returns 
 - Some things are drawn from a fixed layout and stay: everything in the indoor factory, a port's basin, cranes and cargo, an industrial complex's tanks and freight, and the vehicles, crates and sandbags of a military compound.
 - Hit points, explosions and falling debris are up to your game. Save the calls you made next to the seed, and repeat them after loading.
 
-To show it in 3D on open land, call `await world.redraw(squares)`: it draws only the 24-tile blocks those tiles are in and leaves the camera alone. `world.redraw` is `null` on other maps, where you call `show3d` again.
+To show it in 3D, call `await world.redraw(squares)`: it draws only the [blocks](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) that were hit and leaves the camera alone. After loading a save, call `show3d` first and then repeat the damage.
 
 ## Player starts
 

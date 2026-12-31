@@ -200,7 +200,8 @@ function tufts(k, era, rand, x, z) {
 }
 
 // One fenced field: every field grows one thing.
-function field(k, geo, era, rand, tiles, set) {
+// `tiles` and `set` are the field as it was sown, `here` says whether a tile is still a field and is to be drawn now.
+function field(k, geo, era, rand, tiles, set, here) {
   const crops = {
     medieval: ['wheat', 'cabbage', 'furrows', 'pasture'], castle: ['wheat', 'cabbage', 'pasture', 'furrows'],
     japan: ['paddy', 'paddy', 'cabbage'], west: ['corn', 'pasture', 'wheat'], victorian: ['wheat', 'corn', 'cabbage', 'pasture'],
@@ -208,6 +209,8 @@ function field(k, geo, era, rand, tiles, set) {
   }[era];
   const crop = crops[Math.floor(rand() * crops.length)];
   for (const [x, y] of tiles) {
+    rand.back(`${x} ${y}`);
+    if (!here(x, y)) continue;
     const X = x + 0.5, Z = y + 0.5;
     const ground = (mat, tint, h) => k.quad(mat, tint, [x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y]);
     if (crop === 'paddy') {
@@ -250,6 +253,7 @@ function field(k, geo, era, rand, tiles, set) {
     }
   }
   // Something standing in the field.
+  rand.back('standing');
   const inner = tiles.filter(([x, y]) => set(x - 1, y) && set(x + 1, y) && set(x, y - 1) && set(x, y + 1));
   const spot = () => inner[Math.floor(rand() * inner.length)] || tiles[0];
   if (crop === 'pasture') {
@@ -258,24 +262,28 @@ function field(k, geo, era, rand, tiles, set) {
       const sheep = era === 'medieval' || era === 'castle' || era === 'victorian';
       const hide = sheep ? '#eeeae0' : rand() < 0.5 ? '#6a4632' : '#d8d0c0';
       const at = (a, c) => turn ? [px + a, pz + c] : [px + c, pz + a];
+      if (!here(x, y)) continue;
       k.shape('paint', hide, geo.leaves, px, 0.42, pz, turn ? 0.75 : 0.42, 0.42, turn ? 0.42 : 0.75);
       const [hx, hz] = at(0.42, 0);
       k.shape('paint', sheep ? '#2c2824' : hide, geo.leaves, hx, 0.52, hz, 0.22, 0.24, 0.22);
       for (const a of [-0.22, 0.22]) for (const c of [-0.11, 0.11]) { const [lx, lz] = at(a, c); k.box('paint', '#3a302a', lx, 0, lz, 0.07, 0.26, 0.07); }
     }
   } else if (crop === 'wheat' || crop === 'corn') {
-    const [x, y] = spot(), X = x + 0.5, Z = y + 0.5; // scarecrow
-    k.box('timber', '#8a6a48', X, 0, Z, 0.07, 1, 0.07);
-    k.box('paint', '#a04838', X, 0.55, Z, 0.7, 0.3, 0.14);
-    k.shape('paint', '#d8b878', geo.leaves, X, 1.02, Z, 0.26, 0.28, 0.26);
-    k.shape('paint', '#6a4a30', geo.cone, X, 1.22, Z, 0.42, 0.2, 0.42);
+    const [x, y] = spot(), X = x + 0.5, Z = y + 0.5;
+    if (here(x, y)) { // scarecrow
+      k.box('timber', '#8a6a48', X, 0, Z, 0.07, 1, 0.07);
+      k.box('paint', '#a04838', X, 0.55, Z, 0.7, 0.3, 0.14);
+      k.shape('paint', '#d8b878', geo.leaves, X, 1.02, Z, 0.26, 0.28, 0.26);
+      k.shape('paint', '#6a4a30', geo.cone, X, 1.22, Z, 0.42, 0.2, 0.42);
+    }
     for (let i = 0; i < 3; i++) { // hay bales
       const [hx, hy] = spot();
-      k.shape('thatch', '#e8c868', geo.wheel, hx + 0.5, 0.28, hy + 0.5, 0.56, 0.56, 0.75);
+      if (here(hx, hy)) k.shape('thatch', '#e8c868', geo.wheel, hx + 0.5, 0.28, hy + 0.5, 0.56, 0.56, 0.75);
     }
   } else if (crop === 'furrows' || crop === 'cabbage') {
     if (era === 'west' || era === 'modern' || era === 'fifties') { // wind pump
       const [x, y] = spot(), X = x + 0.5, Z = y + 0.5;
+      if (!here(x, y)) return;
       for (const [a, b] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) k.tube('timber', '#9a8060', [X + a, 0, Z + b], [X, 2.8, Z], 0.05, 0.04);
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4;

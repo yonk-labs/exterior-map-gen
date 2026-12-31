@@ -14,9 +14,14 @@ Newest first. **Same seed** says whether a map you already use looks different a
 | Giant and Vast sizes | 144 x 104 and 204 x 147 tiles, on open land |
 | `destroy()` | Blows up or bulldozes what stands on a tile, on any map. See the [format](MAP-FORMAT.md#destroying-things) |
 | `canBuild()` | Says whether a building fits on a spot |
-| Blocks | Redraws only the part of an open land that was hit. See the [developer guide](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) |
+| Blocks | Redraws only the part of a map that was hit, first on open land and now on every map. See the [developer guide](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) |
 
 Same seed: no change to any other map.
+
+| Fixed | Before | Now |
+|---|---|---|
+| Battlefield, a blast on the bottom row | The 3D view failed to load | The crater stays on the map |
+| Fields and alleys after a blast | Destroying one tile could change the crop or clutter around it | Everything that was not hit stays as it was |
 
 ### Police cars, fire engines and shadows
 

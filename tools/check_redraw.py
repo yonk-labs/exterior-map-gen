@@ -1,0 +1,103 @@
+"""Destroys things in the 3D view and checks that world.redraw() leaves exactly what drawing the whole map again gives.
+
+    python3 -m http.server 8077 --directory public &
+    python3 tools/check_redraw.py [http://localhost:8077] [0/4 for the first of four parts] [1-8 for the seeds]
+
+Compares every triangle, plant, vehicle and sign, so a block that keeps something it should have lost shows up. Also checks that nothing
+more than twelve tiles from what was hit (twenty with crooked houses, whose tall hats lean far out) changes its looks. Needs playwright.
+"""
+import itertools
+import sys
+
+from playwright.sync_api import sync_playwright
+
+CHECK = '''async ([opts, view, how]) => {
+  const el = world.renderer.domElement.parentElement, [roofs, bendy] = view, draw = () => show3d(el, town, roofs, 'day', 'medium', 'simple', 2, bendy);
+  // What is on screen: the sum over all triangles of a number made from their place and colour, by material. It does not depend on their order.
+  // With places, only what is far from them.
+  const seen = (places = []) => {
+    const reach = bendy ? 20 : 12;
+    const far = (x, z) => places.every(p => x < p.x - reach || z < p.y - reach || x > p.x + p.w + reach || z > p.y + p.h + reach);
+    const sums = {}, add = (k, v) => { const s = sums[k] ||= [0, 0]; s[0]++; s[1] = (s[1] + v) % 1e9; }, names = new Map([...world.materials].map(([n, m]) => [m, n]));
+    const mix = (list, from, n, h = 7) => { for (let i = from; i < from + n; i++) h = (h * 31 + Math.round(list[i] * 512) + 1e6) % 1000003; return h; };
+    world.group.updateMatrixWorld(true);
+    world.group.traverse(o => {
+      if (!o.geometry || o.isSprite) return;
+      const { position: { array: p }, color: c } = o.geometry.attributes, name = names.get(o.material) || 'other ' + o.material.type;
+      if (o.isInstancedMesh) { for (let i = 0; i < o.instanceMatrix.count; i++) if (far(o.instanceMatrix.array[i * 16 + 12], o.instanceMatrix.array[i * 16 + 14])) add(`${name} x ${p.length}`, mix(o.instanceMatrix.array, i * 16, 16, o.instanceColor ? mix(o.instanceColor.array, i * 3, 3) : 7)); }
+      else if (o.userData.shared) far(o.position.x, o.position.z) && add(name, mix(o.matrixWorld.elements, 0, 16));
+      else for (let i = 0; i < p.length; i += 9) if (far(p[i], p[i + 2])) add(name, mix(p, i, 9, c ? mix(c.array, i, 9) : 7));
+    });
+    for (const k in sums) if (Number.isNaN(sums[k][1])) throw Error('cannot compare ' + k);
+    return sums;
+  };
+  const differ = (a, b) => Object.keys({ ...a, ...b }).filter(k => String(a[k]) !== String(b[k])).map(k => `${k}: ${a[k]} is now ${b[k]}`);
+  town = generate(opts); await draw();
+  if (!world.redraw) return { bad: ['no redraw here'] };
+  const camera = world.camera.matrixWorld.elements.join(), bad = [], dice = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(opts.seed + 11);
+  let hits = 0, fast = 0, slow = 0, parts = 0;
+  for (let round = 0; round < 3; round++) {
+    const squares = [], first = town.tiles.flatMap((r, y) => r.map((t, x) => [x, y, t])).find(([, , t]) => t === T.FIELD);
+    for (let n = 0; n < 5; n++) { // half of them at buildings, the rest anywhere, some on the seams between blocks
+      const b = town.buildings[Math.floor(dice() * town.buildings.length)], seam = dice() < .3;
+      const x = b && dice() < .5 ? b.x + 1 : seam ? 24 * (1 + Math.floor(dice() * (town.width / 24 - 1))) - (dice() < .5) : Math.floor(dice() * town.width), y = b && dice() < .5 ? b.y + 1 : Math.floor(dice() * town.height);
+      squares.push([x, y]);
+    }
+    if (first) squares.push(first.slice(0, 2)); // the corner that decides what grows in the field
+    const hit = squares.map(([x, y]) => town.buildings.find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) || { x, y, w: 1, h: 1 });
+    const was = seen(hit);
+    squares.splice(0, 9, ...squares.flatMap(([x, y]) => destroy(town, x, y, how)));
+    hits += squares.length;
+    const before = new Set(world.group.children); let t = performance.now();
+    await world.redraw(squares); fast += performance.now() - t; parts += world.group.children.filter(o => !before.has(o)).length;
+    const redrawn = seen(), bodies = JSON.stringify([...town.bodies].sort());
+    t = performance.now(); await draw(); slow += performance.now() - t;
+    const lines = differ(redrawn, seen()).map(l => 'redrawn ' + l), moved = differ(was, seen(hit)).map(l => 'far away ' + l);
+    lines.push(...moved);
+    if (JSON.stringify([...town.bodies].sort()) !== bodies) lines.push('vehicles to walk into differ');
+    if (world.camera.matrixWorld.elements.join() !== camera) lines.push('the camera moved');
+    if (lines.length) { bad.push(...lines.slice(0, 4), `round ${round}`); break; }
+  }
+  return { bad, hits, fast: fast / 3, slow: slow / 3 };
+}'''
+
+SETTINGS = ['town', 'rural', 'downtown', 'city', 'street', 'alley', 'harbor', 'industrial', 'camp', 'base', 'battlefield', 'forest', 'jungle', 'openland']
+
+
+def cases(first=1, last=8):
+    eras = ['medieval', 'japan', 'west', 'victorian', 'fifties', 'mainstreet', 'comic', 'nineties', 'modern', 'future', 'castle']
+    for n, (setting, seed) in enumerate(itertools.product(SETTINGS, range(first, last + 1))):
+        era = eras[(n * 5 + seed) % len(eras)]
+        yield ({'setting': setting, 'seed': seed, 'era': era, 'size': ['small', 'standard', 'large'][seed % 3], 'water': ['none', 'river', 'canals'][n % 3],
+                'condition': 'wartorn' if seed % 4 == 0 else 'intact', 'civic': ['police', 'fire', 'church'], 'stations': 'kerb', 'warehouses': seed % 2 == 0, 'type': ['village', 'crossroads', 'walled'][n % 3]},
+               [seed % 5 != 2, seed % 3 == 1], 'bulldoze' if n % 3 == 1 else 'blast')
+
+
+def main():
+    url = next((a for a in sys.argv[1:] if '://' in a), 'http://localhost:8077')
+    part, parts = map(int, next((a for a in sys.argv[1:] if '/' in a and '://' not in a), '0/1').split('/'))
+    seeds = map(int, next((a for a in sys.argv[1:] if '-' in a and '://' not in a), '1-8').split('-'))
+    failed = done = hits = fast = slow = 0
+    with sync_playwright() as p:
+        page = p.chromium.launch(args=['--enable-gpu', '--use-angle=gl-egl', '--ignore-gpu-blocklist']).new_page()
+        page.goto(url + '/?view=3d&quality=medium&size=small')
+        page.on('pageerror', lambda e: print('page error:', e, flush=True))
+        page.wait_for_function('built', timeout=20000)
+        for opts, view, how in list(cases(*seeds))[part::parts]:
+            try:
+                r = page.evaluate(CHECK, [opts, view, how])
+            except Exception as e:  # keep going, so one crash does not hide the rest
+                r = {'bad': [str(e).split('\n')[0]]}
+            done += 1
+            if r['bad']:
+                failed += 1
+                print('FAIL', opts['setting'], opts['era'], 'seed', opts['seed'], opts['condition'], how, 'roofs, bendy:', view, r['bad'], flush=True)
+            else:
+                hits, fast, slow = hits + r['hits'], fast + r['fast'], slow + r['slow']
+    good = max(1, done - failed)
+    print(f'{done} maps, {failed} wrong, {hits} squares destroyed; five blasts at once: {fast / good:.0f} ms, the whole map: {slow / good:.0f} ms')
+    sys.exit(failed > 0)
+
+
+if __name__ == '__main__':
+    main()

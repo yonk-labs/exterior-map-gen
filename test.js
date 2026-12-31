@@ -1056,12 +1056,13 @@ assert(!generate({ era:'mainstreet', size:'large' }).parks);
     const town = generate({ seed, era, setting: 'alley', condition }), base = require('./public/town').baseEra(era);
     let n = seed, drawn = 0;
     const r = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    r.back = () => {};
     const at = (mat, x, z) => {
       assert(known.has(mat), `${era}: no material ${mat}`);
       assert(x > -1 && x < town.width + 1 && z > -1 && z < town.height + 1, `${era}: ${mat} drawn off the map at ${x},${z}`);
       drawn++;
     };
-    const k = { box: (m, t, x, y, z) => at(m, x, z), shape: (m, t, g, x, y, z) => at(m, x, z), tube: (m, t, a) => at(m, a[0], a[2]), low: false, night: false };
+    const k = { box: (m, t, x, y, z) => at(m, x, z), shape: (m, t, g, x, y, z) => at(m, x, z), tube: (m, t, a) => at(m, a[0], a[2]), part: () => true, low: false, night: false };
     window.alley.cover(k, geo, base, r, 5.5, 5.5);
     window.alley.dress(k, geo, town, base, r, true, 1.3);
     assert(drawn > 100, `${era}: alley is bare`);

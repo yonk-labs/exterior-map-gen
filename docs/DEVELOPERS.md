@@ -65,7 +65,7 @@ The storm caches two sky textures. A timer schedules each bolt, and animation fr
 
 - All static geometry is merged into one mesh per material per 24-tile square.
 - Vehicles are instanced: one stored copy per model.
-- Open land is built in blocks, so that one can be replaced by itself (below).
+- That square is a block. One can be replaced by itself after something was destroyed (below).
 - Nothing renders unless something changed, and shadows are computed once per town.
 - Lush grass and flowers are instanced too (`plantShapes` and `meadow` in `scenery.js`). Just before each render, distant patches draw fewer of them.
 
@@ -83,35 +83,55 @@ The storm caches two sky textures. A timer schedules each bolt, and animation fr
 | `grass` | `lush simple off` | `lush` |
 | `players` | How many player starts to mark | `0` |
 | `bendy` | Exaggerated buildings | `false` |
-| `blocks` | Whether open land can be redrawn in parts | `true` |
+| `blocks` | Whether the map can be redrawn in parts | `true` |
 
 ### Blocks: redrawing only what was hit
 
-`destroy()` changes the data. The 3D view then has to be drawn again where it changed. Doing that for the whole map takes long enough to see as a stutter, so open land is split into blocks of 24 by 24 tiles and only the blocks that were hit are built again.
+`destroy()` changes the data. The 3D view then has to be drawn again where it changed. Doing that for the whole map takes long enough to see as a stutter, so every map is split into blocks of 24 by 24 tiles and only the blocks that were hit are built again.
 
 ```js
 const squares = destroy(town, x, y, 'blast');  // the tiles that changed
-if (world.redraw) await world.redraw(squares); // open land with blocks
-else await show3d(el, town, true);             // every other map: all of it
+if (world.redraw) await world.redraw(squares);
+else await show3d(el, town, true);             // blocks turned off: all of it
 ```
 
-`world` is the global of `view3d.js`, set by the first `show3d`.
+`world` is the global of `view3d.js`, set by the first `show3d`. The camera does not move in either case.
 
-1. `show3d` calls `openland.block()` once for each block and keeps the results by their top left tile.
-2. `redraw` works out which blocks the tiles are in, builds those again, frees the old ones and updates the shadows. Squares from several blasts can go in one call, and each block is still built only once.
-3. Heights never change, so blocks always meet without a gap. Each tile draws its own random details from its position, so everything that was not hit looks the same afterwards.
+1. Everything belongs to the block it stands in, also where it hangs over the edge. A building belongs to the block of its top left tile.
+2. `redraw` works out which blocks to build again: those of the tiles, those within two tiles of them (a fence or a road looks different when the tile beside it goes) and those of the buildings close by. It frees the old ones and updates the shadows. Squares from several blasts can go in one call, and each block is still built only once.
+3. Heights never change, so blocks always meet without a gap. What was not hit looks the same afterwards.
+4. Calls wait for each other, so a game does not have to. A call for a map that is no longer shown does nothing.
 
-The camera does not move in either case.
+One redraw after a blast, at Medium quality on a computer with Intel integrated graphics:
 
-**Blocks do not slow the game down.** The view merges its geometry in pieces of 24 by 24 tiles anyway, so with or without blocks it draws the same meshes. Measured at Medium quality on one computer with Intel integrated graphics:
+| Map | Blocks on | Blocks off |
+|---|---|---|
+| Medieval town, Standard | 22 ms | 114 ms |
+| Modern downtown, Huge | 11 ms | 140 ms |
+| Battlefield, Huge | 14 ms | 202 ms |
+| Victorian rural, Huge | 42 ms | 420 ms |
+| Open land, Vast | 11 ms | 479 ms |
 
-| Open land | One frame, blocks on | One frame, blocks off | Redraw after a blast, blocks on | Blocks off |
-|---|---|---|---|---|
-| Standard, 72 x 52 | 5.0 ms | 5.3 ms | 12 ms | 97 ms |
-| Giant, 144 x 104 | 12.1 ms | 12.2 ms | 13 ms | 271 ms |
-| Vast, 204 x 147 | 23.7 ms | 23.3 ms | 13 ms | 537 ms |
+The slowest single redraw in that run took 100 ms, on the rural map. A block full of trees and houses takes longer than an empty one.
 
-They are optional. A game that destroys nothing can pass `false` as the last argument of `show3d`; `world.redraw` is then `null`. Towns and the other settings have no blocks yet, and `world.redraw` is `null` there too.
+**Blocks do not slow the game down.** The view merges its geometry in pieces of 24 by 24 tiles anyway, so with or without blocks it draws the same meshes. One frame of open land, on the same computer:
+
+| Open land | Blocks on | Blocks off |
+|---|---|---|
+| Standard, 72 x 52 | 5.0 ms | 5.3 ms |
+| Giant, 144 x 104 | 12.1 ms | 12.2 ms |
+| Vast, 204 x 147 | 23.7 ms | 23.3 ms |
+
+They are optional. A game that destroys nothing can pass `false` as the last argument of `show3d`; `world.redraw` is then `null`.
+
+**After loading a saved game**, call `show3d` first, then repeat the `destroy` calls and pass all their squares to one `redraw`. The view remembers how fields and alleys looked when they were first drawn. If the damage comes first, a field can grow another crop than before.
+
+**When you add something to the drawing code**, say which block it belongs to. `drawMap` in `view3d.js` draws the map.
+
+- `if (k.part(x, y)) ...` before drawing what stands at `x, y`. It is `false` when that block is not wanted now.
+- `if (k.part()) ...` for what `destroy` cannot touch. It is drawn once, with the whole map.
+- Take random numbers from `rng(x, y)`, which starts again at each tile. If one stream runs over many things, call `back(key)` before each of them, as `field` in `scenery.js` does. Without it, destroying one thing changes all that come after it.
+- Then run `tools/check_redraw.py`. It destroys things on 112 maps and compares every triangle after `redraw` with a complete new drawing.
 
 ### How `destroy` keeps the map in order
 

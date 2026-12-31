@@ -121,6 +121,8 @@
     // Outdoor attractions have no upper walls to carry fire escapes or washing lines.
     const fronts = town.buildings.filter(b => !outdoors.includes(b)).map(b => ({ b, north: b.door[1] === b.y + b.h - 1, z: b.door[1] === b.y ? b.y : b.y + b.h }));
     for (const { b, north, z } of fronts) {
+      r.back(`${b.x} ${b.y}`);
+      if (!k.part(b.x, b.y)) continue;
       k.warp = bendy && !b.ruined ? wonky.warpFor(town, b, town.buildings.indexOf(b), b.floors * FH) : null; // bend with the wall it hangs on
       if (b.door[1] !== b.y && !north) continue;
       const out = north ? 1 : -1, door = b.door[0] + 0.5, wall = z - out * 0.08; // the drawn wall sits just inside the tile
@@ -165,9 +167,10 @@
     if (!roofs || era === 'future' || era === 'nineties' || era === 'modern') return;
     // Washing strung from one side of the alley to the other.
     for (const n of fronts.filter(f => f.north && !f.b.ruined && f.b.floors >= 2)) {
+      r.back(`line ${n.b.x} ${n.b.y}`);
       const x = n.b.x + 1 + r() * (n.b.w - 2);
       const s = fronts.find(f => !f.north && !f.b.ruined && f.b.floors >= 2 && x > f.b.x + 0.5 && x < f.b.x + f.b.w - 0.5 && f.z > n.z && f.z - n.z <= 7);
-      if (!s || r() < 0.45) continue;
+      if (!s || r() < 0.45 || !k.part(x, n.z)) continue;
       const y = 1.9 + r() * 0.35, sag = 0.22, at = t => [x, y - sag * Math.sin(Math.PI * t), n.z + (s.z - n.z) * t];
       for (let i = 0; i < 8; i++) k.tube('paint', '#d8d0c0', at(i / 8), at((i + 1) / 8), 0.008, 0.008);
       for (let t = 0.14; t < 0.86; t += 0.13 + r() * 0.08) {

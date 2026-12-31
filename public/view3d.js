@@ -207,21 +207,31 @@ async function setup(el) {
 }
 
 // Collects triangles per material. UVs come from world position, projected along the face normal.
+// The map is drawn in blocks of 24 by 24 tiles. A block is known by where it is: '0 0', '1 0'.
+const BLOCK = 24, blockOf = (x, y) => `${Math.floor(x / BLOCK)} ${Math.floor(y / BLOCK)}`;
 function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 'lush', swap = {}) {
-  const planted = new Map(); // 'kind chunkX chunkZ' -> placements
+  // Whatever is drawn after part(x, y) belongs to the block of that tile, also where it hangs over the edge, so redraw() can replace a
+  // block by itself. It says whether the block is wanted. After part() come the things that are only drawn with the whole map.
+  let home = null, shelf = null;
+  const batches = new Map(), shelfOf = block => batches.get(block) || batches.set(block, new Map()).get(block); // block -> material -> triangles
+  const part = (x, y) => {
+    home = x === undefined ? null : blockOf(x, y); shelf = home && shelfOf(home);
+    return home ? !api.only || api.only.has(home) : !api.only;
+  };
+  const planted = new Map(); // 'kind block' -> placements
   function plant(kind, x, z, size, turn, tint) {
-    const key = api.whole ? `${kind} 0 0` : `${kind} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
+    const key = `${kind} ${home || 'fixed ' + blockOf(x, z)}`;
     if (!planted.has(key)) planted.set(key, []);
     planted.get(key).push([x, z, size, turn, tint]);
   }
-  const batches = new Map(), colors = new Map();
+  const colors = new Map();
   const rgb = t => colors.get(t) || colors.set(t, new THREE.Color(t)).get(t);
-  // One mesh per material per 24-tile square, so whatever is off screen is skipped.
+  // One mesh per material per block, so whatever is off screen is skipped.
   const batch = (mat, [x, , z]) => {
-    const key = api.whole ? mat : `${mat} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
-    return batches.get(key) || batches.set(key, { mat, p: [], uv: [], c: [] }).get(key);
+    const here = shelf || shelfOf('fixed ' + blockOf(x, z));
+    return here.get(mat) || here.set(mat, { p: [], uv: [], c: [] }).get(mat);
   };
-  const solid = m => !['glass', 'lamp', 'glow', 'fire', 'water', 'smoke'].includes(m);
+  const thin = new Set(['glass', 'lamp', 'glow', 'fire', 'water', 'smoke']), solid = m => !thin.has(m);
   function tri(mat, tint, a, b, c) {
     if (swap[mat]) [mat, tint] = [swap[mat], swap[mat] === 'paint' ? tint : '#ffffff'];
     // At night a share of the panes light up; both triangles of a pane share their first corner.
@@ -247,18 +257,18 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
     bend(mat, [mid, q, r], depth + 1);
   }
   // Textures and shading follow the unbent shape, so they stay stuck to the surface.
+  // This runs for every triangle of the map, so it makes no arrays.
   function emit(mat, v, warp) {
-    const [a, b, c] = v.map(q => q[0]);
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]].map(Math.abs);
-    const [i, j] = n[1] >= n[0] && n[1] >= n[2] ? [0, 2] : n[0] > n[2] ? [2, 1] : [0, 1];
-    const moved = warp ? v.map(q => warp(q[0])) : [a, b, c];
-    const out = batch(mat, moved[0]), s = SCALE[mat] || 2;
-    const wall = i !== 0 || j !== 2 ? solid(mat) : false;
-    v.forEach(([p, color], k) => {
+    const a = v[0][0], b = v[1][0], c = v[2][0];
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+    const nx = Math.abs(uy * wz - uz * wy), ny = Math.abs(uz * wx - ux * wz), nz = Math.abs(ux * wy - uy * wx);
+    const flat = ny >= nx && ny >= nz, i = !flat && nx > nz ? 2 : 0, j = flat ? 2 : 1;
+    const out = batch(mat, warp ? warp(a) : a), s = SCALE[mat] || 2, wall = !flat && solid(mat);
+    for (let n = 0; n < 3; n++) {
+      const p = v[n][0], color = v[n][1], to = warp ? warp(p) : p;
       const shade = wall ? 0.6 + 0.4 * Math.min(1, Math.max(0, p[1]) / 1.3) : 1; // darker where walls meet the ground
-      out.p.push(...moved[k]); out.uv.push(p[i] / s, p[j] / s); out.c.push(color.r * shade, color.g * shade, color.b * shade);
-    });
+      out.p.push(to[0], to[1], to[2]); out.uv.push(p[i] / s, p[j] / s); out.c.push(color.r * shade, color.g * shade, color.b * shade);
+    }
   }
   // A cut-out card with its own lighting normal, visible from both sides.
   function card(mat, tint, c, u, v, n) {
@@ -321,7 +331,7 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
   }
   function build() {
     const group = new THREE.Group();
-    for (const { mat, p, uv, c, n } of batches.values()) {
+    for (const [block, here] of batches) for (const [mat, { p, uv, c, n }] of here) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -331,6 +341,7 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
       const mesh = new THREE.Mesh(g, materials.get(mat));
       mesh.castShadow = mat !== 'water' && mat !== 'smoke';
       mesh.receiveShadow = true;
+      mesh.userData.block = block;
       group.add(mesh);
     }
     const at = new THREE.Object3D(), color = new THREE.Color();
@@ -345,14 +356,15 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
       });
       mesh.receiveShadow = true; // too small to be worth casting one
       mesh.computeBoundingSphere(); // so off-screen patches are skipped
+      mesh.userData.block = key.slice(key.indexOf(' ') + 1);
       mesh.userData.full = list.length;
       mesh.userData.floor = key.startsWith('clump ') ? 0.08 : 0.4; // flowers stay: their colour carries further
       group.add(mesh);
     }
     return group;
   }
-  const api = { tri, quad, box, shape, card, panel, tube, build, low, plant, plants, bare: grass === 'off', night: lit > 0, Color: THREE.Color, warp: null };
-  return api; // set api.warp to bend whatever is drawn next, api.whole to keep all of it in one piece
+  const api = { part, only: null, tri, quad, box, shape, card, panel, tube, build, low, plant, plants, bare: grass === 'off', night: lit > 0, Color: THREE.Color, warp: null };
+  return api; // set api.warp to bend whatever is drawn next, api.only to draw just some blocks
 }
 
 // One building from its footprint and era template.
@@ -700,74 +712,76 @@ function badge(THREE, i) {
   map.colorSpace = THREE.SRGBColorSpace;
   return badges[i] = new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, alphaTest: 0.5, transparent: true, depthTest: false, depthWrite: false }); // seen through buildings
 }
-async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0, bendy = false, blocks = true) {
-  const low = level === 'low';
-  const ticket = ++latest;
-  world = await (loading ||= setup(el));
-  const traffic = (VEHICLES[town.era] || VEHICLES[baseEra(town.era)])
-    .filter(n => n !== 'semi' || town.setting !== 'street'); // it reaches into the wall at a bend
-  const fort = town.military, terrain = militaryTerrain.styles[town.terrain];
-  const port = town.harbor, works = town.industrial, hall = town.factory, battle = town.battlefield;
-  const woods = town.wilderness, open = town.openland, land = battle || woods || open;
-  const fleet = port || works || hall || land ? [] : fort ? military.models(fort)
-    : [...traffic, ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
-  world.storm?.setActive(false);
-  world.comic = town.era in DRAWN;
-  world.look = town.era in LOOKS ? town.era : 'comic';
-  if (world.comic) await world.drawnTiles(DRAWN[town.era]);
-  await world.quality(level, false);
-  await Promise.all(fleet.map(world.load));
-  if (ticket !== latest) return; // a newer town was asked for while models loaded
-  const { THREE, scene, materials } = world;
-  if (grass === 'lush' && !world.plants) {
-    const [map, normalMap, roughnessMap] = await Promise.all(['color', 'normal', 'rough'].map(f => world.texture('foliage', f)));
-    map.colorSpace = THREE.SRGBColorSpace;
-    world.plants ||= plantShapes(THREE, { map, normalMap, roughnessMap });
-  }
-  const era = baseEra(town.era), t = TEMPLATES[town.era] || TEMPLATES[era];
-  const dark = light === 'night' || light === 'storm';
-  const kit = () => builder(THREE, materials, dark ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {}), k = kit();
+// What is asked about a town all over the drawing.
+function facts(town) {
+  const { military: fort, harbor: port, industrial: works, factory: hall, battlefield: battle, wilderness: woods, openland: open } = town;
+  const land = battle || woods || open, era = baseEra(town.era), war = town.condition === 'wartorn';
   const main = town.era === 'mainstreet' && !fort && !port && !works && !hall && !land;
+  const noise = (x, y, n = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7 + town.seed) * 43758.5453; return v - Math.floor(v); };
+  // Repeatable random stream per tile, for scenery.
+  const rng = (x, y) => { let n = 0; return () => noise(x + 0.37, y + 0.71, ++n); };
+  return { fort, port, works, hall, battle, woods, open, land, era, war, main, noise, rng, terrain: militaryTerrain.styles[town.terrain] };
+}
+
+const remembered = new WeakMap(); // town -> see `memory`
+// The blocks to draw again when these squares have changed. A tile can look different when one beside it goes, a house when one by its
+// porch does, and Main Street has crossings and stripes as long as the road is wide.
+function blocksNear(town, squares) {
+  const far = town.setting === 'street' ? SETTINGS.street.strip.road + 1 : 2, only = new Set();
+  const inside = (v, size) => Math.max(0, Math.min(size - 1, v));
+  for (const [x, y] of squares) for (const dx of [-far, far]) for (const dy of [-far, far]) only.add(blockOf(inside(x + dx, town.width), inside(y + dy, town.height)));
+  for (const b of town.buildings) if (squares.some(([x, y]) => x >= b.x - far && y >= b.y - far && x < b.x + b.w + far && y < b.y + b.h + far)) only.add(blockOf(b.x, b.y));
+  return only;
+}
+
+// Draws the map, or with k.only just those blocks of it. `memory` is what was worked out the first time and must not change when
+// something is destroyed.
+function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBodies, signs, memory }) {
+  const { THREE } = world, { fort, port, works, hall, battle, woods, open, land, era, war, main, noise, rng, terrain } = facts(town);
+  const t = TEMPLATES[town.era] || TEMPLATES[era], at = (x, y) => town.tiles[y]?.[x];
   const grassEra = town.terrain === 'desert' ? 'west' : town.terrain === 'jungle' ? 'modern'
     : (land || fort || port || works) && era === 'west' ? 'medieval' : era;
   const groundTint = terrain ? terrain.tint : grassEra === 'west' ? ['#c89c68', '#f4d8a0']
     : grassEra === 'future' ? ['#80c0a8', '#c0f0d8'] : ['#a8c480', '#f4f8c8'];
-  const geo = {
-    spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
-    cone: new THREE.ConeGeometry(0.5, 1, 9),
-    leaves: new THREE.IcosahedronGeometry(0.5, 1),
-    barrel: new THREE.CylinderGeometry(0.5, 0.5, 1, low ? 6 : 10),
-    wheel: new THREE.CylinderGeometry(0.5, 0.5, 1, low ? 6 : 10).rotateX(Math.PI / 2),
-    dome: new THREE.SphereGeometry(0.5, low ? 10 : 18, low ? 4 : 8, 0, Math.PI * 2, 0, Math.PI / 2),
-  };
-  k.puff = geo.leaves;
-  if (land) k.ground = (x,z)=>groundHeight(town,x,z);
-  const at = (x, y) => town.tiles[y]?.[x];
-  const noise = (x, y, n = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7 + town.seed) * 43758.5453; return v - Math.floor(v); };
   const built = ['downtown', 'city', 'alley'].includes(town.setting); // full height: fire escapes hang on it
-  const war = town.condition === 'wartorn';
-  // Repeatable random stream per tile, for scenery.
-  const rng = (x, y) => { let n = 0; return () => noise(x + 0.37, y + 0.71, ++n); };
+
+  // A stream that is read on and on, over a whole field or alley. back(key) returns to where it stood the first time, so what is
+  // destroyed does not change what comes after it.
+  const stream = (x, y) => {
+    let n = 0;
+    const next = () => noise(x + 0.37, y + 0.71, ++n);
+    next.back = key => { const id = `${x} ${y} ${key}`; memory.has(id) ? n = memory.get(id) : memory.set(id, n); };
+    return next;
+  };
 
   const outdoors = main ? town.buildings.filter(b => !b.gone && outdoorLots.isOutdoor(b)) : [];
-  const parked = [], parkBodies = [];
-  if (hall) factoryHall.draw(k,geo,town);
-  if (port) dockyard.draw(k,geo,town);
-  if (port || works) industry.draw(k,geo,town,roofsOn);
-  if (fort) military.draw(k, geo, town, parked, parkBodies);
-  for (const p of town.parks || []) sports.draw(k, p, town.era, parkBodies);
-  if (woods) wilderness.draw(k,town,roofsOn,rng);
-  if (land && !open) {
-    for (const tower of battle?.towers || []) battlefield.tower(k,tower);
-    if (battle) for (const b of town.buildings) if (b.kind==='pillbox' && !b.ruined && !b.gone) battlefield.pillbox(k,town,b,roofsOn);
-    for (const x of [0,town.width]) k.box('dirt','#7a6248',x,-1.5,town.height/2,.01,1.5,town.height);
-    for (const z of [0,town.height]) k.box('dirt','#7a6248',town.width/2,-1.5,z,town.width,1.5,.01);
+  if (k.part()) { // what cannot be destroyed
+    if (hall) factoryHall.draw(k,geo,town);
+    if (port) dockyard.draw(k,geo,town);
+    if (port || works) industry.draw(k,geo,town);
+    if (fort) military.draw(k, geo, town, parked, parkBodies);
+    for (const p of parked) p.block = 'fixed';
+    for (const p of town.parks || []) sports.draw(k, p, town.era, parkBodies);
+    if (land && !open) {
+      for (const x of [0,town.width]) k.box('dirt','#7a6248',x,-1.5,town.height/2,.01,1.5,town.height);
+      for (const z of [0,town.height]) k.box('dirt','#7a6248',town.width/2,-1.5,z,town.width,1.5,.01);
+    }
+    if (!hall && !open) k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
+    starts.forEach(([x, y], i) => { // a pad and a post in the player's colour
+      const h = groundHeight(town,x+.5,y+.5);
+      k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.01, y + 0.5, 0.85, 0.07, 0.85);
+      k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.05, y + 0.5, 0.08, 2.4, 0.08);
+    });
   }
-  if (!hall && !open) k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
+  if (works) industry.fittings(k,geo,town,roofsOn);
+  if (woods) wilderness.draw(k,town,roofsOn,rng);
+  for (const tower of battle?.towers || []) if (k.part(tower.x, tower.y)) battlefield.tower(k,tower);
+  if (battle) for (const b of town.buildings) if (b.kind==='pillbox' && !b.ruined && !b.gone && k.part(b.x, b.y)) battlefield.pillbox(k,town,b,roofsOn);
   const openHalls = town.buildings.filter(b=>b.hall);
-  // Open land is drawn in blocks, so that one can be drawn again by itself.
-  const block = (x, y, size) => { const own = kit(); own.puff = geo.leaves; own.ground = k.ground; own.whole = size === 24; openland.block(own, geo, town, x, y, size, rng); return own.build(); };
-  if (!hall && !open) town.tiles.forEach((row, y) => row.forEach((tile, x) => {
+  const eachBlock = draw => { for (let y = 0; y < town.height; y += BLOCK) for (let x = 0; x < town.width; x += BLOCK) if (k.part(x, y)) draw(x, y); };
+  if (open) eachBlock((x, y) => openland.block(k, geo, town, x, y, BLOCK, rng));
+  else if (!hall) eachBlock((west, north) => town.tiles.slice(north, north + BLOCK).forEach((row, j) => row.slice(west, west + BLOCK).forEach((tile, i) => {
+    const x = west + i, y = north + j;
     if (woods) {
       if (tile===T.WALL || tile===T.DOOR || tile===T.FLOOR) return;
       if (tile===T.PATH) return k.quad('dirt','#c59c6a',...terrainCorners(town,x,y));
@@ -783,7 +797,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     // Cover sits on the surface it was placed on.
     let surface = tile;
     if (battle && tile===T.CRATER) {
-      if (at(x-1,y)!==T.CRATER && at(x,y-1)!==T.CRATER) battlefield.crater(k,town,x+1,y+1,rng(x,y));
+      if (at(x-1,y)!==T.CRATER && at(x,y-1)!==T.CRATER) battlefield.crater(k,town,Math.min(x+1,town.width-1),Math.min(y+1,town.height-1),rng(x,y)); // two tiles wide, so it stays on the map
       surface = T.GRASS;
     }
     if (woods && (tile===T.RUBBLE || tile===T.CRATER)) surface = T.GRASS;
@@ -948,48 +962,119 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
       if (tile === T.WALL) k.box(mat, tint, X, 0, Z, 1, 1.1, 1);
       else k.box('boards', '#e0a870', X, 0, Z, at(x - 1, y) === T.WALL ? 0.9 : 0.18, 0.9, at(x - 1, y) === T.WALL ? 0.18 : 0.9);
     }
-  }));
+  })));
   // Group field tiles into whole fields so each grows one crop.
-  const done = new Set(), isField = (x, y) => at(x, y) === T.FIELD;
-  town.tiles.forEach((row, y) => row.forEach((tile, x) => {
-    if (tile !== T.FIELD || done.has(y * town.width + x)) return;
-    const tiles = [[x, y]];
-    done.add(y * town.width + x);
-    for (let i = 0; i < tiles.length; i++) {
-      const [a, b] = tiles[i];
-      for (const [c, r] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]])
-        if (isField(c, r) && !done.has(r * town.width + c)) { done.add(r * town.width + c); tiles.push([c, r]); }
-    }
-    field(k, geo, era, rng(x, y), tiles, isField);
-  }));
-  const signs = [];
+  if (!memory.fields) {
+    const done = memory.sown = new Set(), key = (x, y) => y * town.width + x;
+    memory.fields = [];
+    town.tiles.forEach((row, y) => row.forEach((tile, x) => {
+      if (tile !== T.FIELD || done.has(key(x, y))) return;
+      const tiles = [[x, y]];
+      done.add(key(x, y));
+      for (const [a, b] of tiles) for (const [c, r] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]])
+        if (at(c, r) === T.FIELD && !done.has(key(c, r))) { done.add(key(c, r)); tiles.push([c, r]); }
+      memory.fields.push(tiles);
+    }));
+  }
+  for (const tiles of memory.fields) field(k, geo, era, stream(...tiles[0]), tiles, (x, y) => memory.sown.has(y * town.width + x), (x, y) => at(x, y) === T.FIELD && k.part(x, y));
+  let lot;
   const park = (x, z, turn) => {
     // Reuse the active fleet. Empty streets also leave the drive-in empty.
     const name = traffic[Math.floor(noise(x, z, 5) * traffic.length)];
-    if (parked.some(p => traffic.includes(p.name))) parked.push({ name, x, z, y: 0.06, turn });
+    if (parked.some(p => traffic.includes(p.name))) parked.push({ name, x, z, y: 0.06, turn, block: blockOf(lot.x, lot.y) });
   };
   if (roofsOn && !land) town.buildings.forEach((b, i) => {
-    if (b.hall || b.gone) return;
+    if (b.hall || b.gone || !k.part(b.x, b.y)) return;
     if (b.ruined) return ruin(k, town, b, i);
     if (b.kind === 'factory') return industry.factory(k,geo,town,b,i,bendy);
     if (b.kind === 'warehouse') return dockyard.warehouse(k,town,b,i,bendy);
     if (fort) return military.building(k, town, b, i, bendy);
+    lot = b;
     house(k, town, b, i, geo, signs, bendy, park);
+    for (const sign of signs) sign.block ||= blockOf(b.x, b.y);
     k.warp = null;
   });
-  if (town.setting === 'alley') alley.dress(k, geo, town, era, rng(3, 7), roofsOn, t.floor, bendy, [...outdoors, ...town.buildings.filter(b => b.gone)]);
+  if (town.setting === 'alley') alley.dress(k, geo, town, era, stream(3, 7), roofsOn, t.floor, bendy, [...outdoors, ...town.buildings.filter(b => b.gone)]);
+}
 
-  const starts = town.players.slice(0, players);
-  starts.forEach(([x, y], i) => { // a pad and a post in the player's colour
-    const h = groundHeight(town,x+.5,y+.5);
-    k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.01, y + 0.5, 0.85, 0.07, 0.85);
-    k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.05, y + 0.5, 0.08, 2.4, 0.08);
-  });
-  const group = k.build(), pieces = new Map();
-  if (open) {
-    const size = blocks ? 24 : 1e4;
-    for (let y = 0; y < town.height; y += size) for (let x = 0; x < town.width; x += size) { const piece = block(x, y, size); pieces.set(`${x} ${y}`, piece); group.add(piece); }
+async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0, bendy = false, blocks = true) {
+  const low = level === 'low';
+  const ticket = ++latest;
+  world = await (loading ||= setup(el));
+  const traffic = (VEHICLES[town.era] || VEHICLES[baseEra(town.era)])
+    .filter(n => n !== 'semi' || town.setting !== 'street'); // it reaches into the wall at a bend
+  const { fort, port, works, hall, battle, woods, open, land, era, war, main, terrain, rng } = facts(town);
+  const fleet = port || works || hall || land ? [] : fort ? military.models(fort)
+    : [...traffic, ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
+  world.storm?.setActive(false);
+  world.comic = town.era in DRAWN;
+  world.look = town.era in LOOKS ? town.era : 'comic';
+  if (world.comic) await world.drawnTiles(DRAWN[town.era]);
+  await world.quality(level, false);
+  await Promise.all(fleet.map(world.load));
+  if (ticket !== latest) return; // a newer town was asked for while models loaded
+  const { THREE, scene, materials } = world;
+  if (grass === 'lush' && !world.plants) {
+    const [map, normalMap, roughnessMap] = await Promise.all(['color', 'normal', 'rough'].map(f => world.texture('foliage', f)));
+    map.colorSpace = THREE.SRGBColorSpace;
+    world.plants ||= plantShapes(THREE, { map, normalMap, roughnessMap });
   }
+  const dark = light === 'night' || light === 'storm';
+  const kit = () => builder(THREE, materials, dark ? (war ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
+  const geo = {
+    spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
+    cone: new THREE.ConeGeometry(0.5, 1, 9),
+    leaves: new THREE.IcosahedronGeometry(0.5, 1),
+    barrel: new THREE.CylinderGeometry(0.5, 0.5, 1, low ? 6 : 10),
+    wheel: new THREE.CylinderGeometry(0.5, 0.5, 1, low ? 6 : 10).rotateX(Math.PI / 2),
+    dome: new THREE.SphereGeometry(0.5, low ? 10 : 18, low ? 4 : 8, 0, Math.PI * 2, 0, Math.PI / 2),
+  };
+  const starts = town.players.slice(0, players), parkBodies = [], memory = remembered.get(town) || remembered.set(town, new Map()).get(town);
+  let parked = [];
+  // The whole map, or only some blocks of it. The vehicles are not cut up into blocks, so they all come along.
+  const draw = only => {
+    const k = Object.assign(kit(), { only, puff: geo.leaves }), signs = [];
+    if (land) k.ground = (x,z)=>groundHeight(town,x,z);
+    parked = only ? parked.filter(p => !only.has(p.block)) : [];
+    drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBodies, signs, memory });
+    for (const p of parked) p.block ||= blockOf(p.x, p.z);
+    const group = k.build();
+    group.userData.era = ADS[town.era] ? town.era : baseEra(town.era); // whose adverts to print
+    for (const s of signs) {
+      (s.ad === undefined ? civic.sign : civic.wrap)(THREE, group, s);
+      group.children.at(-1).userData.block = s.block;
+    }
+    // Walk mode collides with the bodies too: they reach past their own tile.
+    town.bodies = parked.map(p => {
+      const { scale, wide } = world.models[p.name], along = scale / 2 - 0.08, across = scale * wide / 2 - 0.08;
+      const [hx, hz] = Math.abs(Math.cos(p.turn)) > 0.5 ? [along, across] : [across, along];
+      return [p.x - hx, p.z - hz, p.x + hx, p.z + hz];
+    });
+    town.bodies.push(...parkBodies);
+    // One instanced mesh per model: the shape is stored once however many are parked.
+    const pose = new THREE.Object3D(), shade = new THREE.Color(war ? '#5a4c44' : '#ffffff');
+    for (const name of Object.keys(world.models)) {
+      const here = parked.filter(p => p.name === name);
+      if (!here.length) continue;
+      const { geometry, material } = world.models[name];
+      const enamel = main && !war && traffic.includes(name);
+      const mesh = new THREE.InstancedMesh(geometry, enamel ? mainStreet.carMaterial(material, name) : material, here.length);
+      const body = new THREE.Color();
+      here.forEach((p, i) => {
+        pose.position.set(p.x, p.y + (PROPS[name][2] || 0), p.z);
+        pose.rotation.y = p.turn;
+        pose.scale.setScalar(world.models[name].scale);
+        pose.updateMatrix();
+        mesh.setMatrixAt(i, pose.matrix);
+        mesh.setColorAt(i, enamel ? body.set(mainStreet.carColor(town.seed, Math.floor(p.x), Math.floor(p.z))) : shade);
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.block = 'vehicles';
+      group.add(mesh);
+    }
+    return group;
+  };
+  const group = draw(null);
   let backdrop = [];
   if (works || port || hall || land) {
     const background = builder(THREE,materials,0,true);
@@ -1017,20 +1102,24 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     scene.remove(world.group);
   }
   Object.assign(world, { group, backdrop });
-  // After destroy(): draws only the blocks its squares are in. Elsewhere, or with blocks off, call show3d again.
-  world.redraw = !open || !blocks ? null : async squares => {
-    const worn = new Set();
+  // After destroy(): draws only the blocks its squares are in. One call at a time, so an older picture never lands on a newer one.
+  let busy = Promise.resolve();
+  world.redraw = !blocks ? null : squares => busy = busy.catch(() => {}).then(async () => {
+    if (world.group !== group || !squares.length) return;
+    const only = blocksNear(town, squares), fresh = [...draw(only).children], worn = new Set();
     group.traverse(o => worn.add(o.material));
-    for (const at of new Set(squares.map(([x, y]) => `${x - x % 24} ${y - y % 24}`))) {
-      const old = pieces.get(at), piece = block(...at.split(' ').map(Number), 24), fresh = piece.children.filter(o => !worn.has(o.material));
-      if (fresh.length) await world.dress({ traverse: each => fresh.forEach(each) }); // rubble, say, on a map that had none
-      if (world.group !== group) return;
-      old.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); });
-      group.remove(old); group.add(piece); pieces.set(at, piece);
+    const added = fresh.filter(o => !worn.has(o.material));
+    if (added.length) await world.dress({ traverse: each => added.forEach(each) }); // rubble, say, on a map that had none
+    if (world.group !== group) return;
+    for (const o of group.children.filter(o => only.has(o.userData.block) || o.userData.block === 'vehicles')) {
+      if (!o.isInstancedMesh && !o.userData.shared) o.geometry.dispose(); // plants and vehicles are used again
+      o.dispose?.();
+      group.remove(o);
     }
+    group.add(...fresh);
     world.renderer.shadowMap.needsUpdate = true;
     world.draw();
-  };
+  });
   if (!world.comic && !world.noir) world.paint.free();
   starts.forEach(([x, y], i) => {
     const sign = new THREE.Sprite(badge(THREE, i));
@@ -1039,35 +1128,6 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     sign.userData.shared = true;
     world.group.add(sign);
   });
-  world.group.userData.era = ADS[town.era] ? town.era : baseEra(town.era); // whose adverts to print
-  for (const s of signs) (s.ad === undefined ? civic.sign : civic.wrap)(THREE, world.group, s);
-  // Walk mode collides with the bodies too: they reach past their own tile.
-  town.bodies = parked.map(p => {
-    const { scale, wide } = world.models[p.name], along = scale / 2 - 0.08, across = scale * wide / 2 - 0.08;
-    const [hx, hz] = Math.abs(Math.cos(p.turn)) > 0.5 ? [along, across] : [across, along];
-    return [p.x - hx, p.z - hz, p.x + hx, p.z + hz];
-  });
-  town.bodies.push(...parkBodies);
-  // One instanced mesh per model: the shape is stored once however many are parked.
-  const pose = new THREE.Object3D(), shade = new THREE.Color(war ? '#5a4c44' : '#ffffff');
-  for (const name of Object.keys(world.models)) {
-    const here = parked.filter(p => p.name === name);
-    if (!here.length) continue;
-    const { geometry, material } = world.models[name];
-    const enamel = main && !war && traffic.includes(name);
-    const mesh = new THREE.InstancedMesh(geometry, enamel ? mainStreet.carMaterial(material, name) : material, here.length);
-    const body = new THREE.Color();
-    here.forEach((p, i) => {
-      pose.position.set(p.x, p.y + (PROPS[name][2] || 0), p.z);
-      pose.rotation.y = p.turn;
-      pose.scale.setScalar(world.models[name].scale);
-      pose.updateMatrix();
-      mesh.setMatrixAt(i, pose.matrix);
-      mesh.setColorAt(i, enamel ? body.set(mainStreet.carColor(town.seed, Math.floor(p.x), Math.floor(p.z))) : shade);
-    });
-    mesh.castShadow = mesh.receiveShadow = true;
-    world.group.add(mesh);
-  }
   scene.add(world.group);
   let [top, horizon, sunColor, strength, height, skyLight, groundLight, fill, reflect] = LIGHTS[light] || LIGHTS.day;
   if (terrain && light === 'day') horizon = terrain.horizon;

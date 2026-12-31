@@ -35,7 +35,7 @@ The same options give the same map, so save the options, not the tiles. **Export
 Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=1&players=8&quality=low&grid=hex`.
 `wonky=1` is the exaggerated cartoon buildings; it changes only the 3D drawing.
 
-To blow up or bulldoze anything: `destroy(town, x, y, 'blast' | 'bulldoze')` returns the changed squares. To place a building: `canBuild(town, x, y, w, h)`. See "Destroying things" in `docs/MAP-FORMAT.md`. In 3D, `await world.redraw(squares)` redraws only the blocks that were hit (open land; `null` elsewhere, then call `show3d` again).
+To blow up or bulldoze anything: `destroy(town, x, y, 'blast' | 'bulldoze')` returns the changed squares. To place a building: `canBuild(town, x, y, w, h)`. See "Destroying things" in `docs/MAP-FORMAT.md`. In 3D, `await world.redraw(squares)` redraws only the blocks that were hit, on every map.
 
 ## Change it
 

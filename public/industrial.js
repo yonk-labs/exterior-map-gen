@@ -107,9 +107,16 @@ const industry = (() => {
     k.box('paint',gold,x+1.5,3.86,z,1.25,.16,1.3);
   }
 
-  function storage(k,geo,town,roofs) {
+  // Overhead headers join tanks by row and cross the service lane to the foundry.
+  const beside = (site,t) => site.tanks.find(v=>v.y===t.y && v.x===t.x+t.w+1);
+  function header(k,t,end) {
+    const x=t.x+t.w/2,z=t.y+t.h/2;
+    if (end>x) for (const offset of [-.24,.24])
+      k.tube('paint',offset<0?gold:'#548996',[x,3.1,z+offset],[end,3.1,z+offset],.16,.16);
+  }
+
+  function storage(k,geo,town) {
     const site=town.industrial, modern=site.modern;
-    const hall=town.buildings.find(b=>b.kind==='factory');
     for (const t of site.tanks) {
       const x=t.x+t.w/2,z=t.y+t.h/2,d=t.w-.25,h=modern?4.3:2.4;
       const drum=(mat,c,y,r,height)=>k.shape(mat,c,geo.barrel,x,y,z,r,height,r);
@@ -119,11 +126,8 @@ const industry = (() => {
       k.shape('paint',modern?'#afbdc2':'#936b46',geo.dome,x,h+.3,z,d,1.1,d);
       drum('paint',navy,h+.88,.56,.18);
       if (!modern) continue;
-      // Overhead headers join tanks by row and cross the service lane to the foundry.
-      const next=site.tanks.find(v=>v.y===t.y && v.x===t.x+t.w+1);
-      const end=next ? next.x+d/2 : roofs && !hall.ruined ? hall.x+.1 : x;
-      if (end>x) for (const offset of [-.24,.24])
-        k.tube('paint',offset<0?gold:'#548996',[x,3.1,z+offset],[end,3.1,z+offset],.16,.16);
+      const next=beside(site,t);
+      if (next) header(k,t,next.x+d/2);
       if (!k.low) {
         for (const s of [-1,1]) k.box('paint',navy,x+s*.23,.31,z+d/2,.044,h+.54,.06);
         for (let a=.54;a<h+.82;a+=.36) k.box('paint',gold,x,a,z+d/2,.52,.05,.08);
@@ -183,13 +187,6 @@ const industry = (() => {
     if (industrial) {
       const z=(town.height>>1)+.5;
       for (let x=1;x<town.width;x+=3) k.box('paint',white,x,.017,z,1.6,.01,.085);
-      for (const b of town.buildings) if (!b.gone) {
-        const front=b.y+b.h;
-        for (const x of [b.x+.3,b.x+b.w-.3]) {
-          k.box('paint',gold,x,.025,front+.6,.09,.01,1.2);
-          k.box('paint',gold,x,.025,front+1.15,.56,.01,.09);
-        }
-      }
       for (const {x,y} of industrial.vehicles) {
         for (const d of [-1,1]) k.box('paint',white,x+.5+d,.025,y+1.5,.08,.01,3.7);
       }
@@ -201,7 +198,23 @@ const industry = (() => {
     }
   }
 
-  function draw(k,geo,town,roofs) {
+  // What belongs to one building of the complex and goes when it does: its loading bays, the pipes from the tanks, what stands in an open hall.
+  function fittings(k,geo,town,roofs) {
+    const site=town.industrial, foundry=town.buildings.find(b=>b.kind==='factory');
+    for (const b of town.buildings) if (!b.gone && k.part(b.x,b.y)) {
+      if (site.modern) for (const x of [b.x+.3,b.x+b.w-.3]) {
+        k.box('paint',gold,x,.025,b.y+b.h+.6,.09,.01,1.2);
+        k.box('paint',gold,x,.025,b.y+b.h+1.15,.56,.01,.09);
+      }
+      if (site.modern && roofs && b===foundry && !b.ruined) for (const t of site.tanks) if (!beside(site,t)) header(k,t,b.x+.1);
+      if (b.hall) {
+        factoryHall.works(k,geo,town,b,roofs);
+        if (roofs && b.kind==='factory') stacks(k,geo,b,site.modern,b.hall.ceiling+.12);
+      }
+    }
+  }
+
+  function draw(k,geo,town) {
     if ((town.industrial || town.harbor).modern) markings(k,town);
     const site=town.industrial || town.harbor;
     for (const c of site.cargo) {
@@ -221,13 +234,7 @@ const industry = (() => {
       }
     }
     for (const lift of site.gantries) gantry(k,lift);
-    if (town.industrial) {
-      storage(k,geo,town,roofs);
-      for (const b of town.buildings) if (b.hall) {
-        factoryHall.works(k,geo,town,b,roofs);
-        if (roofs && b.kind==='factory') stacks(k,geo,b,site.modern,b.hall.ceiling+.12);
-      }
-    }
+    if (town.industrial) storage(k,geo,town);
   }
 
   function stacks(k,geo,b,modern,base) {
@@ -280,5 +287,5 @@ const industry = (() => {
     k.panel(key,sign,(u,v)=>[X+(u-.5)*3.6,2.42+1.2*v,front+.18],true);
     k.warp=null;
   }
-  return {map,draw,container,colors,factory,backdrop};
+  return {map,draw,fittings,container,colors,factory,backdrop};
 })();

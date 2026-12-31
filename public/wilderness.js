@@ -206,7 +206,7 @@ const wilderness = (() => {
 
   function draw(k,town,roofs,rng) {
     const jungle=town.setting==='jungle';
-    for (const b of town.buildings) if (!b.gone && !b.ruined) {
+    for (const b of town.buildings) if (!b.gone && !b.ruined && k.part(b.x, b.y)) {
       if (b.kind==='hut') hut(k,b,jungle,roofs);
       else cave(k,town,b,roofs,rng(b.x,b.y));
     }
