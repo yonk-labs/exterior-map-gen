@@ -160,6 +160,7 @@ Set **Click** to one of the **Builds** entries and click the ground. It works in
 | Base | Barracks, tent, command post, motor pool |
 | Industry | Factory, refinery, science lab, power plant |
 | Defenses | Turret, wall, gate, fence, sandbags |
+| Ways | Road, bridge |
 | Castle | Castle keep, cannon tower. With **Style** on **Old**, walls and gates are of the same stone |
 
 ![A stone castle: a keep with round corner towers, walls, a gate and four cannon towers](images/castle.jpg)
@@ -167,6 +168,7 @@ Set **Click** to one of the **Builds** entries and click the ground. It works in
 - **R** or **Turn** turns the next one. **Team** sets its color. With **Each one different** off you get the standard model every time.
 - If it does not fit under the pointer it goes to the nearest spot within three squares. It needs level, empty ground and a way to its door.
 - **Walls, fences and sandbags:** click where the line starts, then Shift-click where it ends. They join up by themselves. With **gate** chosen, click a gate to open or close it.
+- **Roads and bridges:** draw a road the same way. For a bridge, click on the water: it goes across by itself if both banks are open and at most 12 squares apart. **R** turns it. If it is blown up, click there again to build a new one.
 - The look follows the **Era**. **Style** sets it yourself: **Old** is brick, timber and stone, so you can put a castle on a modern or an alien map.
 - On open land, set **Start areas** to **Large** for more level room around each start. About seven of twelve buildings then fit near a start, and about five without it. There are 2 starts on Small, up to 4 on Standard and up to 8 on the larger sizes.
 - To remove one, set **Click** to **Bulldozes**. **Blows up** leaves a wreck.
@@ -329,7 +331,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `seed` | a number |
 | `view` | `map tactical 3d` |
 | `bases` | `normal large`: room around each start (open land only) |
-| `hit` | What a click does: `blast bulldoze`, or build one of `barracks tent command motorpool factory refinery lab power turret tower keep gate wall fence sandbags` |
+| `hit` | What a click does: `blast bulldoze`, or build one of `barracks tent command motorpool factory refinery lab power turret tower keep gate wall fence sandbags road bridge` |
 | `look` | `old modern future`: the style of what you build. Follows the era if left out |
 | `team` | `0` to `15`: the team you build for |
 | `overlay` | `off noir` |

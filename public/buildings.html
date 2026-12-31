@@ -71,29 +71,35 @@ async function show() {
   town.openland.heights = town.openland.heights.map(r => r.map(() => 0));
   const how = { turn: +turn.value, team: team.value === '' ? null : +team.value, seed: +seed.value, style: style.value, stage: +state.value >= 0 ? +state.value : 1 };
   const place = (k, x, y) => {
-    if (['wall', 'fence', 'sandbags'].includes(k)) { build(town, x, y, k, { ...how, to: [x + 4, y] }); build(town, x + 4, y + 1, k, { ...how, to: [x + 4, y + 2] }); }
+    if (k === 'bridge') { // over a pond
+      const [w, h] = how.turn % 2 ? [6, 5] : [5, 6], [i, j] = how.turn % 2 ? [1, 0] : [0, 1];
+      for (let v = j; v < h - j; v++) for (let u = i; u < w - i; u++) town.tiles[y + v][x + u] = T.WATER;
+      for (let v = 1 ; v < h; v++) for (let u = 1; u < w; u++) if (v > j && v < h - j && u > i && u < w - i) town.openland.heights[y + v][x + u] = -.9;
+      build(town, x + 2, y + 2, k, how);
+    } else if (k in LINES) { build(town, x, y, k, { ...how, to: [x + 4, y] }); build(town, x + 4, y + 1, k, { ...how, to: [x + 4, y + 2] }); }
     else build(town, x, y, k, how);
     if (state.value === 'open') update(town, x, y, { open: true });
   };
   const X = town.width >> 1, Y = town.height >> 1;
   const tall = buildings.high[kind.value] || 0;
+  const size = k => k === 'bridge' ? how.turn % 2 ? [6, 5] : [5, 6] : k in LINES ? [5, 3] : buildSize(k, how.turn);
   let far = 1;
   if (kind.value) {
-    const [w, h] = kind.value in LINES ? [5, 3] : buildSize(kind.value, how.turn);
+    const [w, h] = size(kind.value);
     place(kind.value, X - (w >> 1), Y - (h >> 1)); far = Math.max(w, h, 4, tall * 2 + 1) * 1.5;
   } else {
-    const rows = how.turn % 2 ? [['barracks', 'tent', 'command', 'motorpool'], ['factory', 'refinery', 'lab', 'power'], ['keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags']] : [['barracks', 'tent', 'command', 'motorpool'], ['factory', 'refinery', 'lab'], ['power', 'keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags']];
-    const size = k => k in LINES ? [5, 3] : buildSize(k, how.turn);
+    const rows = how.turn % 2 ? [['barracks', 'tent', 'command', 'motorpool'], ['factory', 'refinery', 'lab', 'power'], ['keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags', 'road', 'bridge']] : [['barracks', 'tent', 'command', 'motorpool'], ['factory', 'refinery', 'lab'], ['power', 'keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags', 'road', 'bridge']];
     let y = Y - 18;
     for (const row of rows) {
       let x = Math.round(X - row.reduce((n, k) => n + size(k)[0] + 2, -2) / 2);
       for (const k of row) { place(k, x, y); x += size(k)[0] + 2; }
       y += Math.max(...row.map(k => size(k)[1])) + 2;
     }
-    far = 36;
+    far = 41;
   }
+  const [one] = town.placed || [];
   if (state.value === 'wreck') for (const b of [...town.placed]) destroy(town, b.x, b.y, 'blast');
-  info.textContent = town.placed.length ? kind.value ? `${town.placed[0].w} × ${town.placed[0].h} squares` : '' : 'No room for it';
+  info.textContent = one ? kind.value ? `${one.w} × ${one.h} squares` : '' : 'No room for it';
   await show3d(view3d, town, true, light.value, quality.value, 'simple');
   if (id !== shown) return;
   if (framed !== kind.value) { // the camera moves only when another building is chosen

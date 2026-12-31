@@ -463,13 +463,12 @@ map.onmousemove = e => {
 };
 // Click: blow up or bulldoze what is under the pointer, or place a building there.
 let turn = 0, last = null; // last: where the last piece of wall went
-const facing = () => ['south', 'west', 'north', 'east'][turn];
+const facing = () => hit.value === 'bridge' ? ['north to south', 'west to east'][turn % 2] : ['south', 'west', 'north', 'east'][turn];
+// Every square that whoever walks there has a foot on: nothing is built on those.
+const onMe = (a, b, w, h) => walk.checked && view.value === '3d' && [-.2, .2].some(i => [-.2, .2].some(j => { const u = Math.floor(world.camera.position.x + i), v = Math.floor(world.camera.position.z + j); return u >= a && u < a + w && v >= b && v < b + h; }));
 function place(x, y, on) {
-  const kind = hit.value, name = buildings.title(kind), [w, h] = buildSize(kind, turn), line = kind in LINES;
+  const kind = hit.value, name = buildings.title(kind), [w, h] = buildSize(kind, turn), line = kind in LINES, bridge = kind === 'bridge';
   const gate = kind === 'gate' && town.placed?.find(b => b.kind === kind && !b.ruined && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h);
-  // Every square that whoever walks there has a foot on: nothing is built on those.
-  const feet = walk.checked && view.value === '3d' ? [-.2, .2].flatMap(i => [-.2, .2].map(j => [world.camera.position.x + i, world.camera.position.z + j].map(Math.floor))) : [];
-  const onMe = (a, b, w, h) => feet.some(([i, j]) => i >= a && i < a + w && j >= b && j < b + h);
   if (gate?.open && onMe(gate.x, gate.y, gate.w, gate.h)) { info.textContent = 'You are standing in the gate.'; return []; }
   if (gate) return update(town, x, y, { open: !gate.open });
   const how = { turn, style: look.value || undefined, team: team.value === '' ? null : +team.value, seed: varied.checked ? 1 + Math.floor(Math.random() * 1e6) : 0 };
@@ -477,18 +476,21 @@ function place(x, y, on) {
   const near = line ? [[0, 0]] : Array.from({ length: 49 }, (_, n) => [n % 7 - 3, Math.floor(n / 7) - 3]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
   const spot = near.map(([i, j]) => [x - (w >> 1) + i, y - (h >> 1) + j]).find(([a, b]) => canBuild(town, a, b, kind, turn) && !onMe(a, b, w, h));
   const squares = line && on && last ? build(town, ...last, kind, { ...how, to: [x, y] }) : spot ? build(town, ...spot, kind, how) : [];
-  if (line) for (const [i, j] of squares) if (onMe(i, j, 1, 1)) destroy(town, i, j, 'bulldoze'); // a drawn line leaves a gap there
+  if (line && kind !== 'road') for (const [i, j] of squares) if (onMe(i, j, 1, 1)) destroy(town, i, j, 'bulldoze'); // a drawn line leaves a gap there
   if (line) last = [x, y];
-  info.textContent = !squares.length ? `No room for a ${name} here. It needs ${w} × ${h} level squares${BUILDABLE[kind].some(row => row.includes('D')) ? ' and a way to its door' : ''}.`
+  info.textContent = bridge ? squares.length ? `A bridge ${squares.length} squares long, from ${facing()}. Press R to turn the next one.` : `No bridge fits here from ${facing()}. Click on water with open banks, at most ${SPAN} squares apart, or press R to turn it.`
+    : !squares.length ? `No room for a ${name} here. It needs ${w} × ${h} level squares${BUILDABLE[kind].some(row => row.includes('D')) ? ' and a way to its door' : ''}.`
     : line ? `Shift-click draws ${kind === 'sandbags' ? 'sandbags' : 'a ' + name} from here to there.` : `${name[0].toUpperCase() + name.slice(1)}, facing ${facing()}. Press R to turn the next one.`;
   return squares;
 }
-turnIt.onclick = () => { turn = (turn + 1) % 4; info.textContent = `The next one faces ${facing()}.`; };
+turnIt.onclick = () => { turn = (turn + 1) % 4; info.textContent = hit.value === 'bridge' ? `The next one goes from ${facing()}.` : `The next one faces ${facing()}.`; };
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !buildBox.hidden && !e.ctrlKey && !e.metaKey && !/^(INPUT|SELECT)$/.test(e.target.tagName)) turnIt.onclick(); });
 hit.onchange = () => { buildBox.hidden = !(hit.value in BUILDABLE); last = null; hit.blur(); };
 const strike = (x, y, on) => {
   if (hitBox.hidden) return;
-  const placing = hit.value in BUILDABLE, squares = placing ? place(x, y, on) : destroy(town, x, y, hit.value);
+  const under = placedAt(town, x, y), placing = hit.value in BUILDABLE;
+  if (!placing && under?.kind === 'bridge' && onMe(under.x, under.y, under.w, under.h)) { info.textContent = 'You are standing on the bridge.'; return; }
+  const squares = placing ? place(x, y, on) : destroy(town, x, y, hit.value);
   if (!squares.length) return;
   if (!placing) info.textContent = mapCount();
   const flat = view.value !== '3d';

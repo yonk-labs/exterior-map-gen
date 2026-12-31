@@ -4,6 +4,16 @@ Newest first. **Same seed** says whether a map you already use looks different a
 
 ## 31 December 2026
 
+### Roads and bridges
+
+A game, or the **Click** menu of the page, can now build a `road` and a `bridge`. They are kinds of `build()` like the others, in three styles. See the [building book](BUILDING-BOOK.md#roads-and-bridges).
+
+- A bridge spans the water by itself, from land to land, up to 12 squares. It mends the map's own bridges too.
+- When a bridge is blown up, the water that was there comes back, shallow or deep.
+- A crater beside a road that was built is grass again when it is cleared.
+
+Same seed: no change to any map.
+
 ### Helpers for games
 
 | New | What it does |

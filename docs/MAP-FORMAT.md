@@ -242,6 +242,8 @@ Pictures and code to copy: the [building book](BUILDING-BOOK.md).
 | `keep` | 7 x 7 | A castle with cannons on its roof. The tallest of them, about three times a barracks |
 | `gate` | 4 x 1 | Opens in the middle |
 | `wall`, `fence`, `sandbags` | 1 x 1 | Join the ones beside them. They stand on slopes too. Sandbags give COVER |
+| `road` | 1 x 1 | ROAD tiles, on any slope one can walk. The only kind that may lie in front of a door |
+| `bridge` | 1 x 1 | BRIDGE tiles from land to land, up to 12 of them. See below |
 
 `buildSize(kind, turn)` gives `[w, h]`, and `BUILDABLE` lists the kinds.
 
@@ -252,12 +254,13 @@ Pictures and code to copy: the [building book](BUILDING-BOOK.md).
 | `seed` | 0 is the standard model. Any other number is a variation, always the same one for the same number |
 | `style` | `old`, `modern` or `future`. Follows the era if left out |
 | `stage` | 0 to 1, how much of it is finished. 1 if left out |
-| `to` | `[x, y]`, for `wall`, `fence` and `sandbags`: a line to there. Squares that are taken are skipped |
+| `to` | `[x, y]`, for `wall`, `fence`, `sandbags` and `road`: a line to there. Squares that are taken are skipped |
 
 - `update(town, x, y, { stage, team, open })` changes the building on that tile and returns its tiles for `world.redraw`. Use `stage` while it is being built, `team` when it is captured and `open` for a gate.
 - `destroy(town, x, y, 'blast')` leaves a wreck, `'bulldoze'` takes the building or its wreck away and brings the old ground back.
 - `town.placed` lists what stands there: `{ kind, x, y, w, h, turn, style, seed, team, stage, door, exit, open, ruined }`. `exit` is the tile in front of the door, where units can come out. Nothing can be built on it while the building stands. Units are up to your game, so check that none stands on the tiles first.
-- A building half finished blocks the same tiles as a whole one.
+- A building half finished blocks the same tiles as a whole one. A gate opens, and a bridge can be crossed, once `stage` is 1.
+- **Bridges:** `x, y` is any WATER or FORD tile. The bridge spans the water there by itself, north to south with `turn` 0 or 2 and west to east with 1 or 3. If there is no walkable land at both ends, or more than 12 tiles between them, nothing is built. It is one entry in `town.placed`; `over` lists the tiles it covers. `destroy` takes all of it, in both ways, and brings the water back. There is no wreck. The basin of a harbor cannot be bridged.
 - **Saving:** `record(town, log, 'build', x, y, kind, options)` makes a call and adds it to the list `log` if anything changed. It takes `'update'` and `'destroy'` as well. Save the list next to the options of the map. After loading, call `show3d` first, then `world.redraw(replay(town, log))`.
 - **Closed off:** `isConnected(town, [x, y], [x, y])` says whether one can walk from one tile to another. It moves up, down, left and right over walkable tiles, and not over a cliff or the bank of a trench. Parked cars, units and the upper floor of a factory do not count.
 

@@ -49,11 +49,12 @@ CHECK = '''async ([opts, view, how]) => {
     }
     if (first) squares.push(first.slice(0, 2)); // the corner that decides what grows in the field
     const sites = Array.from({ length: 60 }, () => { const kinds = Object.keys(BUILDABLE), kind = kinds[Math.floor(dice() * kinds.length)], turn = Math.floor(dice() * 4), [w, h] = buildSize(kind, turn); return { x: Math.floor(dice() * town.width), y: Math.floor(dice() * town.height), w: w + 2, h: h + 2, kind, turn }; });
-    const hit = squares.map(([x, y]) => [...town.buildings, ...(town.placed || [])].find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) || { x, y, w: 1, h: 1 }).concat(sites);
+    const wet = town.tiles.flatMap((r, y) => r.map((t, x) => [x, y, t])).filter(([, , t]) => t === T.WATER || t === T.FORD), crossings = wet.length ? Array.from({ length: 6 }, () => { const [x, y] = wet[Math.floor(dice() * wet.length)]; return { x, y, w: 1, h: 1, kind: 'bridge', turn: Math.floor(dice() * 4) }; }) : [];
+    const hit = squares.map(([x, y]) => [...town.buildings, ...(town.placed || [])].find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) || { x, y, w: 1, h: 1 }).concat(sites, crossings.map(({ x, y, turn }) => turn % 2 ? { x: x - SPAN, y, w: 2 * SPAN, h: 1 } : { x, y: y - SPAN, w: 1, h: 2 * SPAN }));
     const was = seen(hit), stood = cars();
     squares.splice(0, 9, ...squares.flatMap(([x, y]) => destroy(town, x, y, how)));
     hits += squares.length;
-    for (const { x, y, kind, turn } of sites) { // and new buildings, some of them where one just came down
+    for (const { x, y, kind, turn } of [...sites, ...crossings]) { // and new buildings, some of them where one just came down
       const added = build(town, x, y, kind, { turn, team: put % 8, seed: put % 3, stage: put % 4 ? 1 : .5, to: kind in LINES ? [x + 2, y + 2] : undefined });
       if (added.length) { put++; squares.push(...added); if (kind === 'gate' && put % 2) update(town, x, y, { open: true }); }
     }

@@ -676,7 +676,7 @@ function collapse(town, old, fresh, cars, squares) {
     let spot = spots.find(s => b ? s.b === b : !s.b && Math.abs(s.x - x) < 4 && Math.abs(s.z - y) < 4);
     if (!spot) {
       const near = b ? [] : loose.filter(([i, j]) => Math.abs(i - x) < 4 && Math.abs(j - y) < 4), mean = n => near.reduce((sum, p) => sum + p[n], 0) / near.length + 0.5;
-      spots.push(spot = { b, x: b ? b.x + b.w / 2 : mean(0), z: b ? b.y + b.h / 2 : mean(1), blast: [T.RUBBLE, T.CRATER].includes(town.tiles[y][x]), wide: b ? Math.min(b.w, b.h) : 1.6 });
+      spots.push(spot = { b, x: b ? b.x + b.w / 2 : mean(0), z: b ? b.y + b.h / 2 : mean(1), blast: [T.RUBBLE, T.CRATER, T.WATER, T.FORD].includes(town.tiles[y][x]), /* a bridge goes with charges, always */ wide: b ? Math.min(b.w, b.h) : 1.6 });
     }
     return { x: x + 0.5, z: y + 0.5, spot, tree: town.before?.[`${x},${y}`] === T.TREE };
   });
@@ -959,9 +959,10 @@ function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBo
       top('planks', '#c8a878', 0.02);
       k.box('timber', '#9a7a58', X, -0.2, Z, 1, 0.2, 1);
       const [mat, tint] = /fifties|modern|nineties|comic|future/.test(era) ? ['concrete', '#c8ccd0'] : era === 'japan' ? ['paint', '#b03428'] : era === 'castle' ? ['stone', '#c8c0b0'] : ['timber', '#8a6a48'];
+      const open = (i, j) => at(i, j) === T.WATER && !(town.placed && placedAt(town, i, j)?.kind === 'bridge'); // no rail where a new bridge goes on
       for (const s of [-1, 1]) {
-        if (at(x, y + s) === T.WATER) { k.box(mat, tint, X, 0.4, Z + s * 0.45, 1, 0.08, 0.1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + o, 0, Z + s * 0.45, 0.1, 0.42, 0.1); }
-        if (at(x + s, y) === T.WATER) { k.box(mat, tint, X + s * 0.45, 0.4, Z, 0.1, 0.08, 1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + s * 0.45, 0, Z + o, 0.1, 0.42, 0.1); }
+        if (open(x, y + s)) { k.box(mat, tint, X, 0.4, Z + s * 0.45, 1, 0.08, 0.1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + o, 0, Z + s * 0.45, 0.1, 0.42, 0.1); }
+        if (open(x + s, y)) { k.box(mat, tint, X + s * 0.45, 0.4, Z, 0.1, 0.08, 1); for (const o of [-0.3, 0.3]) k.box(mat, tint, X + s * 0.45, 0, Z + o, 0.1, 0.42, 0.1); }
       }
       if ((x + y) % 3 === 0) k.box('stone', '#8a8478', X, -1, Z, 0.45, 0.85, 0.45);
     } else if (fort && ((town.setting === 'camp' && surface === T.ROAD) ||
@@ -1128,7 +1129,7 @@ function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBo
     k.warp = null;
   });
   if (town.setting === 'alley') alley.dress(k, geo, town, era, stream(3, 7), roofsOn, t.floor, bendy, [...outdoors, ...town.buildings.filter(b => b.gone)]);
-  for (const b of full.placed || []) if (k.part(b.x, b.y)) buildings.draw(k, geo, full, b);
+  for (const b of full.placed || []) if (b.kind === 'bridge' || k.part(b.x, b.y)) buildings.draw(k, geo, full, b); // a bridge can cross from one block to the next
 }
 
 async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0, bendy = false, blocks = true) {

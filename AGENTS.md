@@ -17,7 +17,7 @@ Read this file first. It says how to use the maps in a game, and what to keep in
 ```ts
 type Square = [x: number, y: number]                 // column, row. Whole numbers, 0,0 is the top left
 type Kind = 'barracks' | 'tent' | 'command' | 'motorpool' | 'factory' | 'refinery' | 'lab' | 'power'
-          | 'turret' | 'tower' | 'keep' | 'gate' | 'wall' | 'fence' | 'sandbags'
+          | 'turret' | 'tower' | 'keep' | 'gate' | 'wall' | 'fence' | 'sandbags' | 'road' | 'bridge'
 
 generate(options): Town                              // same options, same map
 canBuild(town, x, y, kind: Kind, turn?): boolean     // for one of the kinds, with the way to its door
@@ -41,7 +41,8 @@ world.squareAt(event): Square | null                 // under the pointer
 
 - `x, y` is the **top left** square of a building. `turn` is where its front faces: 0 south, 1 west, 2 north, 3 east. Width and height swap for 1 and 3.
 - `build`, `update` and `destroy` change `town` in place and return the squares that changed. **An empty list means that nothing happened**: it did not fit, or there was nothing there. They throw only for an unknown kind, style or way to destroy. `generate` throws for an unknown `setting`, `era`, `density` or `civic`.
-- `team` is 0 to 15 or `null`. `seed` 0 is the standard model. `stage` runs from 0 to 1. `style` is `old`, `modern` or `future`, and follows the era if left out. `to: [x, y]` draws a line of `wall`, `fence` or `sandbags`.
+- `team` is 0 to 15 or `null`. `seed` 0 is the standard model. `stage` runs from 0 to 1. `style` is `old`, `modern` or `future`, and follows the era if left out. `to: [x, y]` draws a line of `wall`, `fence`, `sandbags` or `road`.
+- A `bridge` starts from any square of the water and spans it by itself, from land to land, up to 12 squares: `turn` 0 north to south, 1 west to east. A hit takes all of it. Building it again repairs it.
 - What was built is in `town.placed`, which is missing until the first `build`. `exit` is the square in front of a door.
 - `WALKABLE.has(town.tiles[y][x])` says whether a unit can stand there. It is right as soon as `build` returns.
 

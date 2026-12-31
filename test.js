@@ -250,7 +250,7 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
 // Placing buildings: what build() puts down blocks what it should, never overlaps, and goes away without a trace.
 {
   const { build, update, buildSize, canBuild, destroy, groundHeight, BUILDABLE } = require('./public/town.js');
-  const kinds = Object.keys(BUILDABLE), lines = ['wall', 'fence', 'sandbags'];
+  const kinds = Object.keys(BUILDABLE).filter(k => k !== 'bridge'); // which needs water: Roads and bridges
   let put = 0;
   const met = {}; // how often each kind found room on real ground
   for (const setting of ['openland', 'town', 'battlefield', 'forest']) for (const seed of [2, 3]) {
@@ -258,7 +258,7 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
     assert(!town.placed && !town.pads, 'a new map has nothing placed on it');
     for (let n = 0; n < 900; n++) {
       const kind = kinds[n % kinds.length], turn = Math.floor(dice() * 4), [w, h] = buildSize(kind, turn);
-      let x, y, looks = w > 2 && n % 2 ? 300 : 1; // the large ones rarely fit by chance, so half of them look around
+      let x, y, looks = w > 2 && Math.floor(n / kinds.length) % 2 ? 300 : 1; // the large ones rarely fit by chance, so half of them look around
       do { x = Math.floor(dice() * town.width); y = Math.floor(dice() * town.height); } while (--looks && !canBuild(town, x, y, kind, turn));
       const before = town.tiles.map(r => [...r]), room = canBuild(town, x, y, kind, turn), squares = build(town, x, y, kind, { turn, team: n % 8, seed: n }), at = `${setting} ${seed} ${kind} turn ${turn} at ${x},${y}`;
       assert.equal(squares.length > 0, room, `${at}: canBuild says ${room}`);
@@ -356,23 +356,25 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   const drawer = Function(sources + '\nreturn buildings')(), scale = Function(view.slice(view.indexOf('const SCALE ='), view.indexOf('// In the drawn eras')) + 'return SCALE')();
   const flats = ['paint', 'glass', 'lamp', 'glow', 'fire', 'smoke'], shapes = { barrel: 1, dome: 1, cone: 1, leaves: 1 };
   let looks = 0;
-  for (const era of ['modern', 'comic', 'toon', 'cel']) for (const kind of kinds) for (const style of ['old', 'modern', 'future']) for (let n = 0; n < 24; n++) {
+  for (const era of ['modern', 'comic', 'toon', 'cel']) for (const kind of [...kinds, 'bridge']) for (const style of ['old', 'modern', 'future']) for (let n = 0; n < 24; n++) {
     const turn = n % 4, how = { turn, style, seed: n >> 2, team: n % 3 ? n : null, stage: [1, 1, 1, .5, 0, 1][n >> 2] }, id = `${era} ${style} ${kind} ${JSON.stringify(how)}`;
     const lot = { ...land, era, tiles: land.tiles.map(r => r.map(() => T.GRASS)), placed: undefined, pads: undefined };
+    const over = kind === 'bridge', floor = over ? 0 : 3; // the ground lies at 3, a deck at 0
+    if (over) { lot.openland = { heights: land.openland.heights.map(r => r.map(() => -.1)) }; lot.tiles = lot.tiles.map((r, y) => r.map((_, x) => (turn % 2 ? x > 17 && x < 23 : y > 12 && y < 18) ? T.WATER : T.GRASS)); }
     build(lot, 20, 15, kind, how);
     const b = lot.placed[0];
     if (kind === 'gate' && n % 2) update(lot, 20, 15, { open: true });
-    if (n >> 2 === 5) destroy(lot, 20, 15);
+    if (n >> 2 === 5 && !over) destroy(lot, 20, 15); // of a bridge nothing is left
     let parts = 0;
     const point = (mat, tint, p) => {
       parts++;
       assert(flats.includes(mat) || (era === 'modern' ? scale[mat] && !/^[cte]_/.test(mat) : mat.startsWith({ comic: 'c_', toon: 't_', cel: 'e_' }[era]) && scale[mat]), `${id}: material ${mat}`);
       assert(/^#[0-9a-f]{6}$/i.test(tint), `${id}: colour ${tint}`);
       const [x, y, z] = k.warp ? k.warp(p) : p, out = mat === 'smoke' ? 4 : 1.1;
-      assert(x > b.x - out && x < b.x + b.w + out && z > b.y - out && z < b.y + b.h + out && y > 1.5 && y < 14, `${id}: ${mat} at ${x},${y},${z}`); // the ground lies at 3
-      if (b.stage === 1 && !b.ruined && y > 3.3 && y < 4.7 && lot.tiles[Math.floor(z)]?.[Math.floor(x)] === T.FLOOR && Math.min(x % 1, 1 - x % 1, z % 1, 1 - z % 1) > .12) assert.fail(`${id}: ${mat} in the way at ${x.toFixed(2)},${z.toFixed(2)}`);
+      assert(x > b.x - out && x < b.x + b.w + out && z > b.y - out && z < b.y + b.h + out && y > floor - 1.5 && y < floor + 11, `${id}: ${mat} at ${x},${y},${z}`);
+      if (b.stage === 1 && !b.ruined && y > floor + .3 && y < floor + 1.7 && [T.FLOOR, T.ROAD, T.BRIDGE].includes(lot.tiles[Math.floor(z)]?.[Math.floor(x)]) && Math.min(x % 1, 1 - x % 1, z % 1, 1 - z % 1) > .12) assert.fail(`${id}: ${mat} in the way at ${x.toFixed(2)},${z.toFixed(2)}`);
     };
-    const k = { low: n % 2 === 0, night: n % 5 === 0, warp: null, tri: (m, t, ...p) => p.forEach(q => point(m, t, q)), quad: (m, t, ...p) => p.forEach(q => point(m, t, q)), tube: (m, t, p, q) => { point(m, t, p); point(m, t, q); },
+    const k = { part: () => true, low: n % 2 === 0, night: n % 5 === 0, warp: null, tri: (m, t, ...p) => p.forEach(q => point(m, t, q)), quad: (m, t, ...p) => p.forEach(q => point(m, t, q)), tube: (m, t, p, q) => { point(m, t, p); point(m, t, q); },
       box: (m, t, x, y, z, w, h, d) => { assert(w > 0 && h > 0 && d > 0, `${id}: a box without a size`); for (const i of [-.5, .5]) for (const j of [0, 1]) for (const l of [-.5, .5]) point(m, t, [x + i * w, y + j * h, z + l * d]); },
       shape: (m, t, g, x, y, z, w, h, d) => { assert(g && w > 0 && h > 0 && d > 0, id); for (const i of [-.5, .5]) for (const l of [-.5, .5]) point(m, t, [x + i * w * .7, y, z + l * d * .7]); } };
     drawer.draw(k, shapes, lot, b);
@@ -393,7 +395,7 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
     for (const [, names, sizes] of fs.readFileSync(doc, 'utf8').matchAll(/^\| ((?:`\w+`(?:, )?)+) \| (\d+ x \d+(?:, \d+ x \d+)*) \|/gm))
       names.match(/\w+/g).forEach((k, n) => { const all = sizes.split(', '); said[k] = all[n] || all[0]; });
     assert.deepEqual(said, Object.fromEntries(Object.keys(said).map(k => [k, buildSize(k).join(' x ')])), `${doc}: wrong size`);
-    assert.deepEqual(Object.keys(said).sort(), [...kinds].sort(), `${doc}: a kind is missing`);
+    assert.deepEqual(Object.keys(said).sort(), Object.keys(BUILDABLE).sort(), `${doc}: a kind is missing`);
   }
   new Function('require', fs.readFileSync('AGENTS.md', 'utf8').match(/```js\r?\n\/\/ runnable\r?\n([\s\S]*?)```/)[1])(file => require(require('path').resolve(file)));
   console.log(`ok: ${put} buildings placed, ${looks} looks drawn`);
@@ -475,6 +477,95 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   assert.equal(new Set(squares.map(String)).size, 12);
   assert.throws(() => record(town, log, 'explode', 1, 1), /build, update, destroy/); assert.throws(() => replay(town, [['constructor']]), /build, update, destroy/);
   console.log('ok: odd input');
+}
+
+// Roads and bridges: a bridge goes from land to land or not at all, and the water comes back when it is lost.
+{
+  const { build, update, canBuild, destroy, groundHeight, isConnected, record, replay, placedAt } = require('./public/town.js');
+  const walk = require('./public/walk.js');
+  const river = (deep, shallow = 0, at = 10) => { // it runs from west to east
+    const t = generate({ setting: 'openland', seed: 4 });
+    t.tiles = t.tiles.map((r, y) => r.map(() => y >= at && y < at + deep ? T.WATER : y >= at + deep && y < at + deep + shallow ? T.FORD : T.GRASS));
+    t.openland.heights = t.openland.heights.map((r, y) => r.map(() => y > at && y < at + deep + shallow ? -.8 : -.1));
+    return t;
+  };
+  const grid = t => t.tiles.map(r => r.join('')).join();
+  { // every square of the water gives the same bridge
+    for (const y of [10, 12, 14]) for (const turn of [0, 2]) {
+      const t = river(4, 1), plain = grid(t);
+      assert(canBuild(t, 20, y, 'bridge', turn) && !canBuild(t, 20, y, 'bridge', 1) && !build(t, 20, y, 'bridge', { turn: 1 }).length);
+      assert.deepEqual(build(t, 20, y, 'bridge', { turn, team: 3 }), [10, 11, 12, 13, 14].map(j => [20, j]));
+      const b = placedAt(t, 20, 13);
+      assert.deepEqual([b.kind, b.x, b.y, b.w, b.h, b.team, b.over], ['bridge', 20, 10, 1, 5, 3, [T.WATER, T.WATER, T.WATER, T.WATER, T.FORD]]);
+      assert(t.tiles.slice(10, 15).every(r => r[20] === T.BRIDGE && r[19] !== T.BRIDGE) && groundHeight(t, 20.5, 12.5) === 0);
+      assert(!canBuild(t, 20, y, 'bridge', turn), 'a bridge on a bridge');
+      assert.equal(destroy(t, 20, 11, y % 4 ? 'blast' : 'bulldoze').length, 5);
+      assert.equal(grid(t), plain, 'the water did not come back'); assert(!t.placed.length && !Object.keys(t.pads).length && groundHeight(t, 20.5, 12.5) < -.5);
+    }
+    const t = river(4), way = () => isConnected(t, [20, 5], [20, 20]);
+    assert(!way()); assert.equal(build(t, 20, 11, 'bridge', { stage: .4 }).length, 4);
+    assert(!way() && t.tiles[11][20] === T.WATER, 'crossed a bridge that is not finished'); assert(!canBuild(t, 20, 11, 'bridge') && !canBuild(t, 20, 11, 'bridge', 1), 'two bridges in one place');
+    assert.equal(update(t, 20, 12, { stage: 1 }).length, 4); assert(way(), 'no way over the bridge');
+    assert.equal(update(t, 20, 12, { team: 5 }).length, 4); assert(way());
+    build(t, 21, 11, 'bridge'); assert.equal(t.placed.length, 2); // side by side, wide enough for a tank
+    destroy(t, 20, 12, 'blast'); assert(way(), 'the other one still stands'); destroy(t, 21, 12, 'blast'); assert(!way());
+    build(t, 20, 11, 'bridge', { stage: .4 }); assert.equal(destroy(t, 20, 11, 'blast').length, 4); assert(!t.placed.length); // also before it is finished
+  }
+  // As long as twelve squares. No land, a tree, a wall or a ledge at the end: nothing at all.
+  assert.equal(build(river(12), 20, 11, 'bridge').length, 12); assert.deepEqual(build(river(13), 20, 11, 'bridge'), []);
+  assert.deepEqual(build(river(4, 0, 0), 20, 1, 'bridge'), [], 'over the edge of the map');
+  for (const put of [t => t.tiles[14][20] = T.TREE, t => t.tiles[9][20] = T.CLIFF, t => build(t, 20, 14, 'wall'), t => t.openland.heights.forEach((r, y) => y > 13 && r.fill(1))]) {
+    const t = river(4); put(t); const was = JSON.stringify(t);
+    assert.deepEqual(build(t, 20, 11, 'bridge'), []); assert.equal(JSON.stringify(t), was, 'half a bridge');
+  }
+  for (const odd of [[NaN, 11], [20.5, 11], [-1, 11], [20, 1e4], [20, 5]]) assert.deepEqual(build(river(4), ...odd, 'bridge'), []);
+
+  // On real maps: one can walk over every one of them, step by step, and nothing is left when it is gone.
+  let built = 0;
+  for (const o of [{ setting: 'openland', water: 'river' }, { setting: 'openland', water: 'lake', hills: 'hilly' }, { setting: 'openland', water: 'river', terrain: 'alien', size: 'vast' }, { setting: 'battlefield', water: 'river' }, { setting: 'battlefield', water: 'canals' }, { setting: 'town', water: 'river' }, { setting: 'city', water: 'canals' }, { setting: 'street', water: 'river' }, { setting: 'harbor' }]) for (const seed of [1, 2, 3]) {
+    const t = generate({ seed, ...o }), plain = JSON.stringify(t);
+    for (let y = 0; y < t.height; y++) for (let x = y % 7; x < t.width; x += 7) for (const turn of [0, 1]) {
+      if (![T.WATER, T.FORD].includes(t.tiles[y][x])) continue;
+      const room = canBuild(t, x, y, 'bridge', turn), squares = build(t, x, y, 'bridge', { turn }), id = `${JSON.stringify(o)} seed ${seed} at ${x},${y} turn ${turn}`;
+      assert.equal(squares.length > 0, room, id);
+      if (!room) continue;
+      built++;
+      const [dx, dy] = turn ? [1, 0] : [0, 1], ends = [[squares[0][0] - dx, squares[0][1] - dy], [squares.at(-1)[0] + dx, squares.at(-1)[1] + dy]];
+      assert(squares.length <= 12 && isConnected(t, ...ends), id); assert(!t.harbor || squares.every(([, j]) => j < t.harbor.shore), id);
+      for (let i = ends[0][0], j = ends[0][1], last; i <= ends[1][0] && j <= ends[1][1]; i += dx * .05, j += dy * .05) { const h = groundHeight(t, i + .5, j + .5); assert(!(Math.abs(h - last) > .32), `${id}: a step of ${h - last}`); last = h; }
+      if (built % 5 === 0) { // and in Walk mode, with nothing to bump into on the way
+        const at = { x: ends[0][0] + .5, z: ends[0][1] + .5, height: groundHeight(t, ends[0][0] + .5, ends[0][1] + .5) }, goal = turn ? ends[1][0] + .5 : ends[1][1] + .5;
+        for (let n = 0; n < 400 && (turn ? at.x : at.z) < goal; n++) walk.move(t, at, at.x + dx * .05, at.z + dy * .05, true);
+        assert((turn ? at.x : at.z) >= goal, `${id}: stuck at ${at.x},${at.z}`);
+      }
+      destroy(t, x, y, 'bulldoze');
+    }
+    if (!t.placed) continue;
+    delete t.placed; delete t.pads; delete t.before; assert.equal(JSON.stringify(t), plain);
+  }
+  assert(built > 300, `only ${built} bridges`);
+
+  // One of the map's own bridges is mended the same way.
+  const own = generate({ setting: 'town', seed: 1, water: 'river' }), hole = own.tiles.flatMap((r, y) => r.map((v, x) => [x, y])).find(([x, y]) => [0, 1, -1].every(i => own.tiles[y][x + i] === T.BRIDGE));
+  destroy(own, ...hole, 'blast'); assert.equal(own.tiles[hole[1]][hole[0]], T.WATER);
+  assert.deepEqual(build(own, ...hole, 'bridge', { turn: 1 }), [hole]); assert.equal(own.tiles[hole[1]][hole[0]], T.BRIDGE);
+
+  // Roads: on grass, up a slope and up to a door. A line skips what is taken. A crater between them is grass again when it is filled.
+  const land = river(4), log = [], call = (...a) => record(land, log, ...a);
+  land.openland.heights = land.openland.heights.map((r, y) => r.map((h, x) => y > 20 ? Math.max(0, x - 30) * .3 : h));
+  assert.equal(call('build', 10, 18, 'tent', {}).length, 12);
+  assert.deepEqual(land.placed[0].exit, [11, 22]);
+  assert(!canBuild(land, 11, 22, 'wall') && canBuild(land, 11, 22, 'road'));
+  assert.equal(call('build', 11, 22, 'road', { to: [40, 22] }).length, 30); assert(land.tiles[22].slice(11, 41).every(v => v === T.ROAD));
+  assert(groundHeight(land, 40.5, 22.5) > 2.9 && isConnected(land, [11, 22], [40, 22]), 'the road is not on the slope');
+  assert.equal(call('build', 5, 6, 'road', { to: [5, 18] }).length, 9); // not over water
+  assert(!canBuild(land, 11, 22, 'road') && !canBuild(land, 12, 22, 2, 2) && !canBuild(land, 5, 11, 'road'));
+  assert.equal(call('destroy', 20, 22, 'blast').length, 1); assert(WALKABLE.has(land.tiles[22][20]) && land.tiles[22][20] !== T.ROAD); call('destroy', 20, 22, 'bulldoze'); assert.equal(land.tiles[22][20], T.GRASS);
+  call('build', 5, 11, 'bridge', {}); call('destroy', 5, 12, 'blast'); call('build', 5, 12, 'bridge', { style: 'old' });
+  const again = river(4); again.openland.heights = JSON.parse(JSON.stringify(land.openland.heights)); replay(again, JSON.parse(JSON.stringify(log))); assert.equal(JSON.stringify(again), JSON.stringify(land), 'a saved game differs');
+  const town = generate({ setting: 'town', seed: 3 }); town.tiles = town.tiles.map(r => r.map(() => T.GRASS)); town.buildings = [];
+  build(town, 10, 10, 'road', { to: [14, 10] }); destroy(town, 12, 10, 'bulldoze'); destroy(town, 12, 10, 'blast'); destroy(town, 12, 10, 'bulldoze'); assert.equal(town.tiles[10][12], T.GRASS, 'a road nobody built');
+  console.log(`ok: roads, and ${built} bridges`);
 }
 
 // Sight over buildings: from high ground one sees over a tent, but not over a keep, and only when a game asks for it.

@@ -38,7 +38,7 @@ Three things to remember:
 
 ## What you can build
 
-All 15 kinds come in three styles: `old`, `modern` and `future`. The style follows the era of the map unless you choose one.
+All 17 kinds come in three styles: `old`, `modern` and `future`. The style follows the era of the map unless you choose one.
 
 ### Base
 
@@ -74,7 +74,7 @@ All 15 kinds come in three styles: `old`, `modern` and `future`. The style follo
 | `fence` | 1 x 1 | Stops units. They can see and shoot through it |
 | `sandbags` | 1 x 1 | Stop units. They can see and shoot over them |
 
-Walls, fences and sandbags join the ones beside them. They are the only ones that can stand on a slope.
+Walls, fences and sandbags join the ones beside them. They can stand on a slope.
 
 ### Castle
 
@@ -87,6 +87,25 @@ Walls, fences and sandbags join the ones beside them. They are the only ones tha
 
 With `style: 'old'` walls, gates and turrets are of the same stone, on any map.
 
+### Roads and bridges
+
+![A road and a bridge in the old, modern and future style](images/book-roads.jpg)
+
+| Kind | Squares | Good to know |
+|---|---|---|
+| `road` | 1 x 1 | A dirt track, asphalt, or a dark road with lit edges. Goes up slopes, and up to a door |
+| `bridge` | 1 x 1 | As long as the water is wide, up to 12 squares |
+
+```js
+order('build', x, y, 'road', { to: [x + 9, y] }); // a line, like a wall. It skips squares that are taken
+order('build', wx, wy, 'bridge', { turn: 0 });    // wx, wy: any square of the water. 0 north to south, 1 west to east
+```
+
+- **A bridge goes from land to land, or not at all.** `canBuild(town, wx, wy, 'bridge', turn)` says whether it can. Both banks must be free to walk on. Put two side by side for a wide one.
+- **It is one building.** A hit takes all of it, and the water is there again. To repair it, build it again. That also mends the bridges a map came with.
+- **Nobody can cross until it is finished:** with `stage` below 1 there is only the water.
+- **Roads are for your rules.** Their squares are `T.ROAD`, so units can be faster there. Nothing else changes.
+
 ## What a building does to the map
 
 | | Units walk through | Units see through |
@@ -96,7 +115,8 @@ With `style: 'old'` walls, gates and turrets are of the same stone, on any map.
 | Wall, closed gate | no | no |
 | Open gate | yes | yes |
 | Fence, sandbags | no | yes |
-| Half finished building | the same as when it is finished | the same as when it is finished |
+| Road, finished bridge | yes | yes |
+| Half finished building | the same as when it is finished, but not over a bridge | the same as when it is finished |
 | Wreck | yes | yes |
 
 - **Where it fits:** on empty, level grass. If it has a door, the square in front of the door must be free. Trees and rocks have to go first: `destroy(town, x, y, 'bulldoze')`.

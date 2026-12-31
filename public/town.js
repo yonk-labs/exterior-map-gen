@@ -1519,7 +1519,8 @@ function openMap(town, rand, int) {
 function canBuild(town, x, y, w = 1, h = typeof w === 'string' ? 0 : 1) {
   if (typeof w === 'string') {
     const plan = planOf(w), turn = quarter(h), at = placer(plan, x, y, turn), v = plan.findIndex(r => r.includes('D')), [i, j] = at(plan[v]?.indexOf('D'), v + 1);
-    if (w in LINES) return town.tiles[y]?.[x] === T.GRASS && !atDoor(town, x, y); // on any slope
+    if (w === 'bridge') return spanOf(town, x, y, turn).length > 0;
+    if (w in LINES) return town.tiles[y]?.[x] === T.GRASS && (w === 'road' || !atDoor(town, x, y)); // on any slope
     return canBuild(town, x, y, ...buildSize(w, turn)) && (v < 0 || v + 1 < plan.length || WALKABLE.has(town.tiles[j]?.[i]));
   }
   if (!(w >= 1 && h >= 1 && town.tiles[y]?.[x] === T.GRASS)) return false; // also when one of them is not a number
@@ -1545,9 +1546,10 @@ const BUILDABLE = {
   tower: ['###', '###', '###'],
   keep: ['#######', '#######', '#######', '#######', '#######', '#######', '###D###'],
   gate: ['#GG#'],
-  wall: ['#'], fence: ['#'], sandbags: ['#'],
+  wall: ['#'], fence: ['#'], sandbags: ['#'], road: ['.'],
+  bridge: ['.'], // of its length only the water knows
 };
-const LINES = { wall: T.RAMPART, fence: T.FENCE, sandbags: T.COVER }, STYLES = ['old', 'modern', 'future'];
+const LINES = { wall: T.RAMPART, fence: T.FENCE, sandbags: T.COVER, road: T.ROAD }, STYLES = ['old', 'modern', 'future'];
 const quarter = turn => ((Math.round(turn) || 0) % 4 + 4) % 4;
 const planOf = kind => { if (!Object.hasOwn(BUILDABLE, kind)) throw new Error(`build: ${kind} is not one of ${Object.keys(BUILDABLE).join(', ')}`); return BUILDABLE[kind]; };
 
@@ -1566,6 +1568,26 @@ const changer = (town, changed) => (i, j, to) => { const g = town.tiles; if (g[j
 const placer = (plan, x, y, turn) => (u, v) => { const W = plan[0].length, H = plan.length; return [[x + u, y + v], [x + H - 1 - v, y + u], [x + W - 1 - u, y + H - 1 - v], [x + v, y + W - 1 - u]][turn]; };
 // The square in front of a door stays free while the building stands.
 const atDoor = (town, x, y) => !!town.placed?.some(b => b.exit && !b.ruined && b.exit[0] === x && b.exit[1] === y);
+// The squares of a bridge over the water at x, y, in a straight line from land to land: none if there is no land to step on to, or it is too far.
+const SPAN = 12;
+function spanOf(town, x, y, turn) {
+  const { tiles: g, harbor } = town, [dx, dy] = quarter(turn) % 2 ? [1, 0] : [0, 1], span = [];
+  const wet = (i, j) => (g[j]?.[i] === T.WATER || g[j]?.[i] === T.FORD) && !(harbor && j >= harbor.shore) && !placedAt(town, i, j);
+  const land = (i, j, side) => WALKABLE.has(g[j]?.[i]) && g[j][i] !== T.FORD && Math.abs(groundHeight(town, i + .5 + side * dx * .49, j + .5 + side * dy * .49)) < .4;
+  if (!wet(x, y)) return span;
+  for (let n = 0; n < SPAN && wet(x - dx, y - dy); n++) { x -= dx; y -= dy; }
+  while (span.length <= SPAN && wet(x + span.length * dx, y + span.length * dy)) span.push([x + span.length * dx, y + span.length * dy]);
+  return span.length <= SPAN && land(x - dx, y - dy, 1) && land(x + span.length * dx, y + span.length * dy, -1) ? span : [];
+}
+// Until a bridge is finished there is only the water. Its deck is at height 0, a little above every bank.
+const squaresOf = b => Array.from({ length: b.w * b.h }, (_, n) => [b.x + n % b.w, b.y + Math.floor(n / b.w)]);
+function lay(town, b, there = b.stage >= 1) {
+  const put = changer(town, []);
+  squaresOf(b).forEach(([i, j], n) => {
+    put(i, j, there ? T.BRIDGE : b.over[n]);
+    if (there) town.pads[`${i},${j}`] = town.battlefield || town.wilderness || town.openland ? 0 : null; else delete town.pads[`${i},${j}`];
+  });
+}
 function build(town, x, y, kind, { turn = 0, team = null, seed = 0, style, stage = 1, to } = {}) {
   const plan = planOf(kind), line = LINES[kind], changed = [], put = changer(town, changed);
   if (style !== undefined && !STYLES.includes(style)) throw new Error(`build: ${style} is not one of ${STYLES.join(', ')}`);
@@ -1580,6 +1602,13 @@ function build(town, x, y, kind, { turn = 0, team = null, seed = 0, style, stage
   turn = quarter(turn);
   const [w, h] = buildSize(kind, turn), land = town.battlefield || town.wilderness || town.openland;
   if (!Number.isInteger(x) || !Number.isInteger(y) || !canBuild(town, x, y, kind, turn)) return changed;
+  if (kind === 'bridge') {
+    const span = spanOf(town, x, y, turn), [[i, j]] = span, long = span.length;
+    const b = { kind, x: i, y: j, w: turn % 2 ? long : 1, h: turn % 2 ? 1 : long, turn, style: style || styleOf(town.era), seed, team, stage: Math.min(1, Math.max(0, stage)), over: span.map(([i, j]) => town.tiles[j][i]) };
+    (town.placed ||= []).push(b); town.pads ||= {};
+    lay(town, b);
+    return span;
+  }
   const place = placer(plan, x, y, turn);
   const b = { kind, x, y, w, h, turn, style: style || styleOf(town.era), seed, team, stage: Math.min(1, Math.max(0, stage)) };
   let level = null;
@@ -1610,7 +1639,8 @@ function update(town, x, y, { stage, team, open } = {}) {
   if (team !== undefined) b.team = team;
   if (b.kind !== 'gate' || b.stage < 1) open = undefined; // a gate opens once it is finished
   if (stage === undefined && team === undefined && open === undefined) return squares;
-  for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) squares.push([i, j]);
+  squares.push(...squaresOf(b));
+  if (b.kind === 'bridge') lay(town, b);
   if (open !== undefined) {
     b.open = !!open;
     for (const [i, j] of squares.slice(1, -1)) town.tiles[j][i] = open ? T.FLOOR : T.RAMPART;
@@ -1881,8 +1911,13 @@ function destroy(town, x, y, how = 'blast') {
   const on = r => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
   const put = changer(town, changed);
   const clear = r => { for (let j = r.y; j < r.y + r.h; j++) for (let i = r.x; i < r.x + r.w; i++) put(i, j, blast ? T.RUBBLE : T.GRASS); };
-  if (tile === undefined || town.factory || [T.WATER, T.FORD, T.CLIFF].includes(tile) || (harbor && y >= harbor.shore)) return changed;
   const own = placedAt(town, x, y);
+  if (tile === undefined || town.factory || (!own && [T.WATER, T.FORD, T.CLIFF].includes(tile)) || (harbor && y >= harbor.shore)) return changed;
+  if (own?.kind === 'bridge') { // no wreck: the water it went over is there again
+    lay(town, own, false);
+    town.placed.splice(town.placed.indexOf(own), 1);
+    return squaresOf(own);
+  }
   if (own) { // blown up it stays as a wreck, bulldozed nothing is left of it
     if (blast && own.ruined) return changed;
     if (blast) own.ruined = true; else town.placed.splice(town.placed.indexOf(own), 1);
@@ -1910,7 +1945,7 @@ function destroy(town, x, y, how = 'blast') {
   return changed;
   // Clean ground matches what is round it. Where the land has heights it is grass: paving there is the deck of a tower.
   function lie() {
-    const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([i, j]) => g[y + j]?.[x + i]);
+    const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([i, j]) => placedAt(town, x + i, y + j) ? T.GRASS : g[y + j]?.[x + i]); // a road that was built is not one of the map's
     return !field && !town.wilderness && !town.openland && [T.ROAD, T.PLAZA, T.PATH].find(t => near.filter(n => n === t).length > 1) || T.GRASS;
   }
 }

@@ -148,7 +148,7 @@ const battlefield = (() => {
     }
     if (t===T.BRIDGE) {
       k.box('planks','#b18b5a',X,-.14,Z,1,.16,1);
-      for (const d of [-1,1]) if (town.tiles[y][x+d]===T.WATER)
+      for (const d of [-1,1]) if (town.tiles[y][x+d]===T.WATER && placedAt(town,x+d,y)?.kind!=='bridge')
         k.box('timber','#705033',X+d*.44,-.3,Z,.1,.56,.1);
     }
   }

@@ -21,9 +21,9 @@ const buildings = (() => {
 
   // Eras drawn in ink have no photographed surfaces, so what they lack becomes flat colour.
   const INKED = {
-    c: { brick: 'c_redbrick', stone: 'c_limestone', ashlar: 'c_castle', slate: 'c_shingle', concrete: 'c_pave', corrugated: 'c_steel', timber: 'c_oak', planks: 'c_planks', cobble: 'c_cobble', composite: 'c_hull', graphite: 'c_navy', hex: 'c_hexpave', copper: 'c_copper', dirt: 'c_dirt', rubble: 'c_field' },
-    t: { brick: 't_redbrick', stone: 't_limestone', ashlar: 't_limestone', slate: 't_shingle', concrete: 't_pave', corrugated: 't_steel', planks: 't_planks' },
-    e: { brick: 'e_redbrick', stone: 'e_limestone', ashlar: 'e_limestone', slate: 'e_shingle', concrete: 'e_pave', corrugated: 'e_steel', planks: 'e_planks' },
+    c: { brick: 'c_redbrick', stone: 'c_limestone', ashlar: 'c_castle', slate: 'c_shingle', concrete: 'c_pave', asphalt: 'c_asphalt', corrugated: 'c_steel', timber: 'c_oak', planks: 'c_planks', cobble: 'c_cobble', composite: 'c_hull', graphite: 'c_navy', hex: 'c_hexpave', copper: 'c_copper', dirt: 'c_dirt', rubble: 'c_field' },
+    t: { brick: 't_redbrick', stone: 't_limestone', ashlar: 't_limestone', slate: 't_shingle', concrete: 't_pave', asphalt: 't_asphalt', corrugated: 't_steel', planks: 't_planks' },
+    e: { brick: 'e_redbrick', stone: 'e_limestone', ashlar: 'e_limestone', slate: 'e_shingle', concrete: 'e_pave', asphalt: 'e_asphalt', corrugated: 'e_steel', planks: 'e_planks' },
   };
   const PLAIN = new Set(['paint', 'glass', 'lamp', 'glow', 'fire', 'water', 'smoke']);
   function skin(k, town) {
@@ -417,7 +417,7 @@ const buildings = (() => {
   const ARMS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   function line(c, town, b) {
     const { x, y, kind } = b, X = x + .5, Z = y + .5, ground = groundHeight(town, X, Z), sink = .7;
-    const joined = ARMS.filter(([dx, dy]) => { const n = placedAt(town, x + dx, y + dy); return n && !n.ruined && (n.kind === kind || (kind !== 'sandbags' && !(n.kind in LINES)) || (n.kind in LINES && kind !== 'sandbags' && n.kind !== 'sandbags')); });
+    const joined = ARMS.filter(([dx, dy]) => { const n = placedAt(town, x + dx, y + dy); return n && !n.ruined && !WAYS.has(n.kind) && (n.kind === kind || (kind !== 'sandbags' && !(n.kind in LINES)) || (n.kind in LINES && kind !== 'sandbags' && n.kind !== 'sandbags')); });
     const arms = joined.length ? joined : [[1, 0], [-1, 0]], h = 1.55, up = y => ground + y;
     const arm = ([dx, dy], m, t, y, hh, thick, from = 0, to = .5) => { const mid = (from + to) / 2, long = to - from; c.box(m, t, X + dx * mid, up(y), Z + dy * mid, dx ? long : thick, hh, dy ? long : thick); };
     const straight = arms.length === 2 && arms[0][0] === -arms[1][0] && arms[0][1] === -arms[1][1], post = !straight || (x + y) % 3 === 0;
@@ -448,6 +448,49 @@ const buildings = (() => {
       for (let j = 0; j < 3; j++) for (const s of [-1, 1]) {
         const f = .13 + (j % 2) * .1 + (s > 0 ? .25 : 0), side = j < 2 ? s * .13 : 0;
         c.shape(...(c.inked ? ['paint', '#d9bd86'] : ['soil', j % 2 ? '#e4c38c' : '#dac694']), c.geo.leaves, X + a[0] * f + a[1] * side, up(.1 + j * .18), Z + a[1] * f + a[0] * side, a[0] ? .5 : .36, .26, a[0] ? .36 : .5);
+      }
+    }
+  }
+
+  // ---- Roads and bridges ----
+  const WAYS = new Set(['road', 'bridge']), PAVED = new Set([T.ROAD, T.BRIDGE, T.PLAZA, T.PATH, T.FLOOR]);
+  const TRACKS = { old: { top: ['dirt', '#a88c66'], edge: '#7d6547', map: '#a88c66' }, modern: { top: ['asphalt', '#8c8e92'], edge: '#c9c7bd', map: '#74767b' }, future: { top: ['paint', '#3a4753'], edge: '#5bf0e4', map: '#3a4753' } };
+  function road(c, town, b) {
+    const { x, y } = b, land = town.battlefield || town.wilderness || town.openland, [p, q, r, s] = land ? fieldCorners(town, x, y) : [0, 0, 0, 0], look = TRACKS[b.style];
+    const at = (u, v, up = .03) => [x + u, (u > v ? p + (s - p) * u + (r - s) * v : p + (q - p) * v + (r - q) * u) + up, y + v]; // the same two triangles as the ground under it
+    const strip = (m, t, u0, v0, u1, v1, up) => c.quad(m, t, at(u0, v0, up), at(u0, v1, up), at(u1, v1, up), at(u1, v0, up));
+    const top = b.stage < 1 ? ['dirt', '#94805f'] : look.top;
+    c.tri(...top, at(0, 0), at(0, 1), at(1, 1)); c.tri(...top, at(0, 0), at(1, 1), at(1, 0));
+    if (b.stage < 1) { for (let i = 0; i < 4; i++) c.box(...c.L.base, ...at(.2 + i * .19, i % 2 ? .3 : .68, 0), .13, .09, .16); return; } // gravel
+    const joins = ARMS.map(([dx, dy]) => { const n = placedAt(town, x + dx, y + dy); return PAVED.has(town.tiles[y + dy]?.[x + dx]) || !!(n?.door && n.door[0] === x + dx && n.door[1] === y + dy && n.exit[0] === x && n.exit[1] === y); });
+    const [e, w1, so, n] = joins, ew = e && w1, ns = so && n;
+    joins.forEach((joined, i) => {
+      const [dx, dy] = ARMS[i], w = c.fut ? .05 : .08, side = (o, a, b) => dx ? [o, a, o + w, b] : [a, o, b, o + w]; // a strip along the edge, from a to b
+      if (!joined) strip(c.fut ? 'glow' : 'paint', look.edge, ...side(dx + dy > 0 ? 1 - w : 0, 0, 1), .045);
+      else if (c.old && !(dx ? ns : ew)) for (const o of [.24, .68]) { const [a, b] = dx + dy > 0 ? [.5, 1] : [0, .5]; strip('paint', '#8b7150', ...(dx ? [a, o, b, o + .08] : [o, a, o + .08, b]), .04); } // ruts
+    });
+    if (!c.old && (x + y) % 2 && ((ew && !so && !n) || (ns && !e && !w1))) strip(c.fut ? 'glow' : 'paint', c.fut ? look.edge : '#efe8cf', ...(e ? [.15, .47, .85, .53] : [.47, .15, .53, .85]), .045); // the middle of a street one square wide
+  }
+  // Square by square, as each belongs to a block of its own.
+  function bridge(c, town, b, part) {
+    const long = b.over.length, across = b.turn % 2, steel = c.L.steel, done = b.stage >= 1, wet = (i, j) => { const t = town.tiles[j]?.[i]; return t === T.WATER || t === T.FORD; };
+    for (let n = 0; n < long; n++) {
+      const i = b.x + (across ? n : 0), j = b.y + (across ? 0 : n), X = i + .5, Z = j + .5;
+      if (!part(i, j)) continue;
+      const rail = [-1, 1].map(s => wet(across ? i : i + s, across ? j + s : j)); // none between two bridges side by side
+      // along runs from bank to bank, side from rail to rail
+      const box = (m, t, along, y, side, l, h, w) => across ? c.box(m, t, X + along, y, Z + side, l, h, w) : c.box(m, t, X + side, y, Z + along, w, h, l);
+      for (const s of [-1, 1]) if (n % 2 || long < 3) { if (c.old) box('timber', '#7b6047', 0, -1.4, s * .38, .16, 1.3, .16); else if (s > 0) box('concrete', '#a9aaa2', 0, -1.4, 0, .4, 1.3, .8); }
+      if (n >= Math.ceil(b.stage * long)) { for (const s of [-1, 1]) box(...(c.old ? c.L.beam : steel), 0, -.12, s * .36, 1, .12, .1); continue; } // beams, until the deck is on them
+      if (c.old) { box('planks', '#c0986a', 0, -.1, 0, 1, .13, 1); for (const s of [-1, 1]) box('timber', '#7b6047', 0, -.24, s * .42, 1, .14, .12); }
+      else { box(...(c.fut ? ['composite', '#b9cbd3'] : ['concrete', '#b4b5ae']), 0, -.24, 0, 1, .25, 1); const [l, r] = rail.map(v => v ? .4 : .5); box(...(c.fut ? TRACKS.future : TRACKS.modern).top, 0, .01, (r - l) / 2, 1, .02, l + r); }
+      if (!done) continue;
+      for (const s of [-1, 1]) {
+        if (!rail[s < 0 ? 0 : 1]) continue;
+        if (c.old) { box('timber', '#8a6a48', 0, .44, s * .46, 1, .08, .08); for (const o of [-.3, .3]) box('timber', '#8a6a48', o, 0, s * .46, .09, .46, .09); }
+        else if (c.fut) { box('glass', c.L.glass, 0, .03, s * .47, 1, .34, .04); box('glow', c.L.light, 0, .37, s * .47, 1, .04, .06); }
+        else { box('concrete', '#c4c5bd', 0, .02, s * .45, 1, .12, .1); for (const h of [.28, .46]) box(...steel, 0, h, s * .46, 1, .045, .045); for (const o of [-.33, .33]) box(...steel, o, .1, s * .46, .05, .4, .05); }
+        for (const [end, o] of [[0, -.4], [long - 1, .4]]) if (n === end) { box(...(c.old ? ['timber', '#6d5138'] : c.L.base), o, -.24, s * .47, .2, .88, .15); box('paint', c.team, o, .64, s * .47, .24, .1, .17); }
       }
     }
   }
@@ -484,8 +527,9 @@ const buildings = (() => {
   }
 
   // ---- What a blast leaves ----
-  function scraps(c, town, b) { // of a wall, a fence or sandbags
+  function scraps(c, town, b) { // of a wall, a fence, sandbags or a road
     const r = n => { const v = Math.sin(b.x * 12.9898 + b.y * 78.233 + n * 37.719) * 43758.5453; return v - Math.floor(v); }, wall = b.kind === 'wall';
+    if (b.kind === 'road') { road({ ...c, fut: false, old: false }, town, { ...b, stage: 0 }); for (let i = 0; i < 7; i++) { const X = b.x + .2 + r(i) * .6, Z = b.y + .2 + r(i + 20) * .6; c.box(...(i % 3 ? TRACKS[b.style].top : ['dirt', '#6a5a4a']), X, groundHeight(town, X, Z), Z, .16 + r(i + 40) * .24, .07 + r(i + 50) * .1, .14 + r(i + 60) * .22); } return; }
     for (let i = 0; i < (wall ? 9 : 6); i++) {
       const X = b.x + .15 + r(i) * .7, Z = b.y + .15 + r(i + 20) * .7, g = groundHeight(town, X, Z), s = .14 + r(i + 40) * .2;
       if (wall) c.box(...(i % 3 ? c.old || c.fut ? c.L.wall2 : c.L.wall : c.L.base), X, g - .1, Z, s, .1 + s * (i < 2 ? 2.4 : .9), s * 1.1);
@@ -524,8 +568,10 @@ const buildings = (() => {
     const [du, dv] = [Math.max(0, plan[D - 1].indexOf('D')), D], row = plan.findIndex(s => s.includes('D'));
     const pen = skin(k, town), c = { ...pen, geo, b, W, D: dv, L: tinted(L, b), r: rand, team: colour(b.team) || L.trim, style: b.style, old: b.style === 'old', fut: b.style === 'future', inked: !!INKED[DRAWN[town.era]],
       door: (row < 0 ? du : plan[row].indexOf('D')) + .5 };
+    if (b.kind === 'bridge') return bridge(c, town, b, k.part);
     if (b.kind in LINES) {
       if (b.ruined) return scraps(c, town, b);
+      if (b.kind === 'road') return road(c, town, b);
       const g = groundHeight(town, b.x + .5, b.y + .5), f = Math.max(.12, b.stage);
       if (f < 1) k.warp = Object.assign(p => [p[0], p[1] > g ? g + (p[1] - g) * f : p[1], p[2]], { rigid: true }); // it grows out of the ground
       line(c, town, b);
@@ -566,6 +612,15 @@ const buildings = (() => {
     const rect = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
     for (const b of town.placed) {
       const { x, y, w, h } = b, L = LOOKS[b.style], team = colour(b.team) || L.trim;
+      if (b.kind === 'bridge') {
+        const across = b.turn % 2, done = b.stage >= 1;
+        rect(done ? { old: '#ae8053', modern: '#b4b5ae', future: '#b9cbd3' }[b.style] : 'rgba(174,128,83,.45)', x, y, w, h);
+        for (let n = 0; n < Math.max(w, h) * 3; n++) across ? rect('rgba(0,0,0,.25)', x + n / 3, y, .05, 1) : rect('rgba(0,0,0,.25)', x, y + n / 3, 1, .05);
+        for (const o of [0, .88]) across ? rect(L.dark, x, y + o, w, .12) : rect(L.dark, x + o, y, .12, h);
+        rect(team, x + w / 2 - .15, y + h / 2 - .15, .3, .3);
+        continue;
+      }
+      if (b.kind === 'road' && !b.ruined) { rect(b.stage < 1 ? '#94805f' : TRACKS[b.style].map, x, y, 1, 1); if (b.style !== 'old' && (x + y) % 2) rect(b.style === 'future' ? '#5bf0e4' : '#efe8cf', x + .42, y + .42, .16, .16); continue; }
       if (b.ruined) { // stumps and rubble on burnt ground
         rect('rgba(50,40,32,.6)', x, y, w, h);
         for (let i = 0; i < w * h * 4; i++) { const v = n => { const s = Math.sin((x + i) * 12.9898 + y * 78.233 + n * 37.7) * 43758.5453; return s - Math.floor(s); }; rect(i % 3 ? L.map : L.dark, x + v(1) * (w - .3), y + v(2) * (h - .25), .3, .22); }
@@ -594,10 +649,10 @@ const buildings = (() => {
     g.restore();
   }
   const title = kind => NAMES[kind] || kind;
-  // The map without what was placed on it: grass, as it was.
+  // The map without what was placed on it: grass as it was, or the water under a bridge.
   function bare(town) {
     const tiles = town.tiles.map(row => [...row]);
-    for (const b of town.placed) for (let j = b.y; j < b.y + b.h; j++) tiles[j].fill(T.GRASS, b.x, b.x + b.w);
+    for (const b of town.placed) for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) tiles[j][i] = b.over ? b.over[(j - b.y) * b.w + i - b.x] : T.GRASS;
     return Object.create(town, { tiles: { value: tiles } });
   }
   return { draw, map, title, bare, high: HIGH };

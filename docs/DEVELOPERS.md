@@ -164,6 +164,7 @@ To add a kind:
 - A destroyed building stays in `town.buildings`, marked `ruined` or `gone`. The style of each house comes from its place in that list, so taking one out would give the houses after it new walls and roofs. Code that loops over buildings has to skip `gone`.
 - A watchtower is taken out of `battlefield.towers`, because sight and ground height read that list.
 - Cranes, tanks, machines and military vehicles are drawn from lists of their own and not from the tiles, so `destroy` leaves them alone and returns `[]`.
+- A bridge that was built is one entry in `town.placed`. `over` has the tiles under it, and `buildings.bare` puts them back while the rest of the map is drawn. The renderer draws it square by square, because it can cross from one block to the next.
 - On ground with hills, cleared tiles always become GRASS. On a battlefield PLAZA means the deck of a tower.
 
 ## Tests

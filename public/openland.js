@@ -79,7 +79,7 @@ const openland = (() => {
     }
     const sprouts = Math.min(1, 9000 / (W * H)); // a large map is seen from further away
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      const placed = town.pads && `${x},${y}` in town.pads, floor = placed && town.pads[`${x},${y}`] != null; // a building brings its own floor, a wall stands on the ground
+      const placed = town.pads && `${x},${y}` in town.pads, floor = placed && tiles[y][x] !== T.FORD && town.pads[`${x},${y}`] != null; // a building brings its own floor, a wall stands on the ground and a bridge over the water
       const t = tiles[y][x], p = corners(h, x, y), around = list => [corner(list, x, y), corner(list, x, y + 1), corner(list, x + 1, y + 1), corner(list, x + 1, y)], rand = rng(x, y);
       if (t === T.CLIFF) cliff(k, L, p, rand);
       else if (t !== T.WATER && !floor) pave(k, t === T.FORD ? 'dirt' : L.mat, around(soil), p); // nobody sees the bed of deep water
