@@ -101,8 +101,8 @@ order('build', x, y, 'road', { to: [x + 9, y] }); // a line, like a wall. It ski
 order('build', wx, wy, 'bridge', { turn: 0 });    // wx, wy: any square of the water. 0 north to south, 1 west to east
 ```
 
-- **A bridge goes from land to land, or not at all.** `canBuild(town, wx, wy, 'bridge', turn)` says whether it can. Both banks must be free to walk on. Put two side by side for a wide one.
-- **It is one building.** A hit takes all of it, and the water is there again. To repair it, build it again. That also mends the bridges a map came with.
+- **A bridge goes from land to land, or not at all.** `canBuild(town, wx, wy, 'bridge', turn)` says whether it can. Both banks must be free to walk on, and another bridge that was built is not a bank. Put two side by side for a wide one.
+- **It is one building.** A hit takes all of it, and the water is there again. To repair it, build it again. That also mends the bridges a map came with, of any length.
 - **Nobody can cross until it is finished:** with `stage` below 1 there is only the water.
 - **Roads are for your rules.** Their squares are `T.ROAD`, so units can be faster there. Nothing else changes.
 

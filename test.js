@@ -565,6 +565,30 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   const again = river(4); again.openland.heights = JSON.parse(JSON.stringify(land.openland.heights)); replay(again, JSON.parse(JSON.stringify(log))); assert.equal(JSON.stringify(again), JSON.stringify(land), 'a saved game differs');
   const town = generate({ setting: 'town', seed: 3 }); town.tiles = town.tiles.map(r => r.map(() => T.GRASS)); town.buildings = [];
   build(town, 10, 10, 'road', { to: [14, 10] }); destroy(town, 12, 10, 'bulldoze'); destroy(town, 12, 10, 'blast'); destroy(town, 12, 10, 'bulldoze'); assert.equal(town.tiles[10][12], T.GRASS, 'a road nobody built');
+  { // no bridge ends on another one that was built: a hit on that would leave it over the water
+    const t = generate({ setting: 'openland', seed: 1, water: 'river' });
+    assert(build(t, 36, 2, 'bridge').length && !canBuild(t, 37, 3, 'bridge', 1));
+    destroy(t, 36, 2, 'blast');
+  }
+  let holes = 0; // every square of the map's own bridges can be mended, also twice, and beside one that was mended before
+  for (const setting of ['rural', 'town', 'battlefield', 'camp', 'base', 'city']) for (const water of ['river', 'canals', 'lake']) for (let seed = 1; seed <= 6; seed++) {
+    const t = generate({ setting, seed, water }), was = JSON.stringify(t.tiles), own = t.tiles.flatMap((r, y) => r.map((v, x) => [x, y, v])).filter(([, , v]) => v === T.BRIDGE);
+    for (const round of [1, 2]) for (const [x, y] of own) {
+      destroy(t, x, y, 'blast');
+      const turn = [0, 1].find(n => canBuild(t, x, y, 'bridge', n));
+      assert(turn !== undefined, `${setting} ${water} seed ${seed}: the hole at ${x},${y} cannot be mended`);
+      build(t, x, y, 'bridge', { turn }); holes++;
+    }
+    assert.strictEqual(JSON.stringify(t.tiles), was, `${setting} ${water} seed ${seed}`);
+  }
+  for (const [setting, water, seed] of [['town', 'lake', 1], ['town', 'river', 2], ['battlefield', 'river', 7]]) { // or all of them at once
+    const t = generate({ setting, seed, water, size: 'large' }), was = JSON.stringify(t.tiles), own = t.tiles.flatMap((r, y) => r.map((v, x) => [x, y, v])).filter(([, , v]) => v === T.BRIDGE);
+    for (const [x, y] of own) destroy(t, x, y, 'blast');
+    for (let left = 9; left; left--) for (const [x, y] of own) for (const turn of [0, 1]) if (t.tiles[y][x] === T.WATER) build(t, x, y, 'bridge', { turn });
+    assert(own.length > 5 && JSON.stringify(t.tiles) === was, `${setting} ${water}: a bridge that was gone did not come back`);
+  }
+  assert(holes > 500, holes);
+  { const t = generate({ setting: 'openland', seed: 6, bases: 'large' }), [x, y] = t.players[0]; build(t, x, y, 'wall', { stage: NaN }); assert.strictEqual(placedAt(t, x, y).stage, 0); update(t, x, y, { stage: NaN }); assert.strictEqual(placedAt(t, x, y).stage, 0); }
   console.log(`ok: roads, and ${built} bridges`);
 }
 

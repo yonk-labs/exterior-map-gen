@@ -152,7 +152,7 @@ The files share one scope, like scripts on a page. Join them in the order above,
 
 ## Never
 
-- Never take entries out of `town.buildings` or `town.placed` yourself. How the houses of a map look depends on their place in the list. `destroy` marks a house as `ruined` or `gone` and leaves it there. A placed building becomes `ruined`, and leaves `town.placed` when it is bulldozed.
+- Never take entries out of `town.buildings` or `town.placed` yourself. How the houses of a map look depends on their place in the list. `destroy` marks a house as `ruined` or `gone` and leaves it there. A placed building becomes `ruined`, and leaves `town.placed` when it is bulldozed. A bridge leaves no wreck, so any hit takes it off the list.
 - Never call `show3d` to show a change. It draws the whole map again.
 - Never redraw in every frame. Change `stage` in four or five steps.
 - Never write to `town.pads`, `town.before` or `town.tiles` of a map that people play on.

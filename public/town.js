@@ -1571,15 +1571,24 @@ const atDoor = (town, x, y) => !!town.placed?.some(b => b.exit && !b.ruined && b
 // The squares of a bridge over the water at x, y, in a straight line from land to land: none if there is no land to step on to, or it is too far.
 const SPAN = 12;
 function spanOf(town, x, y, turn) {
-  const { tiles: g, harbor } = town, [dx, dy] = quarter(turn) % 2 ? [1, 0] : [0, 1], span = [];
+  const { tiles: g, harbor } = town, [dx, dy] = quarter(turn) % 2 ? [1, 0] : [0, 1], was = (i, j) => town.before?.[`${i},${j}`] === T.BRIDGE;
   const wet = (i, j) => (g[j]?.[i] === T.WATER || g[j]?.[i] === T.FORD) && !(harbor && j >= harbor.shore) && !placedAt(town, i, j);
-  const land = (i, j, side) => WALKABLE.has(g[j]?.[i]) && g[j][i] !== T.FORD && Math.abs(groundHeight(town, i + .5 + side * dx * .49, j + .5 + side * dy * .49)) < .4;
-  if (!wet(x, y)) return span;
-  for (let n = 0; n < SPAN && wet(x - dx, y - dy); n++) { x -= dx; y -= dy; }
-  while (span.length <= SPAN && wet(x + span.length * dx, y + span.length * dy)) span.push([x + span.length * dx, y + span.length * dy]);
-  return span.length <= SPAN && land(x - dx, y - dy, 1) && land(x + span.length * dx, y + span.length * dy, -1) ? span : [];
+  const dry = (i, j) => WALKABLE.has(g[j]?.[i]) && g[j][i] !== T.FORD && (placedAt(town, i, j)?.kind !== 'bridge' || was(i, j)); // not on a bridge that a hit takes away
+  const land = (i, j, side) => dry(i, j) && Math.abs(groundHeight(town, i + .5 + side * dx * .49, j + .5 + side * dy * .49)) < .4;
+  const run = (open, banks, most = SPAN) => {
+    const span = [];
+    let i = x, j = y;
+    for (let n = 0; n < most && open(i - dx, j - dy); n++) { i -= dx; j -= dy; }
+    while (span.length <= most && open(i + span.length * dx, j + span.length * dy)) span.push([i + span.length * dx, j + span.length * dy]);
+    return span.length <= most && banks([i - dx, j - dy], [i + span.length * dx, j + span.length * dy]) ? span : [];
+  };
+  if (!wet(x, y)) return [];
+  // A hole in one of the map's own bridges can be at a corner, or beside a trench, and some are longer: one end is enough there.
+  const hole = was(x, y) ? run((i, j) => wet(i, j) && was(i, j), (a, b) => dry(...a) || dry(...b), Infinity) : [];
+  return hole.length ? hole : run(wet, (a, b) => land(...a, 1) && land(...b, -1));
 }
 // Until a bridge is finished there is only the water. Its deck is at height 0, a little above every bank.
+const share = n => Math.min(1, Math.max(0, +n || 0));
 const squaresOf = b => Array.from({ length: b.w * b.h }, (_, n) => [b.x + n % b.w, b.y + Math.floor(n / b.w)]);
 function lay(town, b, there = b.stage >= 1) {
   const put = changer(town, []);
@@ -1604,13 +1613,13 @@ function build(town, x, y, kind, { turn = 0, team = null, seed = 0, style, stage
   if (!Number.isInteger(x) || !Number.isInteger(y) || !canBuild(town, x, y, kind, turn)) return changed;
   if (kind === 'bridge') {
     const span = spanOf(town, x, y, turn), [[i, j]] = span, long = span.length;
-    const b = { kind, x: i, y: j, w: turn % 2 ? long : 1, h: turn % 2 ? 1 : long, turn, style: style || styleOf(town.era), seed, team, stage: Math.min(1, Math.max(0, stage)), over: span.map(([i, j]) => town.tiles[j][i]) };
+    const b = { kind, x: i, y: j, w: turn % 2 ? long : 1, h: turn % 2 ? 1 : long, turn, style: style || styleOf(town.era), seed, team, stage: share(stage), over: span.map(([i, j]) => town.tiles[j][i]) };
     (town.placed ||= []).push(b); town.pads ||= {};
     lay(town, b);
     return span;
   }
   const place = placer(plan, x, y, turn);
-  const b = { kind, x, y, w, h, turn, style: style || styleOf(town.era), seed, team, stage: Math.min(1, Math.max(0, stage)) };
+  const b = { kind, x, y, w, h, turn, style: style || styleOf(town.era), seed, team, stage: share(stage) };
   let level = null;
   if (land && !line) { // halfway between the lowest and the highest corner
     let low = Infinity, high = -Infinity;
@@ -1635,7 +1644,7 @@ const placedAt = (town, x, y) => town.placed?.find(b => x >= b.x && y >= b.y && 
 function update(town, x, y, { stage, team, open } = {}) {
   const b = placedAt(town, x, y), squares = [];
   if (!b || b.ruined) return squares;
-  if (stage !== undefined) b.stage = Math.min(1, Math.max(0, stage));
+  if (stage !== undefined) b.stage = share(stage);
   if (team !== undefined) b.team = team;
   if (b.kind !== 'gate' || b.stage < 1) open = undefined; // a gate opens once it is finished
   if (stage === undefined && team === undefined && open === undefined) return squares;
