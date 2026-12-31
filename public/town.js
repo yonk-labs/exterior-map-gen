@@ -610,8 +610,10 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
       if (best) { g[best.r][best.c] = T.COVER; b.parking = [best.c, best.r]; }
     }
   };
-  // Grass or road on every side, so it can never stand across a path or a door.
+  // Grass or road on every side, so it can never stand across a path or a door. Never corner to corner with
+  // another vehicle, which would fill both lanes.
   parkStations((c, r) => near.every(([x, y]) => isRoad(c + x, r + y) || g[r + y]?.[c + x] === T.GRASS)
+    && ![-1, 1].some(y => [-1, 1].some(x => g[r + y]?.[c + x] === T.COVER))
     && near.some(([x, y]) => !isRoad(c + x, r + y) && isRoad(c - x, r - y)));
 
   // Fenced fields (yards, lots or farm domes depending on era) on the outskirts.

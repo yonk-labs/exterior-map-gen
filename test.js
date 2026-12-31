@@ -727,6 +727,20 @@ for (const era of ['modern', 'west', 'medieval']) {
     }
   }
   assert(waiting / stations > 0.97, `only ${waiting} of ${stations} stations have a vehicle`);
+  // Corner to corner, two of them fill both lanes. Beside a bridge that kept the teams apart (the first map here).
+  for (const [seed, setting, size, water] of [[4230, 'rural', 'standard', 'canals'], [42, 'rural', 'large', 'none'], [118, 'town', 'small', 'none'], [34, 'city', 'small', 'river']]) {
+    const { tiles, spawns, buildings } = generate({ seed, era: 'comic', setting, size, water, civic: ['police', 'fire'] }), id = `${setting} ${size} ${water} ${seed}`;
+    const [[a, b], [c, d]] = buildings.filter(b => b.parking).map(b => b.parking);
+    assert(Math.abs(a - c) !== 1 || Math.abs(b - d) !== 1, `${id}: vehicles at ${a},${b} and ${c},${d} block both lanes`);
+    const seen = new Set(), todo = [spawns.A[0]];
+    while (todo.length) {
+      const [x, y] = todo.pop();
+      if (seen.has(`${x},${y}`) || !WALKABLE.has(tiles[y]?.[x])) continue;
+      seen.add(`${x},${y}`);
+      todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    for (const at of spawns.B) assert(seen.has(`${at}`), `${id}: the teams cannot reach each other`);
+  }
   console.log(`ok: ${waiting} of ${stations} stations have their vehicle waiting`);
 }
 
