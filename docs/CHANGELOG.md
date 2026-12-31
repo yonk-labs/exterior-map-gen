@@ -11,6 +11,7 @@ Newest first. **Same seed** says whether a map you already use looks different a
 | `world.squareAt(event)` | The square under the pointer in 3D. The code in the building book could hit a blade of grass instead |
 | `isConnected(town, a, b)` | Whether one can walk from one square to another, so a game can refuse a wall that locks units in |
 | `record()` and `replay()` | Keep the list of calls that a saved game needs, and make them again |
+| `lineOfSight(..., { over: true })` | From high ground one sees over a tent, a wall or a pillbox. Off unless a game asks for it |
 | Tactical map | Moving the pointer over a Vast map takes about 6 ms instead of 58 |
 | `node tools/test_fast.js` | All tests in 3 to 7 minutes, or only the ones you name |
 

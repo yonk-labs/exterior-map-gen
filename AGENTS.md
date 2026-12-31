@@ -27,7 +27,7 @@ build(town, x, y, kind, { turn?, team?, seed?, style?, stage?, to? }): Square[]
 update(town, x, y, { stage?, team?, open? }): Square[]
 destroy(town, x, y, 'blast' | 'bulldoze'): Square[]
 placedAt(town, x, y): Placed | undefined
-lineOfSight(town, ax, ay, bx, by): boolean
+lineOfSight(town, ax, ay, bx, by, { over? }): boolean    // over: true looks over low buildings from high ground
 isConnected(town, a: Square, b: Square): boolean     // can one walk from a to b
 record(town, log, 'build' | 'update' | 'destroy', ...args): Square[]   // makes the call, and adds it to log if anything changed
 replay(town, log): Square[]                          // makes all the calls of a log again

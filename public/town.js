@@ -1828,7 +1828,8 @@ function sportsParks(town) {
 }
 
 // Bresenham line of sight. Endpoints are ordered so A sees B exactly when B sees A.
-function lineOfSight(town, ax, ay, bx, by) {
+// { over: true } lets a unit on high ground look over what is lower than its line of sight. Without it a tent hides as much as a keep.
+function lineOfSight(town, ax, ay, bx, by, { over = false } = {}) {
   ax = Math.floor(ax); ay = Math.floor(ay); bx = Math.floor(bx); by = Math.floor(by); // a position counts as the square it is in
   if (!(ax >= 0 && ay >= 0 && bx >= 0 && by >= 0 && ax < town.width && bx < town.width && ay < town.height && by < town.height)) return false; // nobody is off the map
   if (by < ay || (by === ay && bx < ax)) [ax, ay, bx, by] = [bx, by, ax, ay];
@@ -1841,7 +1842,8 @@ function lineOfSight(town, ax, ay, bx, by) {
       const f=i/steps, x=ax+.5+(bx-ax)*f, y=ay+.5+(by-ay)*f;
       const tile=town.tiles[Math.floor(y)][Math.floor(x)], ray=eye+(end-eye)*f;
       if (decks.some(t=>on(t,x,y))) continue; // a sentry leans over the rail, so their own deck hides nothing
-      if (groundHeight(town,x,y)>=ray || tile===T.TREE || tile===T.RAMPART || tile===T.WALL) return false;
+      if (groundHeight(town,x,y)>=ray) return false;
+      if ((tile===T.TREE || tile===T.RAMPART || tile===T.WALL) && !(over && ray-groundHeight(town,x,y)>tallness(town,Math.floor(x),Math.floor(y),tile))) return false;
       if (tile===T.COVER) {
         if (town.pads && `${Math.floor(x)},${Math.floor(y)}` in town.pads) { if (ray-groundHeight(town,x,y)<.54) return false; continue; } // placed sandbags
         if (ray<.54) return false;
@@ -1860,6 +1862,13 @@ function lineOfSight(town, ax, ay, bx, by) {
     if ((x !== bx || y !== by) && BLOCKS_SIGHT.has(town.tiles[y][x])) return false;
   }
   return true;
+}
+
+// How high what stands on a square reaches in the 3D view, to the top of its roof. A tree or a rock counts as the tallest of its sort: how tall each one is, only the view knows.
+const ROOFS = { barracks: 2.6, tent: 1.9, command: 3.8, motorpool: 2.4, factory: 3.1, refinery: 4.8, lab: 3.5, power: 3.7, turret: 1.8, tower: 5, keep: 7.2, gate: 2.3, wall: 1.8 };
+function tallness(town, x, y, tile) {
+  const own = placedAt(town, x, y), house = !own && tile === T.WALL && town.buildings.find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h);
+  return own ? ROOFS[own.kind] : house ? (house.kind === 'pillbox' ? 1.6 : town.battlefield ? 4.3 : 3.1) : tile === T.TREE ? 7 : 6.4;
 }
 
 // Something is hit or cleared away at (x, y). 'blast' leaves rubble, or a crater in open ground. 'bulldoze' leaves clean ground.

@@ -477,6 +477,41 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   console.log('ok: odd input');
 }
 
+// Sight over buildings: from high ground one sees over a tent, but not over a keep, and only when a game asks for it.
+{
+  const { build, buildSize } = require('./public/town.js'), over = { over: true };
+  const yard = () => { // a valley between two hills, 4 high
+    const t = generate({ setting: 'openland', seed: 4 });
+    t.tiles = t.tiles.map(r => r.map(() => T.GRASS)); t.openland.heights = t.openland.heights.map(r => r.map((_, x) => x < 10 || x > 30 ? 4 : 0));
+    return t;
+  };
+  const y = 21, sees = (kind, from, to, options) => { const t = yard(); assert(build(t, 20 - (buildSize(kind)[0] >> 1), y, kind).length); // its back row lies in the way
+    const there = lineOfSight(t, from, y, to, y, options); assert.equal(lineOfSight(t, to, y, from, y, options), there, 'not the same both ways'); return there; };
+  for (const kind of ['tent', 'barracks', 'motorpool', 'factory', 'turret', 'wall']) {
+    assert(!sees(kind, 5, 35), `${kind}: seen over without asking`); assert(!sees(kind, 5, 35, {}));
+    assert(sees(kind, 5, 35, over), `${kind} hides what is on the other hill`);
+    assert(!sees(kind, 12, 28, over), `${kind}: seen over from the valley`);
+  }
+  assert(!sees('keep', 5, 35, over) && !sees('tower', 5, 35, over), 'seen over a tower');
+  assert(sees('tent', 5, 29, over) && !sees('tent', 5, 22, over), 'right behind it one is hidden, further away not');
+  for (const [tile, high] of [[T.TREE, 7], [T.RAMPART, 6.4]]) for (const rise of [-1, 1]) { // nobody knows how tall one tree is, so as tall as they get
+    const t = yard(); t.openland.heights = t.openland.heights.map(r => r.map(h => h && high - .72 + rise * .2)); t.tiles[21][20] = tile;
+    assert.equal(lineOfSight(t, 5, 21, 35, 21, over), rise > 0); assert(!lineOfSight(t, 5, 21, 35, 21));
+  }
+  // It only ever adds to what one sees, and on flat ground it changes nothing.
+  let more = 0;
+  for (const o of [{ setting: 'battlefield' }, { setting: 'forest' }, { setting: 'jungle' }, { setting: 'openland', hills: 'hilly' }, { setting: 'openland' }, { setting: 'town' }, { setting: 'street' }]) for (const seed of [1, 2]) {
+    const t = generate({ seed, ...o }), r = n => { const v = Math.sin(seed * 12.9 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+    for (let n = 0; n < 6000; n++) {
+      const p = [Math.floor(r(n) * t.width), Math.floor(r(n + .3) * t.height), Math.floor(r(n + .5) * t.width), Math.floor(r(n + .7) * t.height)], plain = lineOfSight(t, ...p), high = lineOfSight(t, ...p, over);
+      assert(high || !plain); assert.equal(high, lineOfSight(t, p[2], p[3], p[0], p[1], over));
+      if (high !== plain) { more++; assert(t.battlefield || t.wilderness || t.openland); }
+    }
+  }
+  assert(more > 50);
+  console.log('ok: sight over buildings');
+}
+
 // Battlefield: traverse the actual slopes, including the turns and all six ramps.
 {
   const { groundHeight } = require('./public/town');

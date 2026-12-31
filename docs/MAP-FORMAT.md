@@ -188,7 +188,7 @@ In towns, `COVER` is a barrel, cart or vehicle. In 3D, vehicles are longer than 
 
 ## Line of sight
 
-`lineOfSight(town, ax, ay, bx, by)` returns `true` if nothing between the two tiles blocks sight. It is symmetric. A fractional position counts as the tile it is in, and nobody sees anything off the map.
+`lineOfSight(town, ax, ay, bx, by)` returns `true` if nothing between the two tiles blocks sight. It is symmetric. A fractional position counts as the tile it is in, and nobody sees anything off the map. `lineOfSight(town, ax, ay, bx, by, { over: true })` also lets a unit on a hill or a tower look over a building that is lower than its line of sight, for example over a tent but not over a keep. Trees and rocks count as the tallest of their sort, 7 and 6.4 high. Without the option they all hide what is behind them, at any height. On flat ground it makes no difference.
 
 ## Destroying things
 
