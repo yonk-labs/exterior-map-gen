@@ -15,6 +15,8 @@ Newest first. **Same seed** says whether a map you already use looks different a
 | `bases: 'large'` | More level room around each start on open land. **Start areas** on the page |
 | **Click** builds as well | Place buildings on the page. See the [guide](GUIDE.md#building-your-own-base) |
 | Building preview | [`buildings.html`](http://yonk.dev/exterior-map-gen/buildings.html) shows one at a time |
+| [Building book](BUILDING-BOOK.md) | A picture of every building, and code to copy for a build menu, construction, damage, gates and saved games |
+| [`AGENTS.md`](../AGENTS.md) | The same for coding agents, with the full contract and what goes wrong |
 
 Same seed: no change to any map.
 

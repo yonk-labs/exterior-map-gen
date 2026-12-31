@@ -6,7 +6,7 @@ description: Use when a game needs a town, street, alley or battle map (RPG, tac
 # Exterior map generator
 
 Seeded town maps with a 2D map, tactical line of sight and a textured three.js view with walk mode. Plain HTML and JavaScript, no build.
-Live: https://yonk.dev/exterior-map-gen/ · Source: https://github.com/yonk-labs/exterior-map-gen (`docs/GUIDE.md`, `docs/MAP-FORMAT.md`, `docs/DEVELOPERS.md`).
+Live: https://yonk.dev/exterior-map-gen/ · Source: https://github.com/yonk-labs/exterior-map-gen (`AGENTS.md` first, then `docs/BUILDING-BOOK.md`, `docs/GUIDE.md`, `docs/MAP-FORMAT.md`, `docs/DEVELOPERS.md`).
 Exteriors only: building interiors are a separate project.
 
 ## Use a map in a game
@@ -38,7 +38,7 @@ Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=
 
 To blow up or bulldoze anything: `destroy(town, x, y, 'blast' | 'bulldoze')` returns the changed squares. See "Destroying things" in `docs/MAP-FORMAT.md`. In 3D, `await world.redraw(squares)` redraws only the blocks that were hit, on every map; `world.redraw(squares, true)` also shows them falling apart. On the page, `hit=blast` or `hit=bulldoze` does it with a click.
 
-To place a building: `canBuild(town, x, y, kind, turn)`, then `build(town, x, y, kind, { turn, team, seed, style, stage })` and `world.redraw(squares)`. Kinds: `barracks tent command motorpool factory refinery lab power turret tower keep gate wall fence sandbags` (`tower` has cannons, `keep` is a castle; `style: 'old'` makes both stone in any era). `update(town, x, y, { stage, team, open })` changes one. See "Placing buildings" in `docs/MAP-FORMAT.md`.
+To place a building: `canBuild(town, x, y, kind, turn)`, then `build(town, x, y, kind, { turn, team, seed, style, stage })` and `world.redraw(squares)`. Kinds: `barracks tent command motorpool factory refinery lab power turret tower keep gate wall fence sandbags` (`tower` has cannons, `keep` is a castle; `style: 'old'` makes both stone in any era). `update(town, x, y, { stage, team, open })` changes one. Recipes for construction over time, damage, gates, a computer player's base and saved games are in `docs/BUILDING-BOOK.md`; the full contract and what goes wrong in `AGENTS.md`.
 
 ## Change it
 

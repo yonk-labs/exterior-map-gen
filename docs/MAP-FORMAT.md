@@ -224,6 +224,8 @@ if (canBuild(town, x, y, 'barracks', turn)) {
 }
 ```
 
+Pictures and code to copy: the [building book](BUILDING-BOOK.md).
+
 `x, y` is the top left tile. `build` works on GRASS on every kind of map and returns the `[x, y]` tiles it took, or `[]` if it does not fit. Movement, sight and `canBuild` follow at once.
 
 | Kind | Tiles, facing south | Notes |

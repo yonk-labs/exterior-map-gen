@@ -168,12 +168,12 @@ Set **Click** to one of the **Builds** entries and click the ground. It works in
 - If it does not fit under the pointer it goes to the nearest spot within three squares. It needs level, empty ground and a way to its door.
 - **Walls, fences and sandbags:** click where the line starts, then Shift-click where it ends. They join up by themselves. With **gate** chosen, click a gate to open or close it.
 - The look follows the **Era**. **Style** sets it yourself: **Old** is brick, timber and stone, so you can put a castle on a modern or an alien map.
-- On open land, set **Start areas** to **Large** for more level room around each start. About eight of twelve buildings then fit near a start, and about four without it. There are 2 starts on Small, up to 4 on Standard and up to 8 on the larger sizes.
+- On open land, set **Start areas** to **Large** for more level room around each start. About seven of twelve buildings then fit near a start, and about five without it. There are 2 starts on Small, up to 4 on Standard and up to 8 on the larger sizes.
 - To remove one, set **Click** to **Bulldozes**. **Blows up** leaves a wreck.
 
 The [building preview](http://localhost:8077/buildings.html) shows one building at a time in every style, color, direction and stage.
 
-**In your own game** the calls are `canBuild`, `build` and `update`. See [Placing buildings](MAP-FORMAT.md#placing-buildings).
+**In your own game** the calls are `canBuild`, `build` and `update`. The [building book](BUILDING-BOOK.md) has a picture of every building and code to copy.
 
 ## Open battlefield
 

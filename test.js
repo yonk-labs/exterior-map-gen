@@ -387,6 +387,15 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
     assert(walk.free(town, now, now.x, now.z, true) && Math.hypot(now.x - was.x, now.z - was.z) < 9, `${ask.setting}: a walk starts inside a wall`);
     if (town.tiles[y][x] === T.RAMPART) assert(!walk.free(town, was, was.x, was.z, true));
   }
+  // What the documents say about them: every kind with its size, and an example that runs as printed.
+  for (const doc of ['docs/BUILDING-BOOK.md', 'docs/MAP-FORMAT.md']) {
+    const said = {};
+    for (const [, names, sizes] of fs.readFileSync(doc, 'utf8').matchAll(/^\| ((?:`\w+`(?:, )?)+) \| (\d+ x \d+(?:, \d+ x \d+)*) \|/gm))
+      names.match(/\w+/g).forEach((k, n) => { const all = sizes.split(', '); said[k] = all[n] || all[0]; });
+    assert.deepEqual(said, Object.fromEntries(Object.keys(said).map(k => [k, buildSize(k).join(' x ')])), `${doc}: wrong size`);
+    assert.deepEqual(Object.keys(said).sort(), [...kinds].sort(), `${doc}: a kind is missing`);
+  }
+  new Function('require', fs.readFileSync('AGENTS.md', 'utf8').match(/```js\r?\n\/\/ runnable\r?\n([\s\S]*?)```/)[1])(file => require(require('path').resolve(file)));
   console.log(`ok: ${put} buildings placed, ${looks} looks drawn`);
 }
 

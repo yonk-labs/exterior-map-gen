@@ -4,7 +4,7 @@ Seeded town maps for RPGs and tactical games: 2D map, tactical line of sight and
 
 **Try it:** https://yonk.dev/exterior-map-gen/
 
-**Docs:** [user guide](docs/GUIDE.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md) · [what changed](docs/CHANGELOG.md) · [Claude Code skill](skills/exterior-map-gen/SKILL.md)
+**Docs:** [user guide](docs/GUIDE.md) · [building book](docs/BUILDING-BOOK.md) · [for coding agents](AGENTS.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md) · [what changed](docs/CHANGELOG.md) · [Claude Code skill](skills/exterior-map-gen/SKILL.md)
 
 ```sh
 python3 -m http.server 8077 --directory public   # then open http://localhost:8077
