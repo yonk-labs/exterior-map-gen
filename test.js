@@ -144,12 +144,13 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
     assert.equal(town.water,'none');
     assert(town.buildings.some(b=>b.ruined && tiles[b.y].includes(T.RUBBLE)));
     const pillboxes = town.buildings.filter(b=>b.kind==='pillbox');
-    assert.equal(pillboxes.length,2);
+    assert.equal(pillboxes.length%2,0);
     const start = walk.spawn(town,true);
     assert.equal(start.x,pillboxes[0].door[0]+.5);
     for (const b of pillboxes) for (const roofs of [true,false]) {
       const [x,y] = b.door, dir = y===b.y ? 1 : -1;
-      const at = {x:x+.5,z:y+.5-3*dir,height:0};
+      const at = {x:x+.5,z:y+.5-3*dir};
+      at.height = groundHeight(town,at.x,at.z); // extra pillboxes can back onto a hill
       for (let i=0;i<24;i++) assert(walk.move(town,at,at.x,at.z+.25*dir,roofs));
       assert.equal(tiles[y+4*dir][x],T.COVER);
       assert(!walk.free(town,at,at.x,at.z+.4*dir,roofs));
@@ -181,6 +182,41 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   console.log('ok: battlefield hills, trenches, sight and open pillboxes');
 }
 
+// One to three pillboxes and towers a side. The seed picks, and a larger map of the same seed never has fewer.
+{
+  const seen = {};
+  for (let seed=0; seed<60; seed++) {
+    let last = [1,1];
+    for (const size in SIZE_AREA) for (const water of ['none','coast']) {
+      const town = generate({setting:'battlefield',size,seed,water}), {tiles,width:W,height:H,buildings,battlefield:f} = town;
+      const id = `battlefield posts ${size}/${seed}/${water}`;
+      const boxes = buildings.filter(b=>b.kind==='pillbox');
+      const count = [boxes,f.towers].map(list=>{
+        const south = list.filter(p=>p.y>H/2).length;
+        assert.equal(south*2,list.length,`${id}: uneven sides`);
+        assert(south>=1 && south<=3,`${id}: ${south} a side`);
+        return south;
+      });
+      count.forEach((n,i)=>assert(n>=last[i],`${id}: fewer than on a smaller map`));
+      last = count;
+      count.forEach((n,i)=>(seen[size] ||= [new Set(),new Set()])[i].add(n));
+      assert.equal(new Set(boxes.map(b=>b.name)).size,boxes.length,`${id}: repeated name`);
+      // Whole on the map, with a gap all around. A blocked slot would hide in the tiles.
+      const posts = [...boxes,...f.towers];
+      for (const [i,p] of posts.entries()) {
+        assert(p.x>2 && p.x+p.w<W-2,`${id}: off the edge`);
+        for (const q of posts.slice(i+1)) assert(p.x>q.x+q.w || q.x>p.x+p.w || p.y>q.y+q.h || q.y>p.y+p.h,`${id}: posts touch`);
+      }
+      for (const t of f.towers) for (const r of [t,t.stairs]) for (let y=r.y;y<r.y+r.h;y++) for (let x=r.x;x<r.x+r.w;x++) assert.equal(tiles[y][x],T.PLAZA,id);
+      for (const b of boxes) assert.equal(tiles[b.door[1]][b.door[0]],T.DOOR,id);
+      for (const [x,y] of f.sandbags) assert.equal(tiles[y][x],T.COVER,id);
+      checkWalkRoutes(town,id);
+    }
+  }
+  assert.deepStrictEqual(Object.values(seen).map(kinds=>kinds.map(s=>[...s].sort().join(''))),[['12','12'],['123','123'],['23','23'],['23','23']]);
+  console.log('ok: 1 to 3 pillboxes and towers a side, more on larger maps');
+}
+
 // Vary the waterways independently of trench flooding. Walk every tower stair
 // and jump both ways across a bank, including when the trench is flooded.
 {
@@ -195,7 +231,7 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
     assert.equal(tiles.some(r=>r.includes(T.BRIDGE)),['river','canals'].includes(water),id);
     assert(f.sandbags.length>0);
     for (const [x,y] of f.sandbags) assert(walk.solid(town,x,y,false),id);
-    assert.equal(f.towers.length,2);
+    assert.equal(f.towers.length%2,0);
     for (const tower of f.towers) {
       const s=tower.stairs, z=s.up>0?s.y-.5:s.y+s.h+.5;
       const at={x:s.x+.5,z,height:0};

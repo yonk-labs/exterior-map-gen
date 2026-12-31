@@ -321,7 +321,7 @@ flashes.onchange = syncStorm;
 reducedMotion.addEventListener('change',syncStorm);
 document.addEventListener('visibilitychange',syncStorm);
 
-const mapCount = () => town.wilderness ? '3 huts · 2 caves' : town.battlefield ? '2 pillboxes · 2 towers · 2 trench lines' : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
+const mapCount = () => town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox').length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
 let renderId = 0;
 async function render() {
   const id = ++renderId;

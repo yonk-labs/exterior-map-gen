@@ -117,15 +117,15 @@ Turn off **Roofs & cave ceilings** to see the rooms from above. **Tree density**
 
 ## Open battlefield
 
-[Walk onto the battlefield](http://localhost:8077/?setting=battlefield&view=3d&walk=1) or choose **Open battlefield** under **Setting**. Pick Woodland, Desert or Jungle. Increasing **Damage** adds more ruins and shell holes.
+[Walk onto the battlefield](http://localhost:8077/?setting=battlefield&view=3d&walk=1) or choose **Open battlefield** under **Setting**. Pick Woodland, Desert or Jungle. Increasing **Damage** adds more ruins and shell holes. Each side has one to three pillboxes and one to three towers, set by the seed. Both sides get the same number, and larger maps have more: one or two of each on Small, one to three on Standard, two or three on Large and Huge.
 
-In **3D**, turn on **Walk**. You start facing the rear door of Pillbox A. Walk straight in and look through the firing slit. Both pillboxes stay open with their roofs on. Turn off **Pillbox roofs** to inspect the floor plans from above.
+In **3D**, turn on **Walk**. You start facing the rear door of Pillbox A. Walk straight in and look through the firing slit. All pillboxes stay open with their roofs on. Turn off **Pillbox roofs** to inspect the floor plans from above.
 
 Walk up to a trench side, face across it and press **Space** or tap **Jump** to jump in or out. When moving, jump follows your direction of travel. The ramps at either end and in the middle still work.
 
 **Water** adds a river, canals, lake or coast. Use the bridges to cross rivers or canals. **Trenches** separately controls shallow water. Choose **South flooded** for one wet and one dry trench line, or **Both flooded** to wade through both. [Try a river and one flooded trench](http://localhost:8077/?setting=battlefield&water=river&flooding=mixed&view=3d).
 
-Walk up the rear stairs of either observation tower for a view above the sandbags. Use the same stairs to descend. Contours mark hills on the map. In **Tactical**, hover over a tower, a trench floor or a pillbox interior to compare sight lines.
+Walk up the rear stairs of any observation tower for a view above the sandbags. Use the same stairs to descend. Contours mark hills on the map. In **Tactical**, hover over a tower, a trench floor or a pillbox interior to compare sight lines.
 
 ## Military camps and bases
 

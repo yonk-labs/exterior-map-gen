@@ -229,7 +229,7 @@ const battlefield = (() => {
     const g=sign.getContext('2d');
     g.fillStyle=face===1?'#2d5366':'#894133'; g.fillRect(0,0,128,128);
     g.strokeStyle=g.fillStyle='#f6e4b7'; g.lineWidth=5; g.strokeRect(7,7,114,114);
-    g.font='900 98px sans-serif'; g.textAlign='center'; g.fillText(face===1?'A':'B',64,99);
+    g.font='900 98px sans-serif'; g.textAlign='center'; g.fillText(b.name.slice(8),64,99,104); // A, A2, A3
     k.panel(b.name,sign,(u,v)=>[X+face*(u*.5-1.54),.44+v*.5,rear+face*.01]);
     for (let i=0;i<5;i++) k.box('metal',iron,X+face*1.42,.52+i*.075,rear,.64,.044,.065);
     k.box('metal',iron,dx+.5,1.035,rear,.57,.13,.17);

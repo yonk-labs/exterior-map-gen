@@ -88,11 +88,11 @@ All three huts and two caves have open DOOR tiles. The `kind` field is `hut` or 
 
 ## Open battlefield
 
-`generate({ setting: 'battlefield', terrain: 'woodland' })` produces two opposing trench lines and open pillboxes. The map always uses `condition: 'wartorn'` and accepts every `water` option. Rivers and canals have BRIDGE crossings. The `density` setting controls damage. Buildings use `kind: 'pillbox'` or `kind: 'ruin'`. DOOR tiles are open. COVER tiles are firing slits or sandbags. The `battlefield.sandbags` array lists the low barriers as `[x,y]` pairs.
+`generate({ setting: 'battlefield', terrain: 'woodland' })` produces two opposing trench lines and open pillboxes. The map always uses `condition: 'wartorn'` and accepts every `water` option. Rivers and canals have BRIDGE crossings. The `density` setting controls damage. Buildings use `kind: 'pillbox'` or `kind: 'ruin'`. Each side has one to three pillboxes, named `Pillbox A`, `Pillbox A2`, `Pillbox A3` and the same for B. The first of each side is the one its squad starts behind. The seed picks the number, both sides match, and a larger map of the same seed never has fewer. DOOR tiles are open. COVER tiles are firing slits or sandbags. The `battlefield.sandbags` array lists the low barriers as `[x,y]` pairs.
 
 Pass `flooding` to set the shallow water independently of the map waterways. `battlefield.flooding` is `dry` by default, `mixed` for the southern line only or `wet` for both. The water surface sits at −0.7 tiles. Flooded trenches stay walkable.
 
-Each entry in `battlefield.towers` gives the deck rectangle `{x,y,w,h}`, its `height` in tiles and a `stairs` rectangle with row direction `up`. Both use PLAZA tiles. The deck is accessible only from the stairs.
+Each side also has one to three towers, counted the same way. Each entry in `battlefield.towers` gives the deck rectangle `{x,y,w,h}`, its `height` in tiles and a `stairs` rectangle with row direction `up`. Both use PLAZA tiles. The deck is accessible only from the stairs.
 
 `battlefield.heights` is a grid of ground elevations in tile units, with `height + 1` rows and `width + 1` columns. Each `battlefield.hills` entry gives the original hill center, radii and peak before grading. PATH tiles form the trenches. Their floor corners override the ground at `battlefield.trenches[y * width + x]` in northwest, southwest, southeast, northeast order. A change in height across a tile marks a ramp. A discontinuity between tiles marks a retaining wall.
 

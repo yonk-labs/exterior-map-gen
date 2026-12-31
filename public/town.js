@@ -1262,7 +1262,10 @@ function wildernessMap(town, rand, int) {
   }
 }
 
-// Two opposing lines, each with a rear-entry pillbox and three ways out of the trench.
+// Pillboxes and towers a side: one, plus one for each mark the seed's roll reaches. Lower marks on larger maps.
+const BATTLE_POSTS = { small: [0.5, 1], standard: [0.33, 0.67], large: [0, 0.5], huge: [0, 0.25] };
+
+// Two opposing lines, each with rear-entry pillboxes, towers and three ways out of the trench.
 function battlefieldMap(town, rand, int, flooding) {
   const { width:W, height:H, tiles:g, buildings } = town;
   const depth = -.92, level = ['low','medium','high'].indexOf(town.density);
@@ -1270,21 +1273,29 @@ function battlefieldMap(town, rand, int, flooding) {
   const field = town.battlefield = { heights, trenches:{}, hills:[], towers:[], sandbags:[],
     flooding:['mixed','wet'].includes(flooding) ? flooding : 'dry' };
   const north = Math.round(H*.27), mid = W>>1;
+  // Its own dice, so the trenches, ruins and squads of a seed don't move. Both sides get the same number.
+  const posts = salt => {
+    const v = Math.sin((town.seed+1)*salt)*43758.5453;
+    return 1+BATTLE_POSTS[town.size].filter(mark => v-Math.floor(v)>=mark).length;
+  };
+  const pillboxes = posts(37.71), towers = posts(83.23);
   town.spawns = {};
   for (const side of [1,-1]) {
     const row = y => side === 1 ? H-1-y : y;
     const cx = Math.round(W*(side===1 ? .33 : .67)) + int(-2,2);
-    const rear = north-6, door = [cx,row(rear)];
-    const b = { kind:'pillbox', name:side===1?'Pillbox A':'Pillbox B', landmark:true,
-      x:cx-3, y:Math.min(row(rear),row(rear+4)), w:7, h:5, floors:1, door };
-    buildings.push(b);
-    for (let i=-3; i<=3; i++) for (let j=0; j<=4; j++) {
-      const flank = Math.abs(i)===3;
-      // COVER marks a firing slit. Solid below eye height, open to sight.
-      g[row(rear+j)][cx+i] = flank ? (j===2 ? T.COVER : T.WALL)
-        : j===0 ? (i===0 ? T.DOOR : T.WALL)
-        : j===4 ? (Math.abs(i)<=1 ? T.COVER : T.WALL) : T.FLOOR;
-    }
+    const rear = north-6;
+    // The squad's own pillbox, then one toward the far flank and one on the near flank.
+    [cx, ...[.28,.89].map(f => side===1 ? W-1-Math.round(W*f) : Math.round(W*f))].slice(0,pillboxes).forEach((px,n) => {
+      buildings.push({ kind:'pillbox', name:`Pillbox ${side===1?'A':'B'}${n ? n+1 : ''}`, landmark:true,
+        x:px-3, y:Math.min(row(rear),row(rear+4)), w:7, h:5, floors:1, door:[px,row(rear)] });
+      for (let i=-3; i<=3; i++) for (let j=0; j<=4; j++) {
+        const flank = Math.abs(i)===3;
+        // COVER marks a firing slit. Solid below eye height, open to sight.
+        g[row(rear+j)][px+i] = flank ? (j===2 ? T.COVER : T.WALL)
+          : j===0 ? (i===0 ? T.DOOR : T.WALL)
+          : j===4 ? (Math.abs(i)<=1 ? T.COVER : T.WALL) : T.FLOOR;
+      }
+    });
     town.spawns[side===1?'A':'B'] = [-2,-1,1,2].map(i => [cx+i,row(rear-2)]);
 
     // Each trench tile has its own NW, SW, SE, NE floor corners beneath the flat lip.
@@ -1328,8 +1339,9 @@ function battlefieldMap(town, rand, int, flooding) {
   }
 
   // Platforms and straight stair runs, with an unobstructed approach from the rear.
-  for (const up of [1,-1]) {
-    const x=Math.round(W*(up>0 ? .43 : .57))-1;
+  // Between the pillboxes, then at the far end. Towers of one side share their rows (see fieldCorners).
+  for (const up of [1,-1]) for (const c of [Math.round(W*.43),Math.round(W*.72)+5,Math.round(W*.11)].slice(0,towers)) {
+    const x=(up>0 ? c : W-c)-1;
     const y=up>0 ? north-4 : H-north+1;
     const stairs={x:x+1,y:up>0 ? y-4 : y+3,w:1,h:4,up};
     const tower={x,y,w:3,h:3,height:2.8,stairs};
