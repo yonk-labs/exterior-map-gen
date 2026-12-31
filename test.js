@@ -208,6 +208,12 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
         for (const q of posts.slice(i+1)) assert(p.x>q.x+q.w || q.x>p.x+p.w || p.y>q.y+q.h || q.y>p.y+p.h,`${id}: posts touch`);
       }
       for (const t of f.towers) for (const r of [t,t.stairs]) for (let y=r.y;y<r.y+r.h;y++) for (let x=r.x;x<r.x+r.w;x++) assert.equal(tiles[y][x],T.PLAZA,id);
+      // A sentry anywhere on a deck sees the trench straight ahead, on both sides alike. The deck still hides what is behind it from the ground.
+      for (const t of f.towers) for (let x=t.x;x<t.x+3;x++) {
+        const ahead = t.stairs.up, trench = [1,2,3,4,5].map(n=>(ahead>0 ? t.y+2 : t.y)+n*ahead).find(y=>tiles[y][x]===T.PATH);
+        if (trench) for (let y=t.y;y<t.y+3;y++) assert(lineOfSight(town,x,y,x,trench) && lineOfSight(town,x,trench,x,y),`${id}: blind tower at ${x},${y}`);
+        assert(!lineOfSight(town,t.x-1,t.y+1,t.x+3,t.y+1),`${id}: seen through a tower`);
+      }
       for (const b of boxes) assert.equal(tiles[b.door[1]][b.door[0]],T.DOOR,id);
       for (const [x,y] of f.sandbags) assert.equal(tiles[y][x],T.COVER,id);
       checkWalkRoutes(town,id);
@@ -224,6 +230,11 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   for (const size in SIZE_AREA) for (const water of WATERS) for (const flooding of ['dry','mixed','wet']) {
     const options={setting:'battlefield',size,water,flooding,seed:7};
     const town=generate(options), {tiles,width:W,battlefield:f}=town;
+    // Every square with water in it is marked, with its depth: the deep trench floors and the foot of each ramp.
+    const wet=Object.keys(f.trenches).filter(i=>Math.min(...f.trenches[i])<-.7 && (flooding==='wet' || (flooding==='mixed' && i>=W*town.height/2)));
+    assert.deepStrictEqual(Object.keys(f.wet),wet);
+    assert.equal(wet.length>0,flooding!=='dry');
+    for (const i of wet) assert.equal(f.wet[i],.22);
     const id=JSON.stringify(options);
     assert.equal(town.water,water);
     assert.equal(f.flooding,flooding);

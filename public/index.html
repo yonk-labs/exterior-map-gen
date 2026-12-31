@@ -14,6 +14,9 @@
   #map { align-self: flex-start; }
   #view3d { flex: 1; min-height: 320px; position: relative; }
   #view3d canvas { position: absolute; max-width: none; touch-action: none; }
+  /* On top of the view, so the page does not move. It waits a moment, so a quick rebuild does not flash. */
+  #loadingNote { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); z-index: 2; padding: 8px 16px; border-radius: 18px; background: #000c; color: #fff; pointer-events: none; animation: hold .25s; }
+  @keyframes hold { from, to { opacity: 0; } }
   /* Touch walking: the view takes the whole screen, with a thumb stick and a way out. */
   body.touchwalk nav { display: none; }
   body.touchwalk #view3d { position: fixed; inset: 0; z-index: 1; }
@@ -71,7 +74,7 @@
   <span id="info" role="status"></span>
 </nav>
 <canvas id="map" aria-label="Top-down town map"></canvas>
-<div id="view3d" hidden aria-label="3D town. Drag to orbit, right-drag to pan, scroll to zoom."></div>
+<div id="view3d" hidden aria-label="3D town. Drag to orbit, right-drag to pan, scroll to zoom."><div id="loadingNote" role="status" hidden>Loading map…</div></div>
 <script type="importmap">
 {"imports":{
   "three":"./vendor/three/three.module.min.js",
@@ -347,6 +350,7 @@ async function render() {
     if (built?.town !== town || built.key !== key) {
       // A quick return to the old light must supersede the pending build.
       built = null;
+      loadingNote.hidden = false;
       await show3d(view3d, town, roofs.checked, light.value, level, grass, +players.value, exaggerate.checked);
       if (id !== renderId) return;
       built = { town, key };
@@ -365,6 +369,8 @@ async function render() {
   } catch (e) {
     if (id !== renderId) return;
     info.textContent = '3D failed to load (open the page through a web server): ' + (e.message || e.type);
+  } finally {
+    if (id === renderId) loadingNote.hidden = true; // otherwise a newer map is still on its way
   }
 }
 function rebuild() {
@@ -431,7 +437,7 @@ const wanted = new URLSearchParams(location.search).get('civic');
 if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.checked = wanted.split(',').includes(c.value)); }
 for (const [k, v] of new URLSearchParams(location.search)) {
   const el = { condition, setting, terrain, water, flooding, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
-  if (el) el.value = v;
+  if (el && (!el.options || [...el.options].some(o => o.value === v))) el.value = v; // an unknown choice keeps the default
   if (k === 'overlay' && v === 'noir') overlay.value = v;
   if (k === 'palette' && [...palette.options].some(o => o.value === v)) palette.value = v;
   if (k === 'accent' && /^[0-9a-f]{6}$/i.test(v)) accent.value = '#' + v;

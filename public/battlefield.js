@@ -32,7 +32,7 @@ const battlefield = (() => {
         box(relief>0 ? `rgba(255,236,160,${relief})` : `rgba(43,40,22,${-relief})`,x,y,1,1);
         contour(g,[a,b,c]); contour(g,[a,c,d]);
       } else if (t===T.PATH) {
-        const wet=flooded(town,y) && Math.min(a[1],c[1])<-.6;
+        const wet=flooded(town,x,y);
         box(wet?'#336579':'#483423',x,y,1,1);
         const along=row[x-1]===T.PATH || row[x+1]===T.PATH;
         const ramp = a[1]!==c[1];
@@ -124,15 +124,12 @@ const battlefield = (() => {
     k.box('paint',s.up<0?'#498dcc':'#bf4b34',X+.39,h+2.66,Z,.78,.51,.035);
   }
 
-  function flooded(town,y) {
-    const mode=town.battlefield.flooding;
-    return mode==='wet' || (mode==='mixed' && y>=town.height/2);
-  }
+  const flooded = (town,x,y) => town.battlefield.wet[y*town.width+x];
 
   // Float the grid above shallow water and the visible stair treads.
   function gridCorners(town,x,y) {
     const p=terrainCorners(town,x,y), tile=town.tiles[y][x];
-    if (tile===T.PATH && flooded(town,y))
+    if (flooded(town,x,y))
       for (const v of p) v[1]=Math.max(v[1],waterLine);
     if (tile===T.PLAZA) {
       const rise=Math.abs(p[0][1]-p[1][1])/stepsPerTile;
@@ -160,7 +157,7 @@ const battlefield = (() => {
     const ramp = p[0][1]!==p[2][1];
     k.quad('boards',ramp?'#ffe0a1':'#b19274',...p);
     // A shallow water table naturally intersects the rising ramp surface.
-    if (flooded(town,y) && Math.min(p[0][1],p[2][1])<waterLine)
+    if (flooded(town,x,y))
       k.quad('water','#508d99',...p.map(([u,,v])=>[u,waterLine,v]));
     sides.forEach(([dx,dy],i)=>{
       if (town.tiles[y+dy][x+dx]===T.PATH) return;

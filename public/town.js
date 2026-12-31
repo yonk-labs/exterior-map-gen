@@ -1277,7 +1277,7 @@ function battlefieldMap(town, rand, int, flooding) {
   const { width:W, height:H, tiles:g, buildings } = town;
   const depth = -.92, level = ['low','medium','high'].indexOf(town.density);
   const heights = Array.from({length:H+1}, () => Array(W+1).fill(0));
-  const field = town.battlefield = { heights, trenches:{}, hills:[], towers:[], sandbags:[],
+  const field = town.battlefield = { heights, trenches:{}, wet:{}, hills:[], towers:[], sandbags:[],
     flooding:['mixed','wet'].includes(flooding) ? flooding : 'dry' };
   const north = Math.round(H*.27), mid = W>>1;
   // Its own dice, so the trenches, ruins and squads of a seed don't move. Both sides get the same number.
@@ -1327,6 +1327,11 @@ function battlefieldMap(town, rand, int, flooding) {
       dig(mid,north+2-i,b,a,a,b);
     }
   }
+
+  // Which squares hold water, and how deep. The surface is waterLine in battlefield.js.
+  for (const [i,floor] of Object.entries(field.trenches))
+    if (Math.min(...floor)<-.7 && (field.flooding==='wet' || (field.flooding==='mixed' && i>=W*H/2)))
+      field.wet[i] = Math.round((-.7-Math.min(...floor))*100)/100;
 
   // Leave a traversable apron around each broken shell, including on Small.
   const count = 1+level+(W>=88 ? 1 : 0);
@@ -1478,11 +1483,14 @@ function sportsParks(town) {
 function lineOfSight(town, ax, ay, bx, by) {
   if (by < ay || (by === ay && bx < ax)) [ax, ay, bx, by] = [bx, by, ax, ay];
   if (town.battlefield || town.wilderness) {
+    const on = (t,x,y) => x>=t.x && x<t.x+t.w && y>=t.y && y<t.y+t.h;
+    const decks = (town.battlefield?.towers || []).filter(t=>on(t,ax,ay) || on(t,bx,by));
     const eye = groundHeight(town,ax+.5,ay+.5)+.72, end = groundHeight(town,bx+.5,by+.5)+.72;
     const steps = 4*Math.max(Math.abs(bx-ax),Math.abs(by-ay));
     for (let i=1; i<steps; i++) {
       const f=i/steps, x=ax+.5+(bx-ax)*f, y=ay+.5+(by-ay)*f;
       const tile=town.tiles[Math.floor(y)][Math.floor(x)], ray=eye+(end-eye)*f;
+      if (decks.some(t=>on(t,x,y))) continue; // a sentry leans over the rail, so their own deck hides nothing
       if (groundHeight(town,x,y)>=ray || tile===T.TREE || tile===T.RAMPART || tile===T.WALL) return false;
       if (tile===T.COVER) {
         if (ray<.54) return false;

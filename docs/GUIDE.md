@@ -125,7 +125,7 @@ Walk up to a trench side, face across it and press **Space** or tap **Jump** to 
 
 **Water** adds a river, canals, lake or coast. Use the bridges to cross rivers or canals. **Trenches** separately controls shallow water. Choose **South flooded** for one wet and one dry trench line, or **Both flooded** to wade through both. [Try a river and one flooded trench](http://localhost:8077/?setting=battlefield&water=river&flooding=mixed&view=3d).
 
-Walk up the rear stairs of any observation tower for a view above the sandbags. Use the same stairs to descend. Contours mark hills on the map. In **Tactical**, hover over a tower, a trench floor or a pillbox interior to compare sight lines.
+Walk up the rear stairs of any observation tower for a view above the sandbags. Use the same stairs to descend. Contours mark hills on the map. In **Tactical**, hover over a tower, a trench floor or a pillbox interior to compare sight lines. A sentry sees the trench below from any square of the deck.
 
 ## Military camps and bases
 
@@ -281,6 +281,8 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `warehouses` | `1` opens industrial halls, `0` keeps them closed (default) |
 | `civic` | any of `church,court,police,fire` (empty for none) |
 | `neighborhoods` | `0` turns them off |
+
+A choice the page does not know, such as a misspelled setting, is ignored and keeps its default. Unknown names in `civic` are left out.
 
 ## Troubleshooting
 
