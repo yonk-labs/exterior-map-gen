@@ -785,6 +785,20 @@ assert(!generate({ era:'mainstreet', size:'large' }).parks);
   console.log(`ok: ${used.size} comic tiles and ${redrawn.length * 2} toon and cel tiles present`);
 }
 
+// ...and on every kind of map they leave the starts, the buildings and the war damage alone.
+{
+  let checked = 0;
+  for (const setting in SETTINGS) for (const era of ['medieval', 'modern', 'fifties']) for (const condition of ['intact', 'wartorn']) for (const size in SIZE_AREA) for (let seed = 1; seed <= 6; seed++) {
+    const options = { seed, setting, era, condition, size, warehouses: seed % 2 === 0, water: WATERS[seed % WATERS.length], type: TYPES[seed % TYPES.length] };
+    const all = generate(options), few = generate({ ...options, vehicles: 0.1 }), id = `vehicles ${JSON.stringify(options)}`;
+    assert.deepStrictEqual(few.players, all.players, `${id}: starts moved`);
+    assert.deepStrictEqual(few.buildings, all.buildings, id);
+    few.tiles.forEach((row, y) => row.forEach((t, x) => assert(t === all.tiles[y][x] || all.tiles[y][x] === T.COVER || setting === 'harbor', `${id}: ground changed at ${x},${y}`))); // a ship is more than cover
+    for (const site of ['military', 'industrial']) for (const v of few[site]?.vehicles || []) assert(few.tiles[v.y][v.x] === T.COVER && all[site].vehicles.some(o => o.x === v.x && o.y === v.y && o.name === v.name), id);
+    checked++;
+  }
+  console.log(`ok: vehicles leave ${checked} maps as they are`);
+}
 // Player starts: 16 of them on open ground, reachable, apart from each other, and the first two far apart.
 {
   let checked = 0, tightest = Infinity;
@@ -800,6 +814,8 @@ assert(!generate({ era:'mainstreet', size:'large' }).parks);
       todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
     }
     for (const [x, y] of players) assert(seen.has(y * W + x) && tiles[y][x] !== T.FLOOR, `${id}: bad start ${x},${y}`);
+    // A cart is longer than its tile, so a start next to one can be inside it.
+    for (const [x, y] of players) assert(![-1, 0, 1].some(j => [-1, 0, 1].some(i => tiles[y + j][x + i] === T.COVER)), `${id}: start ${x},${y} beside a vehicle`);
     for (let i = 0; i < 16; i++) for (let j = 0; j < i; j++) tightest = Math.min(tightest, Math.hypot(players[i][0] - players[j][0], players[i][1] - players[j][1]));
     assert(Math.hypot(players[0][0] - players[1][0], players[0][1] - players[1][1]) > Math.hypot(W, H) * 0.6, `${id}: players 1 and 2 too close`);
     checked++;
@@ -831,6 +847,30 @@ assert(!generate({ era:'mainstreet', size:'large' }).parks);
   console.log(`ok: ${checked} street and alley maps run end to end with no long shot`);
 }
 
+// Bends hide the teams on every seed, cars fit their lane, and every nook can be ducked into.
+{
+  let checked = 0;
+  for (const setting of ['street', 'alley']) for (const water of WATERS) for (const size in SIZE_AREA) for (const type of TYPES) for (let seed = 1; seed <= 40; seed++) {
+    const town = generate({ seed, era: seed % 2 ? 'modern' : 'medieval', water, setting, size, type }), { tiles, width: W, spawns } = town;
+    const id = `${setting} ${seed} ${water} ${size} ${type}`;
+    for (const a of spawns.A) for (const b of spawns.B) assert(!lineOfSight(town, ...a, ...b), `${id}: teams see each other`);
+    const seen = new Set(), todo = [spawns.A[0]];
+    while (todo.length) {
+      const [x, y] = todo.pop();
+      if (seen.has(y * W + x) || !WALKABLE.has(tiles[y]?.[x])) continue;
+      seen.add(y * W + x);
+      todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    tiles.forEach((row, y) => row.forEach((t, x) => {
+      if (t === T.PATH) assert(seen.has(y * W + x) && ![row[x - 1], row[x + 1], tiles[y - 1][x], tiles[y + 1][x]].includes(T.COVER), `${id}: nook closed at ${x},${y}`);
+      if (t !== T.COVER || (tiles[y - 1][x] === T.PLAZA && tiles[y + 1][x] === T.PLAZA)) return;
+      // Up to three tiles long, so it needs road before and behind. The longer truck stays off streets, in view3d.js.
+      assert(row[x - 1] === T.ROAD && row[x + 1] === T.ROAD, `${id}: car in a wall at ${x},${y}`);
+    }));
+    checked++;
+  }
+  console.log(`ok: ${checked} streets and alleys hide the teams, with clear cars and open nooks`);
+}
 // Alley dressing: every era draws without errors, uses materials that exist, and stays on the map.
 {
   const fs = require('fs');

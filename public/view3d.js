@@ -874,6 +874,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
       const station = town.buildings.find(b => b.parking?.[0] === x && b.parking?.[1] === y);
       let list = station ? SERVICE[station.civic] : war && MOTORED.test(era) && noise(x, y, 2) < 0.4 ? MILITARY : traffic;
       if (inLot) list = list.filter(n => world.models[n].scale <= 2.2); // nothing longer than a stall
+      if (town.setting === 'street') list = list.filter(n => n !== 'semi'); // it reaches into the wall at a bend
       if (town.setting === 'alley' && !station) alley.cover(k, geo, era, rng(x, y), X, Z);
       else if (station || MOTORED.test(era) || noise(x, y, 3) < 0.45) {
         const name = list[Math.floor(noise(x, y, 5) * list.length)];

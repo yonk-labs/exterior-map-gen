@@ -39,7 +39,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Neighborhoods | on, off | Houses in fenced yards: side streets in rural and town maps, outer blocks downtown and in the city |
 | Civic | Auto, or Church, Courthouse, Police, Fire | See below |
 | Condition | Intact, War-torn | Ruins, broken walls, craters, rubble |
-| Vehicles | All, Half, 10% | How many vehicles, carts and barrels. Station vehicles always stay |
+| Vehicles | All, Half, 10% | How many vehicles, carts and barrels. Station vehicles always stay. Streets, war damage and player starts stay the same |
 | Grid | Off, Squares, Hexes | Numbered cells |
 | View | Map, Tactical, 3D | |
 | Overlay | Off, Noir | Changes the rendering of any era without changing the map |
@@ -147,7 +147,7 @@ From the 1950s on, camps use sandbags and bases have concrete walls with an oute
 
 ## Street and alley battles
 
-Long narrow maps to fight through from one end to the other: team A starts at the west end, team B at the east. A **street** is 6 tiles wide with sidewalks; an **alley** is 4 wide. The corridor bends every dozen or so tiles, so nobody can shoot its whole length, and the back yards are fenced off. **Size** changes the length. **River**, **Canals** and **Lake** become bridges to fight over, and **Coast** adds a waterfront. **Layout: Crossroads** adds a cross street. In **War-torn** maps only front walls fall. **Walk** starts at team A's end.
+Long narrow maps to fight through from one end to the other: team A starts at the west end, team B at the east. A **street** is 6 tiles wide with sidewalks; an **alley** is 4 wide. The corridor bends every dozen or so tiles, so nobody can shoot its whole length and the teams never see each other at the start, and the back yards are fenced off. **Size** changes the length. **River**, **Canals** and **Lake** become bridges to fight over, and **Coast** adds a waterfront. **Layout: Crossroads** adds a cross street. In **War-torn** maps only front walls fall. **Walk** starts at team A's end.
 
 Alleys are dressed for their era: dumpsters, trash cans, bags, cardboard, recycling bins (1970s on), drain pipes and fire escapes in the 1950s to modern cities; barrels, crates, sacks, firewood and washing lines in older ones; lanterns in Feudal Japan. The big pieces in the way are cover and block movement. The rubbish along the walls is scenery you can walk through.
 

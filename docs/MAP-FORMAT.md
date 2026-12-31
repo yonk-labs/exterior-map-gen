@@ -15,7 +15,7 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 
 `mainstreet` uses the same tiles, footprints, doors, and spawn points as `fifties` for the same options. The five primary landmarks are Rita's Diner, Bijou Theater, WFM Radio, Pharmacy and General Store. Available lots without fenced yards can become additional destinations, starting with the Library, Skyview Drive-In, Gus's Gas, Maple Falls High and Wonder Wheel, in that order. Each exports its sign name in `name` with `landmark: true`. The maximum is 1 extra in rural maps, 9 in towns, 16 downtown or in a city, 25 on a street and 5 in an alley. The available names are in `ERAS.mainstreet.destinations`. Skyview and Wonder Wheel keep the original building footprint and door as the fenced boundary and gate. Their outdoor scenery, cottage details and car paint are derived at render time and add no JSON fields.
 
-`players` is a list of 16 `[x, y]` start tiles. `setting` `street` and `alley` give long maps fought from one end to the other.
+`players` is a list of 16 `[x, y]` start tiles, never right beside COVER, and the same for every `vehicles` setting. `setting` `street` and `alley` give long maps fought from one end to the other.
 
 ## Fields
 

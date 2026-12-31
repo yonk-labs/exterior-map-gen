@@ -19,7 +19,8 @@ function spread(g, from, n, exclude) {
   const seen = new Set([from[1] * W + from[0]]), todo = [from], spots = [];
   while (todo.length) {
     const [x, y] = todo.pop();
-    if (open.includes(g[y][x]) && !exclude?.has(y * W + x) && x > 0 && y > 0 && x < W - 1 && y < H - 1) spots.push([x, y]);
+    // Not beside cover: a cart is longer than its tile.
+    if (open.includes(g[y][x]) && ![-1, 0, 1].some(j => [-1, 0, 1].some(i => g[y + j]?.[x + i] === T.COVER)) && !exclude?.has(y * W + x) && x > 0 && y > 0 && x < W - 1 && y < H - 1) spots.push([x, y]);
     for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
       if (WALKABLE.has(g[b]?.[a]) && !seen.has(b * W + a)) { seen.add(b * W + a); todo.push([a, b]); }
   }
@@ -114,7 +115,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   const S = SETTINGS[setting], strip = S.strip, area = SIZE_AREA[size];
   // In a strip the size is its length; how wide it is depends only on what runs down it.
   const W = Math.round((strip ? 112 : 72) * Math.sqrt(area));
-  const H = strip ? 2 * (strip.depth + strip.walk) + strip.road + 8 + (water === 'coast' ? 6 : 0) : Math.round(52 * Math.sqrt(area));
+  const H = strip ? 2 * (strip.depth + strip.walk) + strip.road + 2 * strip.walk + 8 + (water === 'coast' ? 6 : 0) : Math.round(52 * Math.sqrt(area));
   const base = baseEra(era), E = ERAS[era], P = DENSITY[density], at = (f, n) => Math.round(f * n);
   const flood = strip ? 'none' : water; // a strip lays its own water
   let s = seed >>> 0; // mulberry32
@@ -207,6 +208,12 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     for (const { x, y } of town.military?.vehicles || [])
       for (let d = -2; d <= 2; d++) occupied.add((y+d)*W+x);
     town.players = spread(g, town.spawns.A[0], 16, occupied);
+    // Spare vehicles leave last and give back the ground they stood on, so craters and starts stay put.
+    for (const [site, long] of [[town.military, 1], [town.industrial, 3]])
+      if (site) site.vehicles = site.vehicles.filter(({ x, y, spare }) => {
+        if (spare !== undefined) for (let r = y; r < y + long; r++) g[r][x] = spare;
+        return spare === undefined;
+      });
     return town;
   }
 
@@ -251,7 +258,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   const cx = W >> 1;
   let midY = at(0.46, H) + int(0, 3), sq, vs = [], hs = [], sw = 2;
   if (strip) {
-    midY = 1 + strip.depth + strip.walk + 3 + (strip.road >> 1); // roads are laid with the buildings, below
+    midY = 1 + strip.depth + 2 * strip.walk + 3 + (strip.road >> 1); // roads are laid with the buildings, below
   } else if (S.grid) {
     sw = area < 1 ? 2 : S.street;
     const edge = area < 1 ? 5 : 8, bwide = area < 1 ? 12 : S.bw, btall = area < 1 ? 12 : S.bh;
@@ -370,8 +377,8 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
       .map(([f, w]) => [at(f, W), at(f, W) + w - 1]);
     const overWater = c => crossings.some(([a, b]) => c >= a && c <= b);
     const lane = type === 'crossroads' ? [cx - 2, cx + 1] : null;
-    // The legs sit half a width either side of the middle, so two in a row share no straight line.
-    const home = 1 + depth + walk + 3, shift = wide >> 1, tops = [], ends = [];
+    // The legs sit half a width and a sidewalk either side of the middle, so two in a row share no straight line.
+    const home = 1 + depth + 2 * walk + 3, shift = (wide >> 1) + walk, tops = [], ends = [];
     for (let x = 0, side = rand() < 0.5 ? -1 : 1; x < W; side = -side) {
       let run = int(12, 18);
       while (overWater(x + run) || overWater(x + run + 3)) run++; // bend on dry land
@@ -435,9 +442,9 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
     for (let x = 6, side = 0; x < W - 6; x += int(4, 6), side ^= 1) {
       const r = side ? ends[x] - 1 : tops[x];
       const beside = [g[r - 1]?.[x], g[r + 1]?.[x], g[r][x - 1], g[r][x + 1]];
-      if (g[r][x] === T.ROAD && !beside.includes(T.DOOR) && !beside.includes(T.COVER)) g[r][x] = T.COVER;
+      if (g[r][x] === T.ROAD && !beside.includes(T.DOOR) && !beside.includes(T.COVER) && !beside.includes(T.PATH) && beside[2] === T.ROAD && beside[3] === T.ROAD) g[r][x] = T.COVER;
       const mid = tops[x] + (wide >> 1) - (side ? 1 : 0);
-      if (wide >= 6 && rand() < 0.35 && g[mid][x + 2] === T.ROAD) g[mid][x + 2] = T.COVER;
+      if (wide >= 6 && rand() < 0.35 && g[mid][x + 2] === T.ROAD && g[mid][x + 1] === T.ROAD && g[mid][x + 3] === T.ROAD) g[mid][x + 2] = T.COVER;
     }
   }
 
@@ -679,6 +686,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
 
   // Fewer vehicles (and carts and barrels) for slower machines: take them off the map itself, so
   // nothing invisible is left in the way. Station vehicles stay. Its own dice, so streets don't change.
+  const players = spread(g, spawns.A[0], 16); // before any vehicle goes, so the setting never moves a start
   if (vehicles < 1)
     for (let r = 0; r < H; r++)
       for (let c = 0; c < W; c++) {
@@ -688,7 +696,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
         g[r][c] = beside(T.ROAD) ? T.ROAD : beside(T.PLAZA) ? T.PLAZA : T.GRASS;
       }
 
-  const town = { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns, players: spread(g, spawns.A[0], 16) };
+  const town = { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns, players };
   if (area >= 1.5 && !strip && (era === 'modern' || era === 'nineties')) town.parks = sportsParks(town);
   return town;
 }
@@ -912,9 +920,10 @@ function industrialMap(town, rand, int, vehicles, warehouses) {
   for (const b of town.buildings.filter(b=>b.kind==='warehouse' && b.y>=front)) {
     const bay=worksBay(b);
     for (let x=b.x+1; x<b.x+b.w-1; x+=4) {
-      if (rand()>=vehicles || (warehouses && openWorks(b) && x>=bay.x && x<bay.x+bay.w)) continue;
+      const spare = rand()>=vehicles;
+      if (warehouses && openWorks(b) && x>=bay.x && x<bay.x+bay.w) continue;
       const y=b.y+b.h+1;
-      site.vehicles.push({name:modern?'truck':'cart',x,y});
+      site.vehicles.push({name:modern?'truck':'cart',x,y,...spare && {spare:g[y][x]}});
       fill(x,y,1,3,T.COVER);
     }
   }
@@ -1133,10 +1142,8 @@ function militaryMap(town, rand, int, vehicles, road) {
   for (let j = 0; j < lines; j++) for (let i = 0; i < bays; i++) {
     const x = yard.x+1+3*i, y = yard.y+2+6*j;
     const name = fleet[(i+j*bays)%fleet.length];
-    if (rand() < vehicles) {
-      fort.vehicles.push({ name, x, y });
-      g[y][x] = T.COVER;
-    }
+    fort.vehicles.push({ name, x, y, ...rand() >= vehicles && { spare: g[y][x] } });
+    g[y][x] = T.COVER;
   }
   for (let y = yard.y+1; y < yard.y+bh-1; y+=2) {
     const x = yard.x+bw-1;
