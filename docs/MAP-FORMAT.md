@@ -205,6 +205,7 @@ Whatever stands on that tile goes, on any kind of map, and the function returns 
 | Water, cliff, trench | nothing | nothing |
 
 - Nothing can be built on RUBBLE or a CRATER: `canBuild` is `false` there until you `'bulldoze'` it.
+- `town.before` keeps what stood on every changed tile: `town.before['12,7']` is the tile id that `12, 7` had on the new map. It is not there until something is destroyed. The 3D view uses it to leave a parked car pointing the same way when the road or the car beside it goes. A game that works out the direction itself should do the same.
 - A building stays in `buildings`, marked `ruined` or `gone`, because how each one looks depends on its place in the list.
 - Some things are drawn from a fixed layout and stay: everything in the indoor factory, a port's basin, cranes and cargo, an industrial complex's tanks and freight, and the vehicles, crates and sandbags of a military compound.
 - Hit points, explosions and falling debris are up to your game. Save the calls you made next to the seed, and repeat them after loading.

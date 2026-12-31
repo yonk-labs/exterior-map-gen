@@ -196,7 +196,7 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   const copy = t => t.tiles.map(r => [...r]), name = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));
   let done = 0;
   for (const setting of Object.keys(SETTINGS)) for (const seed of [1, 2, 3]) for (const how of ['blast', 'bulldoze']) {
-    const town = generate({ setting, seed, size: 'small' }), fixed = town.harbor || town.industrial || town.factory || town.military, count = town.buildings.length;
+    const town = generate({ setting, seed, size: 'small' }), whole = copy(town), fixed = town.harbor || town.industrial || town.factory || town.military, count = town.buildings.length;
     for (let y = 0; y < town.height; y += 2) for (let x = y % 4 / 2; x < town.width; x += 3) {
       const before = copy(town), was = before[y][x], at = `${setting} ${seed} ${how} ${name[was]} at ${x},${y}`;
       const b = town.buildings.find(b => !b.gone && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h), squares = destroy(town, x, y, how), named = new Set(squares.map(String));
@@ -212,9 +212,12 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
       else if (was === T.GRASS) assert.equal(now, how === 'blast' ? T.CRATER : T.GRASS, at);
       assert.equal(destroy(town, x, y, 'bulldoze').length && destroy(town, x, y, 'bulldoze').length, 0, `${at}: bulldozing twice does nothing more`);
     }
+    const { before = {} } = town; // what stood there: with it the whole map comes back
+    assert.deepEqual(town.tiles.map((r, y) => r.map((t, x) => before[`${x},${y}`] ?? t)), whole, `${setting} ${seed} ${how}: town.before is wrong`);
     assert.equal(town.buildings.length, count, 'a destroyed building keeps its place in the list, so the others keep their looks');
   }
   assert(done > 5000, `only ${done} squares changed`);
+  assert(!('before' in generate({ seed: 1 })), 'a new map has nothing to remember');
   for (const [x, y] of [[-1, 0], [0, -1], [1e4, 0], [0, 1e4]]) assert.deepEqual(destroy(generate({ seed: 1 }), x, y), []);
   assert.throws(() => destroy(generate({ seed: 1 }), 1, 1, 'nuke'), /blast.*bulldoze/);
   // Chop a tree on level ground and you can build there. Blow up a tower and it no longer lifts or hides anyone.

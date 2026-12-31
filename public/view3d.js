@@ -895,6 +895,7 @@ function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBo
         k.shape('paint', '#476b31', geo.leaves, X + dx, 0.71, Z + dz, 0.53, 0.82, 0.53);
       } else tree(k, geo, grassEra, rng(x, y), X, Z);
     } else if (tile === T.COVER && !fort && !port && !works) {
+      const at = (i, j) => town.before?.[`${i},${j}`] ?? town.tiles[j]?.[i]; // the road as it was, or a blast beside it turns the car
       // Park along the street: vehicles point the way the road runs.
       const road = id => id === T.ROAD || id === T.BRIDGE || id === T.COVER;
       const ew = road(at(x - 1, y)) && road(at(x + 1, y)) ? true : road(at(x, y - 1)) && road(at(x, y + 1)) ? false : noise(x, y, 4) < 0.5;
@@ -1020,7 +1021,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     world.plants ||= plantShapes(THREE, { map, normalMap, roughnessMap });
   }
   const dark = light === 'night' || light === 'storm';
-  const kit = () => builder(THREE, materials, dark ? (war ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
+  const swap = (town.terrain === 'alien' ? {} : SWAPS[town.era] || {}); // another planet keeps its own colours, in ink
+  const kit = () => builder(THREE, materials, dark ? (war ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, swap);
   const geo = {
     spire: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4),
     cone: new THREE.ConeGeometry(0.5, 1, 9),
@@ -1077,7 +1079,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   const group = draw(null);
   let backdrop = [];
   if (works || port || hall || land) {
-    const background = builder(THREE,materials,0,true);
+    const background = builder(THREE,materials,0,true,null,grass,swap);
     background.puff = geo.leaves;
     if (open) openland.backdrop(background,town,rng(2,4));
     else if (woods) wilderness.backdrop(background,town,rng(2,4));

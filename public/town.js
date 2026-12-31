@@ -1762,7 +1762,8 @@ function destroy(town, x, y, how = 'blast') {
   if (how !== 'blast' && how !== 'bulldoze') throw new Error(`destroy: use 'blast' or 'bulldoze', not ${how}`);
   const { tiles: g, harbor, battlefield: field } = town, blast = how === 'blast', changed = [], tile = g[y]?.[x];
   const on = r => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
-  const put = (i, j, to) => { if (g[j][i] !== to) { g[j][i] = to; changed.push([i, j]); } };
+  // town.before keeps what stood on each changed tile, so a car does not turn when the road or the car beside it goes.
+  const put = (i, j, to) => { if (g[j][i] !== to) { (town.before ||= {})[`${i},${j}`] ??= g[j][i]; g[j][i] = to; changed.push([i, j]); } };
   const clear = r => { for (let j = r.y; j < r.y + r.h; j++) for (let i = r.x; i < r.x + r.w; i++) put(i, j, blast ? T.RUBBLE : T.GRASS); };
   if (tile === undefined || town.factory || [T.WATER, T.FORD, T.CLIFF].includes(tile) || (harbor && y >= harbor.shore)) return changed;
   const b = town.buildings.find(b => !b.gone && on(b)), tower = field?.towers.find(t => on(t) || on(t.stairs));

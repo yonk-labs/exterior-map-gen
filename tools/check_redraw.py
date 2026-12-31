@@ -31,6 +31,8 @@ CHECK = '''async ([opts, view, how]) => {
     for (const k in sums) if (Number.isNaN(sums[k][1])) throw Error('cannot compare ' + k);
     return sums;
   };
+  // Where each vehicle stands and which way it points.
+  const cars = () => new Map(world.group.children.filter(o => o.userData.block === 'vehicles').flatMap(o => Array.from({ length: o.count }, (_, i) => { const m = [...o.instanceMatrix.array.slice(i * 16, i * 16 + 16)].map(v => v.toFixed(3)); return [m[12] + ' ' + m[14], m.join()]; })));
   const differ = (a, b) => Object.keys({ ...a, ...b }).filter(k => String(a[k]) !== String(b[k])).map(k => `${k}: ${a[k]} is now ${b[k]}`);
   town = generate(opts); await draw();
   if (!world.redraw) return { bad: ['no redraw here'] };
@@ -45,7 +47,7 @@ CHECK = '''async ([opts, view, how]) => {
     }
     if (first) squares.push(first.slice(0, 2)); // the corner that decides what grows in the field
     const hit = squares.map(([x, y]) => town.buildings.find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) || { x, y, w: 1, h: 1 });
-    const was = seen(hit);
+    const was = seen(hit), stood = cars();
     squares.splice(0, 9, ...squares.flatMap(([x, y]) => destroy(town, x, y, how)));
     hits += squares.length;
     const before = new Set(world.group.children); let t = performance.now();
@@ -54,6 +56,8 @@ CHECK = '''async ([opts, view, how]) => {
     t = performance.now(); await draw(); slow += performance.now() - t;
     const lines = differ(redrawn, seen()).map(l => 'redrawn ' + l), moved = differ(was, seen(hit)).map(l => 'far away ' + l);
     lines.push(...moved);
+    const now = cars(), turned = [...stood].filter(([at, how]) => now.has(at) && now.get(at) !== how);
+    if (turned.length) lines.push('a car turned at ' + turned[0][0]);
     if (JSON.stringify([...town.bodies].sort()) !== bodies) lines.push('vehicles to walk into differ');
     if (world.camera.matrixWorld.elements.join() !== camera) lines.push('the camera moved');
     if (lines.length) { bad.push(...lines.slice(0, 4), `round ${round}`); break; }

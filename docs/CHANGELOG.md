@@ -21,6 +21,9 @@ Same seed: no change to any other map.
 | Fixed | Before | Now |
 |---|---|---|
 | Battlefield, a blast on the bottom row | The 3D view failed to load | The crater stays on the map |
+| Parked cars after a blast | A car could turn when the road or the car beside it was hit | It stays as it was. `town.before` keeps what stood on each changed tile |
+| Alien ground in the comic eras | Drawn as a blue river, on ground that could turn peach | Keeps its own colours, in ink |
+| Land and water past the map's edge in the comic eras | Another colour than the drawn map | Drawn the same way. Seen in Walk |
 | Fields and alleys after a blast | Destroying one tile could change the crop or clutter around it | Everything that was not hit stays as it was |
 
 ### Police cars, fire engines and shadows
