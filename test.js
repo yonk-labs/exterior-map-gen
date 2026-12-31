@@ -713,7 +713,7 @@ for (const era of ['modern', 'west', 'medieval']) {
 {
   let stations = 0, waiting = 0;
   for (const setting of ['rural', 'town', 'downtown', 'city', 'street']) for (const era of ['modern', 'comic', 'fifties']) for (const condition of ['intact', 'wartorn']) for (const size of ['small', 'standard', 'large']) for (let seed = 1; seed <= 12; seed++) {
-    const town = generate({ seed, setting, era, condition, size, civic: ['police', 'fire'], vehicles: 0.1 }), { tiles, spawns, players } = town;
+    const town = generate({ seed, setting, era, condition, size, civic: ['police', 'fire'], stations: 'kerb', vehicles: 0.1 }), { tiles, spawns, players } = town;
     for (const b of town.buildings.filter(b => b.civic === 'police' || b.civic === 'fire')) {
       stations++;
       if (!b.parking) continue;
@@ -729,7 +729,7 @@ for (const era of ['modern', 'west', 'medieval']) {
   assert(waiting / stations > 0.97, `only ${waiting} of ${stations} stations have a vehicle`);
   // Corner to corner, two of them fill both lanes. Beside a bridge that kept the teams apart (the first map here).
   for (const [seed, setting, size, water] of [[4230, 'rural', 'standard', 'canals'], [42, 'rural', 'large', 'none'], [118, 'town', 'small', 'none'], [34, 'city', 'small', 'river']]) {
-    const { tiles, spawns, buildings } = generate({ seed, era: 'comic', setting, size, water, civic: ['police', 'fire'] }), id = `${setting} ${size} ${water} ${seed}`;
+    const { tiles, spawns, buildings } = generate({ seed, era: 'comic', setting, size, water, civic: ['police', 'fire'], stations: 'kerb' }), id = `${setting} ${size} ${water} ${seed}`;
     const [[a, b], [c, d]] = buildings.filter(b => b.parking).map(b => b.parking);
     assert(Math.abs(a - c) !== 1 || Math.abs(b - d) !== 1, `${id}: vehicles at ${a},${b} and ${c},${d} block both lanes`);
     const seen = new Set(), todo = [spawns.A[0]];
@@ -741,6 +741,13 @@ for (const era of ['modern', 'west', 'medieval']) {
     }
     for (const at of spawns.B) assert(seen.has(`${at}`), `${id}: the teams cannot reach each other`);
   }
+  // Without the option, maps stay exactly as games have them already: their saves keep the seed and not the map.
+  const hash = require('crypto').createHash('sha1'), civic = ['police', 'fire'];
+  for (const setting of ['rural', 'town', 'downtown', 'city', 'street']) for (const era of ['modern', 'fifties']) for (const condition of ['intact', 'wartorn']) for (let seed = 1; seed <= 12; seed++)
+    hash.update(JSON.stringify(generate({ seed, setting, era, condition, civic })));
+  hash.update(JSON.stringify(generate({ seed: 42, era: 'comic', setting: 'rural', size: 'large', civic })));
+  assert.equal(hash.digest('hex').slice(0, 12), '2be15ceccdb8', 'maps without `stations` have changed, which changes the map under games already saved');
+  assert.equal(generate({ setting: 'downtown', era: 'modern', civic, stations: 'kerb' }).stations, 'kerb');
   console.log(`ok: ${waiting} of ${stations} stations have their vehicle waiting`);
 }
 
@@ -905,7 +912,7 @@ assert(!generate({ era:'mainstreet', size:'large' }).parks);
 {
   let checked = 0;
   for (const setting of ['street', 'alley']) for (const water of WATERS) for (const size in SIZE_AREA) for (const type of TYPES) for (let seed = 1; seed <= 40; seed++) {
-    const town = generate({ seed, era: seed % 2 ? 'modern' : 'medieval', water, setting, size, type, civic: seed % 3 ? [] : ['police', 'fire'] }), { tiles, width: W, spawns } = town;
+    const town = generate({ seed, era: seed % 2 ? 'modern' : 'medieval', water, setting, size, type, stations: 'kerb', civic: seed % 3 ? [] : ['police', 'fire'] }), { tiles, width: W, spawns } = town;
     const id = `${setting} ${seed} ${water} ${size} ${type}`;
     for (const a of spawns.A) for (const b of spawns.B) assert(!lineOfSight(town, ...a, ...b), `${id}: teams see each other`);
     const seen = new Set(), todo = [spawns.A[0]];

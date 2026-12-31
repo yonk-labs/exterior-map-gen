@@ -111,7 +111,7 @@ const CIVIC = {
 };
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 
-function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1, warehouses = false, flooding = 'dry' } = {}) {
+function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1, warehouses = false, flooding = 'dry', stations = 'grass' } = {}) {
   const S = SETTINGS[setting], strip = S.strip, area = SIZE_AREA[size];
   // In a strip the size is its length; how wide it is depends only on what runs down it.
   const W = Math.round((strip ? 112 : 72) * Math.sqrt(area));
@@ -610,10 +610,12 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
       if (best) { g[best.r][best.c] = T.COVER; b.parking = [best.c, best.r]; }
     }
   };
+  // Games save the seed and not the map, so both newer rules only come with stations: 'kerb'.
+  const kerb = stations === 'kerb';
   // Grass or road on every side, so it can never stand across a path or a door. Never corner to corner with
   // another vehicle, which would fill both lanes.
   parkStations((c, r) => near.every(([x, y]) => isRoad(c + x, r + y) || g[r + y]?.[c + x] === T.GRASS)
-    && ![-1, 1].some(y => [-1, 1].some(x => g[r + y]?.[c + x] === T.COVER))
+    && !(kerb && [-1, 1].some(y => [-1, 1].some(x => g[r + y]?.[c + x] === T.COVER)))
     && near.some(([x, y]) => !isRoad(c + x, r + y) && isRoad(c - x, r - y)));
 
   // Fenced fields (yards, lots or farm domes depending on era) on the outskirts.
@@ -690,7 +692,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   // In a paved quarter the kerb is a sidewalk: wait along a straight piece of it, clear of doors, other vehicles and the
   // teams. Parked last, so the rest of the map stays as it was.
   const five = [-2, -1, 0, 1, 2], teams = new Set([...spawns.A, ...spawns.B].map(String));
-  parkStations((c, r) => !five.some(y => five.some(x => [T.COVER, T.DOOR].includes(g[r + y]?.[c + x])))
+  if (kerb) parkStations((c, r) => !five.some(y => five.some(x => [T.COVER, T.DOOR].includes(g[r + y]?.[c + x])))
     && near.some(([x, y]) => g[r + y]?.[c + x] === T.PLAZA && isRoad(c - x, r - y)
       && five.every(n => isRoad(c + y * n, r + x * n) && !teams.has(`${c + y * n},${r + x * n}`))));
 
@@ -706,7 +708,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
         g[r][c] = beside(T.ROAD) ? T.ROAD : beside(T.PLAZA) ? T.PLAZA : T.GRASS;
       }
 
-  const town = { seed, era, density, type, setting, water, size, condition, width: W, height: H, lot, tiles: g, buildings, spawns, players };
+  const town = { seed, era, density, type, setting, water, size, condition, ...(kerb && { stations }), width: W, height: H, lot, tiles: g, buildings, spawns, players };
   if (area >= 1.5 && !strip && (era === 'modern' || era === 'nineties')) town.parks = sportsParks(town);
   return town;
 }

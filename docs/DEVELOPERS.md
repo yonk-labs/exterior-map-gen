@@ -104,6 +104,7 @@ The 3D view fetches only the sets a map is drawn with (`dress` in `view3d.js`), 
 ## Other projects that use these files
 
 - The [interiors generator](https://github.com/Yonk-labs/interior-map-gen) runs on this `public/` folder. It calls `setup`, `builder`, `world.load` and `world.quality`, and copies `world.materials`, so `world.quality(level)` loads every texture set. Only `show3d` passes `false` and fetches what the town needs. After a change to `view3d.js`, `ink.js`, `noir.js` or `storm.js`, open a few rooms there as well.
+- Games built with a copy of `town.js` save the seed and not the map. A change that moves squares, starts or doors on an existing map goes behind an option that is off by default, as with `stations: 'kerb'`; the page can turn it on. `node test.js` stops if maps without that option change.
 
 ## Known rough edges
 

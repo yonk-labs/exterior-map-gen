@@ -374,7 +374,7 @@ async function render() {
   }
 }
 function rebuild() {
-  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
+  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, stations: 'kerb', neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
   const field = !!town.battlefield, woods = !!town.wilderness;
   const special = !!(field || town.military || town.harbor || town.industrial);
   const factory = !!town.factory;
