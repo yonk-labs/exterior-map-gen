@@ -3,9 +3,9 @@
     python3 -m http.server 8077 --directory public &
     python3 tools/check_redraw.py [http://localhost:8077] [0/4 for the first of four parts] [1-8 for the seeds]
 
-Compares every triangle, plant, vehicle and sign, so a block that keeps something it should have lost shows up. Also checks that nothing
+Compares every triangle, plant, vehicle, sign and start number, so a block that keeps something it should have lost shows up. Also checks that nothing
 more than twelve tiles from what was hit (twenty with crooked houses, whose tall hats lean far out) changes its looks, and that the pieces
-that fall are cleared away. Needs playwright.
+that fall are cleared away and each building goes up in one blast. Needs playwright.
 """
 import itertools
 import sys
@@ -23,7 +23,7 @@ CHECK = '''async ([opts, view, how]) => {
     const mix = (list, from, n, h = 7) => { for (let i = from; i < from + n; i++) h = (h * 31 + Math.round(list[i] * 512) + 1e6) % 1000003; return h; };
     world.group.updateMatrixWorld(true);
     world.group.traverse(o => {
-      if (!o.geometry || o.isSprite) return;
+      if (!o.geometry) return;
       const { position: { array: p }, color: c } = o.geometry.attributes, name = names.get(o.material) || 'other ' + o.material.type;
       if (o.isInstancedMesh) { for (let i = 0; i < o.instanceMatrix.count; i++) if (far(o.instanceMatrix.array[i * 16 + 12], o.instanceMatrix.array[i * 16 + 14])) add(`${name} x ${p.length}`, mix(o.instanceMatrix.array, i * 16, 16, o.instanceColor ? mix(o.instanceColor.array, i * 3, 3) : 7)); }
       else if (o.userData.shared) far(o.position.x, o.position.z) && add(name, mix(o.matrixWorld.elements, 0, 16));
@@ -59,10 +59,13 @@ CHECK = '''async ([opts, view, how]) => {
     }
     const before = new Set(world.group.children); let t = performance.now();
     await world.redraw(squares, true); fast += performance.now() - t; parts += world.group.children.filter(o => !before.has(o)).length;
+    const flashes = world.scene.children.filter(o => o.isGroup && o !== world.group).at(-1)?.children.filter(o => o.userData.wide) || [];
+    const split = hit.find(b => b.w > 3 && flashes.filter(({ position: { x, z } }) => x > b.x && z > b.y && x < b.x + b.w && z < b.y + b.h).length > 1 && (b.ruined || b.gone));
     const redrawn = seen(), bodies = JSON.stringify([...town.bodies].sort());
     t = performance.now(); await draw(); slow += performance.now() - t;
     const lines = differ(redrawn, seen()).map(l => 'redrawn ' + l), moved = differ(was, seen(hit)).map(l => 'far away ' + l);
     lines.push(...moved);
+    if (split) lines.push(`several blasts in one ${split.kind || split.name}`);
     const now = cars(), turned = [...stood].filter(([at, how]) => now.has(at) && now.get(at) !== how);
     if (turned.length) lines.push('a car turned at ' + turned[0][0]);
     if (JSON.stringify([...town.bodies].sort()) !== bodies) lines.push('vehicles to walk into differ');

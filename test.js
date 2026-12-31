@@ -399,6 +399,46 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   console.log(`ok: ${put} buildings placed, ${looks} looks drawn`);
 }
 
+// Odd input: a wrong name is reported, a sight check always ends, and what was destroyed is not left in any list.
+{
+  const { build, update, destroy, groundHeight, placedAt } = require('./public/town.js');
+  for (const [key, bad, good] of [['setting', 'twon', /downtown/], ['era', 'mediaeval', /medieval/], ['density', 'huge', /medium/], ['civic', ['polise'], /police/]])
+    assert.throws(() => generate({ [key]: bad }), e => String(bad) && e.message.includes(`generate: ${key} ${bad}`) && good.test(e.message), `${key} ${bad}`);
+  for (const civic of ['auto', [], ['church', 'police']]) generate({ civic, seed: 2 });
+
+  const flat = generate({ seed: 6 }), open = generate({ setting: 'openland', seed: 6 });
+  for (const town of [flat, open]) {
+    const { width: W, height: H } = town;
+    for (const [ax, ay, bx, by] of [[10.5, 4, 12, 4], [10.2, 4.7, 20.9, 9.1], [3, 3.5, 3, 20.25]])
+      assert.equal(lineOfSight(town, ax, ay, bx, by), lineOfSight(town, ...[ax, ay, bx, by].map(Math.floor)), 'a position inside a square counts as that square');
+    for (const off of [[-1, 5], [W, 5], [5, -1], [5, H], [NaN, 5], [5, undefined], [Infinity, 5]]) assert(!lineOfSight(town, 5, 5, ...off) && !lineOfSight(town, ...off, 5, 5), `saw ${off}, which is not on the map`);
+  }
+  const { width: W, height: H, openland: { heights: h } } = open;
+  for (const [x, y, u, v] of [[W, 0, W, 0], [0, H, 0, H], [W, H, W, H], [-2, 3, 0, 3], [4, -1, 4, 0], [W + 5, 7, W, 7]]) assert(Math.abs(groundHeight(open, x, y) - h[v][u]) < 1e-9, `height at ${x},${y}`);
+
+  // Destroyed sandbags leave the list that the 2D map draws, one by one.
+  const field = generate({ setting: 'battlefield', seed: 6 }), bags = field.battlefield.sandbags, count = bags.length;
+  const [[ax, ay], [bx, by]] = [bags[0], bags.at(-1)].map(b => [...b]);
+  destroy(field, ax, ay, 'blast'); destroy(field, bx, by, 'bulldoze');
+  assert.equal(bags.length, count - 2);
+  assert(!bags.some(([x, y]) => field.tiles[y][x] !== T.COVER), 'a destroyed sandbag is still in the list');
+
+  // A gate opens once it is finished, progress stays between 0 and 1, and a call that asks for nothing does nothing.
+  const lot = generate({ setting: 'openland', seed: 4 });
+  lot.tiles = lot.tiles.map(r => r.map(() => T.GRASS)); lot.openland.heights = lot.openland.heights.map(r => r.map(() => 0));
+  build(lot, 10, 10, 'gate', { stage: .4 });
+  assert.deepEqual(update(lot, 11, 10, { open: true }), [], 'an unfinished gate opened');
+  assert(!lot.placed[0].open && !WALKABLE.has(lot.tiles[10][11]));
+  assert.equal(update(lot, 11, 10, { stage: 7, open: true }).length, 4);
+  assert(lot.placed[0].stage === 1 && lot.placed[0].open && WALKABLE.has(lot.tiles[10][11]));
+  update(lot, 11, 10, { open: false, stage: -3 });
+  assert.equal(lot.placed[0].stage, 0);
+  build(lot, 20, 10, 'tent', { stage: 4 });
+  assert.equal(placedAt(lot, 20, 10).stage, 1);
+  assert.deepEqual([update(lot, 20, 10), update(lot, 20, 10, {}), update(lot, 20, 10, { open: true })], [[], [], []], 'nothing was asked, or it is no gate');
+  console.log('ok: odd input');
+}
+
 // Battlefield: traverse the actual slopes, including the turns and all six ramps.
 {
   const { groundHeight } = require('./public/town');

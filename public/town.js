@@ -115,6 +115,8 @@ const CIVIC = {
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 
 function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1, warehouses = false, flooding = 'dry', hills = 'plateaus', stations = 'grass', bases = 'normal' } = {}) {
+  for (const [key, value, known] of [['setting', setting, SETTINGS], ['era', era, ERAS], ['density', density, DENSITY], ...(civic === 'auto' ? [] : civic.map(c => ['civic', c, CIVIC]))])
+    if (!Object.hasOwn(known, value)) throw new Error(`generate: ${key} ${value} is not one of ${Object.keys(known).join(', ')}`);
   const S = SETTINGS[setting], strip = S.strip, area = (S.open ? LAND_AREA : SIZE_AREA)[size] || SIZE_AREA.huge;
   // In a strip the size is its length; how wide it is depends only on what runs down it.
   const W = Math.round((strip ? 112 : 72) * Math.sqrt(area));
@@ -1579,7 +1581,7 @@ function build(town, x, y, kind, { turn = 0, team = null, seed = 0, style, stage
   const [w, h] = buildSize(kind, turn), land = town.battlefield || town.wilderness || town.openland;
   if (!Number.isInteger(x) || !Number.isInteger(y) || !canBuild(town, x, y, kind, turn)) return changed;
   const place = placer(plan, x, y, turn);
-  const b = { kind, x, y, w, h, turn, style: style || styleOf(town.era), seed, team, stage };
+  const b = { kind, x, y, w, h, turn, style: style || styleOf(town.era), seed, team, stage: part(stage) };
   let level = null;
   if (land && !line) { // halfway between the lowest and the highest corner
     let low = Infinity, high = -Infinity;
@@ -1597,17 +1599,20 @@ function build(town, x, y, kind, { turn = 0, team = null, seed = 0, style, stage
   (town.placed ||= []).push(b);
   return changed;
 }
+const part = stage => Math.min(1, Math.max(0, stage)); // of the work that is done
 const styleOf = era => ({ future: 'future', modern: 'modern', nineties: 'modern', comic: 'modern', fifties: 'modern' })[baseEra(era)] || 'old';
 const placedAt = (town, x, y) => town.placed?.find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h);
 
 // Changes what stands at x, y: stage while it is being built, team when it is captured, open for a gate. Returns its squares, to redraw.
-function update(town, x, y, { stage, team, open }) {
+function update(town, x, y, { stage, team, open } = {}) {
   const b = placedAt(town, x, y), squares = [];
   if (!b || b.ruined) return squares;
-  if (stage !== undefined) b.stage = stage;
+  if (stage !== undefined) b.stage = part(stage);
   if (team !== undefined) b.team = team;
+  if (b.kind !== 'gate' || b.stage < 1) open = undefined; // a gate opens once it is finished
+  if (stage === undefined && team === undefined && open === undefined) return squares;
   for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) squares.push([i, j]);
-  if (open !== undefined && b.kind === 'gate') {
+  if (open !== undefined) {
     b.open = !!open;
     for (const [i, j] of squares.slice(1, -1)) town.tiles[j][i] = open ? T.FLOOR : T.RAMPART;
   }
@@ -1782,7 +1787,8 @@ function fieldCorners(town,x,y) {
 // Interpolate the two rendered triangles on either side of the NW-SE diagonal.
 function groundHeight(town,x,y) {
   if (!town.battlefield && !town.wilderness && !town.openland) return 0;
-  const i=Math.floor(x), j=Math.floor(y), u=x-i, v=y-j;
+  x=Math.min(town.width,Math.max(0,x)); y=Math.min(town.height,Math.max(0,y)); // outside, the height of the edge
+  const i=Math.min(town.width-1,Math.floor(x)), j=Math.min(town.height-1,Math.floor(y)), u=x-i, v=y-j;
   const [a,b,c,d]=fieldCorners(town,i,j);
   return a*(1-Math.max(u,v)) + c*Math.min(u,v) + (u>v ? d*(u-v) : b*(v-u));
 }
@@ -1824,6 +1830,8 @@ function sportsParks(town) {
 
 // Bresenham line of sight. Endpoints are ordered so A sees B exactly when B sees A.
 function lineOfSight(town, ax, ay, bx, by) {
+  ax = Math.floor(ax); ay = Math.floor(ay); bx = Math.floor(bx); by = Math.floor(by); // a position counts as the square it is in
+  if (!(ax >= 0 && ay >= 0 && bx >= 0 && by >= 0 && ax < town.width && bx < town.width && ay < town.height && by < town.height)) return false; // nobody is off the map
   if (by < ay || (by === ay && bx < ax)) [ax, ay, bx, by] = [bx, by, ax, ay];
   if (town.battlefield || town.wilderness || town.openland) {
     const on = (t,x,y) => x>=t.x && x<t.x+t.w && y>=t.y && y<t.y+t.h;
@@ -1884,7 +1892,11 @@ function destroy(town, x, y, how = 'blast') {
     clear(tower); clear(tower.stairs);
   } else if (tile === T.BRIDGE) put(x, y, T.WATER);
   else if ((tile === T.COVER && (harbor || town.industrial || town.military)) || (tile === T.RAMPART && (town.industrial || y > harbor?.road)) || (field && tile === T.PATH)) return changed; // the last is a trench
-  else if (!WALKABLE.has(tile)) put(x, y, blast ? T.RUBBLE : lie());
+  else if (!WALKABLE.has(tile)) {
+    put(x, y, blast ? T.RUBBLE : lie());
+    const bag = field ? field.sandbags.findIndex(([i, j]) => i === x && j === y) : -1;
+    if (bag >= 0) field.sandbags.splice(bag, 1);
+  }
   else if (tile === T.RUBBLE || tile === T.CRATER) { if (!blast) put(x, y, lie()); }
   else if (blast) put(x, y, T.CRATER);
   return changed;

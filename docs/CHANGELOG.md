@@ -4,6 +4,22 @@ Newest first. **Same seed** says whether a map you already use looks different a
 
 ## 31 December 2026
 
+### Fixes after a review
+
+| Fixed | Before | Now |
+|---|---|---|
+| A vehicle model that fails to download | Every later map with that vehicle failed too, until the page was loaded again | Asked for again with the next map |
+| `lineOfSight` with a position such as 10.5 | Could run forever or throw | Counts as the square it is in. Off the map it is `false` |
+| `groundHeight` at the far edges | `NaN` or an error | The height of the edge |
+| Gate that is still being built | `update(..., { open: true })` opened it, and units could walk through | Opens once `stage` is 1 |
+| `stage` outside 0 to 1, `update` without options | Kept as it was, and an error | Kept between 0 and 1, and nothing happens |
+| Destroyed sandbags on a battlefield | Still drawn on the 2D map, and still in `battlefield.sandbags` | Gone from both |
+| Blowing up a large building that a game placed | Two to four small blasts | One, from its middle |
+| Start number in 3D | Stayed in the air over a building on that start | Goes with its post, and comes back when the building is cleared away |
+| Unknown `setting`, `era`, `density` or `civic` in `generate` | "Cannot read properties of undefined" | An error that names the option and lists what it can be |
+
+Same seed: no change to any map.
+
 ### Buildings a game can place
 
 | New | What it does |

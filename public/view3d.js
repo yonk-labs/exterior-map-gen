@@ -145,7 +145,7 @@ async function setup(el) {
   };
   const load = async name => {
     const path = `models/${level === 'high' ? '' : 'low/'}${name}.glb`;
-    const m = await (pending[path] ||= fetchModel(path));
+    const m = await (pending[path] ||= fetchModel(path).catch(e => { delete pending[path]; throw e; })); // asked for again next time
     m.material.roughness = PROPS[name][1];
     models[name] = { ...m, scale: PROPS[name][0] / m.size };
   };
@@ -661,11 +661,12 @@ function smoulder(k, b, r) { // a smoke column drifting downwind
 function collapse(town, old, fresh, cars, squares) {
   const { THREE, scene, group } = world, stage = new THREE.Group(), lumps = new Map(), pieces = [], G = 13, any = (a, b) => a + Math.random() * (b - a);
   // Where each blast was: the middle of a building, or of the hit squares close by.
-  const spots = [], sources = squares.map(([x, y]) => {
-    const b = town.buildings.find(b => (b.ruined || b.gone) && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h);
+  const down = ([x, y]) => { const own = placedAt(town, x, y); return own?.ruined ? own : town.buildings.find(b => (b.ruined || b.gone) && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h); };
+  const spots = [], loose = squares.filter(p => !down(p)), sources = squares.map(([x, y]) => {
+    const b = down([x, y]);
     let spot = spots.find(s => b ? s.b === b : !s.b && Math.abs(s.x - x) < 4 && Math.abs(s.z - y) < 4);
     if (!spot) {
-      const near = squares.filter(([i, j]) => Math.abs(i - x) < 4 && Math.abs(j - y) < 4), mean = n => near.reduce((sum, p) => sum + p[n], 0) / near.length + 0.5;
+      const near = b ? [] : loose.filter(([i, j]) => Math.abs(i - x) < 4 && Math.abs(j - y) < 4), mean = n => near.reduce((sum, p) => sum + p[n], 0) / near.length + 0.5;
       spots.push(spot = { b, x: b ? b.x + b.w / 2 : mean(0), z: b ? b.y + b.h / 2 : mean(1), blast: [T.RUBBLE, T.CRATER].includes(town.tiles[y][x]), wide: b ? Math.min(b.w, b.h) : 1.6 });
     }
     return { x: x + 0.5, z: y + 0.5, spot, tree: town.before?.[`${x},${y}`] === T.TREE };
@@ -1165,6 +1166,14 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     for (const p of parked) p.block ||= blockOf(p.x, p.z);
     const group = k.build();
     group.userData.era = ADS[town.era] ? town.era : baseEra(town.era); // whose adverts to print
+    starts.forEach(([x, y], i) => { // the number floats over its post, and goes with it
+      if ((only && !only.has(blockOf(x, y))) || placedAt(town, x, y)) return;
+      const sign = new THREE.Sprite(badge(THREE, i));
+      sign.position.set(x + 0.5, 3.1 + groundHeight(town, x + 0.5, y + 0.5), y + 0.5);
+      sign.scale.setScalar(1.5);
+      sign.userData = { shared: true, block: blockOf(x, y) };
+      group.add(sign);
+    });
     for (const s of signs) {
       (s.ad === undefined ? civic.sign : civic.wrap)(THREE, group, s);
       group.children.at(-1).userData.block = s.block;
@@ -1251,13 +1260,6 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     world.draw();
   });
   if (!world.comic && !world.noir) world.paint.free();
-  starts.forEach(([x, y], i) => {
-    const sign = new THREE.Sprite(badge(THREE, i));
-    sign.position.set(x + 0.5, 3.1+groundHeight(town,x+.5,y+.5), y + 0.5);
-    sign.scale.setScalar(1.5);
-    sign.userData.shared = true;
-    world.group.add(sign);
-  });
   scene.add(world.group);
   let [top, horizon, sunColor, strength, height, skyLight, groundLight, fill, reflect] = LIGHTS[light] || LIGHTS.day;
   if (terrain && light === 'day') horizon = terrain.horizon;

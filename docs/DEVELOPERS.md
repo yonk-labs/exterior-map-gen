@@ -66,6 +66,8 @@ Noir is a view option independent of the era. The 2D canvas caches the printed b
 
 The storm caches two sky textures. A timer schedules each bolt, and animation frames adjust the lighting only during the fade. `syncStorm` stops the timer and resets the lighting on leaving 3D, hiding the tab or disabling flashes.
 
+`show3d(..., 'storm')` draws the storm without lightning, because flashes can harm people who are sensitive to light. A game with its own page starts them with `world.storm.setActive(true)` after each `show3d`, and should offer a way to switch them off, as this page does.
+
 - All static geometry is merged into one mesh per material per 24-tile square.
 - Vehicles are instanced: one stored copy per model.
 - That square is a block. One can be replaced by itself after something was destroyed (below).

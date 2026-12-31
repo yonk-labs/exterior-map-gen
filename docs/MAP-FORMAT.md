@@ -188,7 +188,7 @@ In towns, `COVER` is a barrel, cart or vehicle. In 3D, vehicles are longer than 
 
 ## Line of sight
 
-`lineOfSight(town, ax, ay, bx, by)` returns `true` if nothing between the two tiles blocks sight. It is symmetric.
+`lineOfSight(town, ax, ay, bx, by)` returns `true` if nothing between the two tiles blocks sight. It is symmetric. A fractional position counts as the tile it is in, and nobody sees anything off the map.
 
 ## Destroying things
 
