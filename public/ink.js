@@ -101,7 +101,7 @@ function inkPass(THREE, renderer) {
   });
   const quad = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
-  return (scene, camera, samples, look = 'comic', style, light) => {
+  return Object.assign((scene, camera, samples, look = 'comic', style, light) => {
     const u = material.uniforms;
     for (const [k, v] of Object.entries(LOOKS[look])) k === 'paper' ? u.paper.value.set(...v) : u[k].value = v;
     u.storm.value = light === 'storm';
@@ -127,5 +127,5 @@ function inkPass(THREE, renderer) {
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
     renderer.render(quad, eye);
-  };
+  }, { free: () => target.dispose() });
 }

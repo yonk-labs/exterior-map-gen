@@ -401,6 +401,7 @@ overlay.onchange = palette.onchange = halftone.onchange = grain.onchange = accen
   updateOverlay();
   if (view.value === '3d' && world) {
     world.noir = printStyle;
+    if (!printStyle && !world.comic) world.paint.free();
     world.draw();
   } else if (view.value !== '3d') draw2d();
 };

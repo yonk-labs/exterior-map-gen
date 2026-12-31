@@ -101,11 +101,14 @@ Original downloads go to `art-src/`, which is not in git.
 Scanned sets are CC0 from ambientCG; `tools/make_textures.py` generates the original ones. Sources are listed in `public/textures/SOURCES.txt`.
 The 3D view fetches only the sets a map is drawn with (`dress` in `view3d.js`), so a new set costs nothing on maps that do not use it.
 
+## Other projects that use these files
+
+- The [interiors generator](https://github.com/Yonk-labs/interior-map-gen) runs on this `public/` folder. It calls `setup`, `builder`, `world.load` and `world.quality`, and copies `world.materials`, so `world.quality(level)` loads every texture set. Only `show3d` passes `false` and fetches what the town needs. After a change to `view3d.js`, `ink.js`, `noir.js` or `storm.js`, open a few rooms there as well.
+
 ## Known rough edges
 
 - A vehicle model that fails to load stays failed until the page is reloaded. A failed texture is asked for again on the next map.
 - No recovery if the browser drops the WebGL context.
-- An unknown value in a link leaves the page blank or a control empty.
 
 ## The comic look
 
@@ -123,4 +126,4 @@ Main Street uses `mainStreet.carColor(seed, x, y)` on the map and on each civili
 
 ## Exaggerated buildings
 
-`wonky.warpFor(town, building, index, eaveHeight)` returns a function that moves one point. While `k.warp` is set, the mesh builder cuts triangles until their edges are 0.6 tiles or less and moves every point. Textures and shading use the unmoved points. The ground line never moves, and nothing moves sideways below head height. `alley.js` applies the same warp to what hangs on a wall, and name signs are moved to match.
+`wonky.warpFor(town, building, index, eaveHeight)` returns a function that moves one point. While `k.warp` is set, the mesh builder moves every point. It first cuts an edge where the bend moves its middle more than 0.05 tiles off the straight line, or where it is longer than 2.4 tiles. Textures and shading use the unmoved points. The ground line never moves, and nothing moves sideways below head height. `alley.js` applies the same warp to what hangs on a wall, and name signs are moved to match.

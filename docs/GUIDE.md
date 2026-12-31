@@ -234,7 +234,7 @@ Try [Town with seed 1957](http://localhost:8077/?era=mainstreet&setting=town&see
 |---|---|
 | ![1990s court with painted keys and two hoops](images/basketball.jpg) | ![Baseball diamond with bases, foul lines and a backstop](images/diamond.jpg) |
 
-**Car parks.** In 1950s, Main Street, 1990s, Comic and Modern towns the central square is a car park, and police cars and fire engines wait near their stations.
+**Car parks.** In 1950s, Main Street, 1990s, Comic and Modern towns the central square is a car park, and police cars and fire engines wait near their stations, except in an alley, where there is no kerb.
 
 ![A town car park](images/car-park.jpg)
 

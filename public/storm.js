@@ -56,13 +56,13 @@ function thunderstorm(world) {
     lit.needsUpdate = true;
   }
 
-  let timer, frame, active = false;
+  let timer, frame, calm, active = false;
   function illuminate(amount) {
-    scene.background = amount>.22 ? lit : dark;
+    scene.background = amount>.22 ? lit : calm[0];
     scene.backgroundIntensity = 1+amount*.55;
-    sun.intensity = LIGHTS.storm[3] + amount*3.4;
-    hemi.intensity = LIGHTS.storm[7] + amount*1.25;
-    scene.environmentIntensity = LIGHTS.storm[8] + amount*.65;
+    sun.intensity = calm[1] + amount*3.4;
+    hemi.intensity = calm[2] + amount*1.25;
+    scene.environmentIntensity = calm[3] + amount*.65;
     world.draw();
   }
   function flash() {
@@ -80,6 +80,8 @@ function thunderstorm(world) {
   function setActive(on) {
     if (active === on) return;
     active = on;
+    // A flash goes back to the light it found, which a page may have set itself.
+    if (on) calm = [scene.background, sun.intensity, hemi.intensity, scene.environmentIntensity];
     if (on) timer = setTimeout(flash,1800);
     else {
       clearTimeout(timer);

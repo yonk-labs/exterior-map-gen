@@ -76,6 +76,7 @@ async function setup(el) {
   const paint = () => world.comic || world.noir
     ? (ink ||= inkPass(THREE, renderer))(scene, camera, renderer.shadowMap.enabled ? 4 : 0, world.look, world.noir, world.light)
     : renderer.render(scene, camera);
+  paint.free = () => ink?.free(); // the ink's page is as large as the screen, up to 100 MB
   const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } };
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -97,7 +98,6 @@ async function setup(el) {
   sun.target.position.set(36, 0, 26);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
-  sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, far: 220 });
   const hemi = new THREE.HemisphereLight('#cfe4ff', '#5a4c38', 1);
   scene.add(sun, sun.target, hemi);
@@ -186,7 +186,8 @@ async function setup(el) {
   };
   // One change at a time: a slow High must not finish after, and override, the Low picked later.
   let changing = Promise.resolve();
-  const quality = next => changing = changing.catch(() => {}).then(() => apply(next));
+  // The interiors project copies these materials, so by default they come with all their pictures. A town dresses its own.
+  const quality = (next, all = true) => changing = changing.catch(() => {}).then(() => apply(next)).then(() => all && dress({ traverse: each => materials.forEach(material => each({ material })) }));
 
   const resize = () => {
     if (!el.clientWidth) return;
@@ -231,11 +232,15 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
     const corners = [a, b, c].map((p, n) => [p, rgb(Array.isArray(tint) ? tint[n] : tint)]);
     api.warp ? bend(mat, corners) : emit(mat, corners);
   }
-  // Bending a long edge needs points along it, so cut the triangle until every edge is short.
+  // Cut an edge only where the bend moves its middle off the straight line. It asks about the edge alone, so two triangles
+  // that share one cut it the same way and leave no gap.
   function bend(mat, v, depth = 0) {
-    const len = i => Math.hypot(...v[i][0].map((q, n) => q - v[(i + 1) % 3][0][n]));
+    const len = i => {
+      const p = v[i][0], q = v[(i + 1) % 3][0], long = Math.hypot(...p.map((x, n) => x - q[n])), [a, b, m] = [p, q, p.map((x, n) => (x + q[n]) / 2)].map(api.warp);
+      return long > 2.4 ? 9 + long : Math.hypot(...m.map((x, n) => x - (a[n] + b[n]) / 2)) / 0.05;
+    };
     const l = [len(0), len(1), len(2)], i = l.indexOf(Math.max(...l));
-    if (l[i] <= 0.6 || depth > 9) return emit(mat, v, api.warp);
+    if (l[i] <= 1 || depth > 12) return emit(mat, v, api.warp);
     const p = v[i], q = v[(i + 1) % 3], r = v[(i + 2) % 3];
     const mid = [p[0].map((x, n) => (x + q[0][n]) / 2), p[1]];
     bend(mat, [p, mid, r], depth + 1);
@@ -710,7 +715,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   world.comic = town.era in DRAWN;
   world.look = town.era in LOOKS ? town.era : 'comic';
   if (world.comic) await world.drawnTiles(DRAWN[town.era]);
-  await world.quality(level);
+  await world.quality(level, false);
   await Promise.all(fleet.map(world.load));
   if (ticket !== latest) return; // a newer town was asked for while models loaded
   const { THREE, scene, materials } = world;
@@ -994,10 +999,11 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   await world.dress(group);
   if (ticket !== latest) return; // the old town stays up until the newest one is ready
   if (world.group) {
-    world.group.children.forEach(m => m.isInstancedMesh ? m.dispose() : m.userData.shared || m.geometry.dispose()); // models and signs are reused
+    world.group.traverse(o => { if (o.isMesh && !o.userData.shared) o.geometry.dispose(); o.dispose?.(); }); // a room, in the interiors project, has groups inside
     scene.remove(world.group);
   }
   Object.assign(world, { group, backdrop });
+  if (!world.comic && !world.noir) world.paint.free();
   starts.forEach(([x, y], i) => {
     const sign = new THREE.Sprite(badge(THREE, i));
     sign.position.set(x + 0.5, 3.1+groundHeight(town,x+.5,y+.5), y + 0.5);
@@ -1069,7 +1075,12 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     scene.fog.far = 330 * f;
   }
   const f = town.width / 72;
-  world.sun.shadow.bias = main ? -0.0003 : 0;
+  world.sun.castShadow = !low; // a room turns it off, and holds the camera closer
+  world.controls.maxDistance = Infinity;
+  // Lift the light by two squares of the shadow map, or a surface shades itself in stripes. A square covers more ground on a
+  // large map and at Medium. Not normalBias: some roofs have normals that point inwards, and it would push those into the dark.
+  const { camera: lamp, mapSize } = world.sun.shadow;
+  world.sun.shadow.bias = -2 * (lamp.right - lamp.left) / mapSize.x / (lamp.far - lamp.near);
   world.sun.position.set(80 * f, height * f, 55 * f);
   world.renderer.shadowMap.needsUpdate = true;
   world.draw();

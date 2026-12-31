@@ -709,6 +709,27 @@ for (const era of ['modern', 'west', 'medieval']) {
   console.log(`ok: ${era} vehicles all ${Math.round(all / 40)}, half ${Math.round(half / 40)}, 10% ${Math.round(few / 40)}`);
 }
 
+// Police cars and fire engines wait near their station: with room before and behind, and never on a team or a player.
+{
+  let stations = 0, waiting = 0;
+  for (const setting of ['rural', 'town', 'downtown', 'city', 'street']) for (const era of ['modern', 'comic', 'fifties']) for (const condition of ['intact', 'wartorn']) for (const size of ['small', 'standard', 'large']) for (let seed = 1; seed <= 12; seed++) {
+    const town = generate({ seed, setting, era, condition, size, civic: ['police', 'fire'], vehicles: 0.1 }), { tiles, spawns, players } = town;
+    for (const b of town.buildings.filter(b => b.civic === 'police' || b.civic === 'fire')) {
+      stations++;
+      if (!b.parking) continue;
+      waiting++;
+      const [x, y] = b.parking, id = `${setting} ${era} ${condition} ${size} ${seed}: ${b.civic} at ${x},${y}`;
+      assert.equal(tiles[y][x], T.COVER, id);
+      assert(Math.hypot(x - b.door[0], y - b.door[1]) <= 13, `${id} is far from its station`);
+      assert(![...spawns.A, ...spawns.B, ...players].some(([c, r]) => c === x && r === y), `${id} is on a start`);
+      const kerbs = [[1, 0], [0, 1], [-1, 0], [0, -1]].filter(([i, j]) => tiles[y + j][x + i] === T.PLAZA);
+      if (kerbs.length) assert(kerbs.some(([i, j]) => [-2, -1, 1, 2].every(n => tiles[y + i * n][x + j * n] === T.ROAD)), `${id} has no room`);
+    }
+  }
+  assert(waiting / stations > 0.97, `only ${waiting} of ${stations} stations have a vehicle`);
+  console.log(`ok: ${waiting} of ${stations} stations have their vehicle waiting`);
+}
+
 // Main Street changes the shop names while keeping 1950s maps interchangeable.
 {
   const files = ['templates', 'shopart', 'mainstreet'].map(name => fs.readFileSync('public/' + name + '.js', 'utf8'));
@@ -870,7 +891,7 @@ assert(!generate({ era:'mainstreet', size:'large' }).parks);
 {
   let checked = 0;
   for (const setting of ['street', 'alley']) for (const water of WATERS) for (const size in SIZE_AREA) for (const type of TYPES) for (let seed = 1; seed <= 40; seed++) {
-    const town = generate({ seed, era: seed % 2 ? 'modern' : 'medieval', water, setting, size, type }), { tiles, width: W, spawns } = town;
+    const town = generate({ seed, era: seed % 2 ? 'modern' : 'medieval', water, setting, size, type, civic: seed % 3 ? [] : ['police', 'fire'] }), { tiles, width: W, spawns } = town;
     const id = `${setting} ${seed} ${water} ${size} ${type}`;
     for (const a of spawns.A) for (const b of spawns.B) assert(!lineOfSight(town, ...a, ...b), `${id}: teams see each other`);
     const seen = new Set(), todo = [spawns.A[0]];
@@ -884,7 +905,9 @@ assert(!generate({ era:'mainstreet', size:'large' }).parks);
       if (t === T.PATH) assert(seen.has(y * W + x) && ![row[x - 1], row[x + 1], tiles[y - 1][x], tiles[y + 1][x]].includes(T.COVER), `${id}: nook closed at ${x},${y}`);
       if (t !== T.COVER || (tiles[y - 1][x] === T.PLAZA && tiles[y + 1][x] === T.PLAZA)) return;
       // Up to three tiles long, so it needs road before and behind. The longer truck stays off streets, in view3d.js.
-      assert(row[x - 1] === T.ROAD && row[x + 1] === T.ROAD, `${id}: car in a wall at ${x},${y}`);
+      // A police car or fire engine may also wait where a bend runs north and south.
+      const bend = town.buildings.some(b => b.parking?.[0] === x && b.parking[1] === y) && tiles[y - 1][x] === T.ROAD && tiles[y + 1][x] === T.ROAD;
+      assert(bend || (row[x - 1] === T.ROAD && row[x + 1] === T.ROAD), `${id}: car in a wall at ${x},${y}`);
     }));
     checked++;
   }
