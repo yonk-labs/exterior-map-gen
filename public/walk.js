@@ -88,8 +88,20 @@
     if (t===1) delete at.jump;
   }
 
-  // The street tile nearest the middle, facing the longest clear view.
+  // Where a walk starts. When a game built something there, the nearest free ground.
   function spawn(town, roofs) {
+    const at = entrance(town, roofs);
+    if (!town.placed || free(town, at, at.x, at.z, roofs)) return at;
+    let best, far = Infinity;
+    town.tiles.forEach((row, y) => row.forEach((_, x) => {
+      const d = Math.hypot(x + .5 - at.x, y + .5 - at.z), height = d < far ? nextHeight(town, at, x + .5, y + .5, roofs) : null;
+      if (height !== null) { far = d; best = { x: x + .5, z: y + .5, height }; }
+    }));
+    return { ...at, ...best };
+  }
+
+  // The street tile nearest the middle, facing the longest clear view.
+  function entrance(town, roofs) {
     if (town.openland) { // the first start, looking across the map
       const [x, y] = town.players[0];
       return { x: x + .5, z: y + .5, yaw: Math.atan2(town.width / 2 - x, town.height / 2 - y), height: G.groundHeight(town, x + .5, y + .5) };

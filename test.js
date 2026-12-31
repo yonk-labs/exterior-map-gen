@@ -247,6 +247,149 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
   console.log(`ok: ${done} squares destroyed`);
 }
 
+// Placing buildings: what build() puts down blocks what it should, never overlaps, and goes away without a trace.
+{
+  const { build, update, buildSize, canBuild, destroy, groundHeight, BUILDABLE } = require('./public/town.js');
+  const kinds = Object.keys(BUILDABLE), lines = ['wall', 'fence', 'sandbags'];
+  let put = 0;
+  const met = {}; // how often each kind found room on real ground
+  for (const setting of ['openland', 'town', 'battlefield', 'forest']) for (const seed of [2, 3]) {
+    const town = generate({ setting, seed, size: 'large', hills: ['plateaus', 'rolling'][seed % 2], bases: 'large' }), plain = JSON.stringify(town), dice = (n => () => (n = n * 16807 % 2147483647) / 2147483647)(seed);
+    assert(!town.placed && !town.pads, 'a new map has nothing placed on it');
+    for (let n = 0; n < 900; n++) {
+      const kind = kinds[n % kinds.length], turn = Math.floor(dice() * 4), [w, h] = buildSize(kind, turn);
+      let x, y, looks = w > 2 && n % 2 ? 300 : 1; // the large ones rarely fit by chance, so half of them look around
+      do { x = Math.floor(dice() * town.width); y = Math.floor(dice() * town.height); } while (--looks && !canBuild(town, x, y, kind, turn));
+      const before = town.tiles.map(r => [...r]), room = canBuild(town, x, y, kind, turn), squares = build(town, x, y, kind, { turn, team: n % 8, seed: n }), at = `${setting} ${seed} ${kind} turn ${turn} at ${x},${y}`;
+      assert.equal(squares.length > 0, room, `${at}: canBuild says ${room}`);
+      if (!room) { assert.deepEqual(town.tiles, before, at); continue; }
+      put++; met[kind] = (met[kind] || 0) + 1;
+      assert.equal(squares.length, w * h, at);
+      for (const [i, j] of squares) { assert.equal(before[j][i], T.GRASS, `${at}: built over something`); assert.notEqual(town.tiles[j][i], T.GRASS, at); assert(!canBuild(town, i, j), at); }
+      const b = town.placed.at(-1);
+      if (b.door) { // the way out is right in front of the door, on the side it faces
+        const [[dx, dy], [ex, ey]] = [b.door, b.exit], side = [[0, 1], [-1, 0], [0, -1], [1, 0]][turn];
+        assert.deepEqual([ex - dx, ey - dy], side, `${at}: the exit is not on the front`);
+        assert(dx >= x && dy >= y && dx < x + w && dy < y + h, `${at}: door in the wrong place`);
+        assert(WALKABLE.has(town.tiles[ey]?.[ex]) && (kind === 'motorpool') === (ex >= x && ey >= y && ex < x + w && ey < y + h), `${at}: exit in the wrong place`); // only the motor pool opens to its own yard
+      }
+      if (town.openland && w > 1) { // one level under all of it, so nobody trips in the yard
+        const heights = squares.map(([i, j]) => groundHeight(town, i + .5, j + .5));
+        assert(Math.max(...heights) - Math.min(...heights) < 1e-9, `${at}: crooked floor`);
+      }
+    }
+    // Half of it is blown up first. Bulldozing brings the old map back, to the last corner.
+    for (const [n, b] of [...town.placed].entries()) {
+      if (n % 2) { assert.equal(destroy(town, b.x, b.y, 'blast').length, b.w * b.h); assert(b.ruined && WALKABLE.has(town.tiles[b.y][b.x]) && !canBuild(town, b.x, b.y)); assert.deepEqual(destroy(town, b.x, b.y, 'blast'), []); }
+      assert.equal(destroy(town, b.x + b.w - 1, b.y + b.h - 1, 'bulldoze').length, b.w * b.h);
+    }
+    assert.deepEqual([town.placed, town.pads], [[], {}]);
+    delete town.placed; delete town.pads; delete town.before;
+    assert.equal(JSON.stringify(town), plain, `${setting} ${seed}: clearing the site changed the map`);
+  }
+  assert(put > 600 && kinds.every(k => met[k] >= 5), `too few placed: ${JSON.stringify(met)}`);
+
+  // Larger bases: at least two, apart, level and clear nine squares round, all reachable. Without the option nothing changes.
+  for (const hills of ['plateaus', 'rolling', 'hilly']) for (const water of ['none', 'river', 'lake', 'coast']) for (const size of ['small', 'standard', 'large', 'huge']) {
+    const town = generate({ setting: 'openland', hills, water, size, seed: 11, bases: 'large' }), { width: W, players } = town, id = `large bases ${hills} ${water} ${size}`;
+    assert(players.length >= 2 && players.length <= 8, id);
+    const seen = new Set([players[0][1] * W + players[0][0]]);
+    for (const n of seen) { const x = n % W, y = (n - x) / W; for (const [i, j] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (WALKABLE.has(town.tiles[j]?.[i])) seen.add(j * W + i); }
+    players.forEach(([x, y], n) => {
+      assert(seen.has(y * W + x), id);
+      for (const [i, j] of players.slice(0, n)) assert(Math.hypot(x - i, y - j) >= 18, `${id}: two starts too close`);
+      let taken = 0;
+      for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) if (Math.hypot(i, j) <= 9 && !canBuild(town, x + i, y + j)) taken++;
+      assert(taken <= (size === 'small' && water !== 'none' ? 30 : 6), `${id}: ${taken} squares of start ${n} are not clear`);
+    });
+  }
+  assert(!('bases' in generate({ setting: 'openland', bases: 'normal' })));
+
+  const land = generate({ setting: 'openland', seed: 4 }); // flat and empty
+  land.tiles = land.tiles.map(r => r.map(() => T.GRASS)); land.openland.heights = land.openland.heights.map(r => r.map(() => 3));
+  // A wall in a line, with a gate in it: closed it stops people and sight, open it stops neither.
+  assert.equal(build(land, 5, 10, 'wall', { to: [14, 10] }).length, 10);
+  assert.equal(build(land, 15, 10, 'gate').length, 4);
+  assert.equal(build(land, 19, 10, 'wall', { to: [24, 16] }).length, 12); // corners are filled, so nobody slips through diagonally
+  const [gx, gy] = [16, 10], through = () => lineOfSight(land, gx, 6, gx, 14);
+  assert(!WALKABLE.has(land.tiles[gy][gx]) && !through(), 'a closed gate lets through');
+  assert.equal(update(land, gx, gy, { open: true }).length, 4);
+  assert(WALKABLE.has(land.tiles[gy][gx]) && through() && !WALKABLE.has(land.tiles[gy][15]), 'an open gate stops people, or its posts do not');
+  update(land, gx, gy, { open: false });
+  assert(!WALKABLE.has(land.tiles[gy][gx]));
+  assert(!lineOfSight(land, 8, 6, 8, 14), 'saw through a wall');
+  // Over sandbags and through a fence you can see, also on high ground.
+  build(land, 30, 10, 'sandbags'); build(land, 34, 10, 'fence');
+  assert(lineOfSight(land, 30, 8, 30, 12) && lineOfSight(land, 34, 8, 34, 12), 'no view over sandbags or through a fence');
+  // Progress and capture change the entry and nothing on the map.
+  build(land, 30, 20, 'refinery', { stage: 0, team: 1 });
+  const site = land.placed.at(-1), tiles = JSON.stringify(land.tiles);
+  assert.equal(update(land, 31, 21, { stage: .5, team: 2 }).length, site.w * site.h);
+  assert.deepEqual([site.stage, site.team, JSON.stringify(land.tiles)], [.5, 2, tiles]);
+  assert.deepEqual(update(land, 1, 1, { stage: 1 }), [], 'nothing stands there');
+  assert.throws(() => build(land, 1, 1, 'castle'), /barracks/); assert.throws(() => build(land, 1, 1, 'tent', { style: 'baroque' }), /modern/);
+  for (const odd of [[NaN, 1], [-1, 1], [1e4, 1], [1.5, 1]]) assert.deepEqual(build(land, ...odd, 'tent'), []);
+  for (const turn of [-1, 4, 7]) assert.deepEqual(buildSize('barracks', turn), buildSize('barracks', (turn + 4) % 4), 'turns go round');
+  // The same calls give the same map: that is how a game saves.
+  const again = () => { const t = generate({ setting: 'openland', seed: 9 }); for (let i = 0; i < 40; i++) build(t, i * 7 % t.width, i * 11 % t.height, kinds[i % 9], { seed: i, turn: i % 4 }); destroy(t, t.placed[0].x, t.placed[0].y); return JSON.stringify(t); };
+  assert.equal(again(), again());
+
+  // Doors: nothing goes in front of one, a building does not fit where it could not be entered, and canBuild with a kind says what build() does.
+  for (const kind of kinds) for (let turn = 0; turn < 4; turn++) {
+    const lot = { ...land, tiles: land.tiles.map(r => r.map(() => T.GRASS)), placed: undefined, pads: undefined };
+    assert(canBuild(lot, 20, 15, kind, turn) && build(lot, 20, 15, kind, { turn }).length);
+    const { door, exit } = lot.placed[0];
+    if (!door) continue;
+    assert.equal(Math.abs(door[0] - exit[0]) + Math.abs(door[1] - exit[1]), 1);
+    if (lot.tiles[exit[1]][exit[0]] !== T.GRASS) continue; // it opens to its own yard
+    assert(!canBuild(lot, ...exit) && !canBuild(lot, ...exit, 'wall') && !build(lot, ...exit, 'turret').length, `${kind} ${turn}: door blocked`);
+    destroy(lot, 20, 15);
+    assert(canBuild(lot, ...exit), 'a wreck needs no way in');
+    destroy(lot, 20, 15, 'bulldoze');
+    lot.tiles[exit[1]][exit[0]] = T.CLIFF;
+    assert(!canBuild(lot, 20, 15, kind, turn) && !build(lot, 20, 15, kind, { turn }).length, `${kind} ${turn}: opens against a cliff`);
+    assert(canBuild(lot, 20, 15, ...buildSize(kind, turn)));
+  }
+
+  // How they look: all in known materials, inside their squares, and nothing at body height where the map says one can walk.
+  const fs = require('fs'), view = fs.readFileSync('public/view3d.js', 'utf8'), sources = ['town', 'buildings'].map(f => fs.readFileSync(`public/${f}.js`, 'utf8')).join('\n');
+  const drawer = Function(sources + '\nreturn buildings')(), scale = Function(view.slice(view.indexOf('const SCALE ='), view.indexOf('// In the drawn eras')) + 'return SCALE')();
+  const flats = ['paint', 'glass', 'lamp', 'glow', 'fire', 'smoke'], shapes = { barrel: 1, dome: 1, cone: 1, leaves: 1 };
+  let looks = 0;
+  for (const era of ['modern', 'comic', 'toon', 'cel']) for (const kind of kinds) for (const style of ['old', 'modern', 'future']) for (let n = 0; n < 24; n++) {
+    const turn = n % 4, how = { turn, style, seed: n >> 2, team: n % 3 ? n : null, stage: [1, 1, 1, .5, 0, 1][n >> 2] }, id = `${era} ${style} ${kind} ${JSON.stringify(how)}`;
+    const lot = { ...land, era, tiles: land.tiles.map(r => r.map(() => T.GRASS)), placed: undefined, pads: undefined };
+    build(lot, 20, 15, kind, how);
+    const b = lot.placed[0];
+    if (kind === 'gate' && n % 2) update(lot, 20, 15, { open: true });
+    if (n >> 2 === 5) destroy(lot, 20, 15);
+    let parts = 0;
+    const point = (mat, tint, p) => {
+      parts++;
+      assert(flats.includes(mat) || (era === 'modern' ? scale[mat] && !/^[cte]_/.test(mat) : mat.startsWith({ comic: 'c_', toon: 't_', cel: 'e_' }[era]) && scale[mat]), `${id}: material ${mat}`);
+      assert(/^#[0-9a-f]{6}$/i.test(tint), `${id}: colour ${tint}`);
+      const [x, y, z] = k.warp ? k.warp(p) : p, out = mat === 'smoke' ? 4 : 1.1;
+      assert(x > b.x - out && x < b.x + b.w + out && z > b.y - out && z < b.y + b.h + out && y > 1.5 && y < 14, `${id}: ${mat} at ${x},${y},${z}`); // the ground lies at 3
+      if (b.stage === 1 && !b.ruined && y > 3.3 && y < 4.7 && lot.tiles[Math.floor(z)]?.[Math.floor(x)] === T.FLOOR && Math.min(x % 1, 1 - x % 1, z % 1, 1 - z % 1) > .12) assert.fail(`${id}: ${mat} in the way at ${x.toFixed(2)},${z.toFixed(2)}`);
+    };
+    const k = { low: n % 2 === 0, night: n % 5 === 0, warp: null, tri: (m, t, ...p) => p.forEach(q => point(m, t, q)), quad: (m, t, ...p) => p.forEach(q => point(m, t, q)), tube: (m, t, p, q) => { point(m, t, p); point(m, t, q); },
+      box: (m, t, x, y, z, w, h, d) => { assert(w > 0 && h > 0 && d > 0, `${id}: a box without a size`); for (const i of [-.5, .5]) for (const j of [0, 1]) for (const l of [-.5, .5]) point(m, t, [x + i * w, y + j * h, z + l * d]); },
+      shape: (m, t, g, x, y, z, w, h, d) => { assert(g && w > 0 && h > 0 && d > 0, id); for (const i of [-.5, .5]) for (const l of [-.5, .5]) point(m, t, [x + i * w * .7, y, z + l * d * .7]); } };
+    drawer.draw(k, shapes, lot, b);
+    assert(parts > 8 && k.warp === null, id);
+    looks++;
+  }
+  // A walk starts on free ground, also when something was built where it used to start.
+  for (const ask of [{ setting: 'openland', bases: 'large' }, { setting: 'forest' }, { setting: 'battlefield' }]) {
+    const walk = require('./public/walk.js'), town = generate({ ...ask, seed: 6 }), was = walk.spawn(town, true), [x, y] = [was.x, was.z].map(Math.floor);
+    for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) build(town, x + i, y + j, 'wall');
+    const now = walk.spawn(town, true);
+    assert(walk.free(town, now, now.x, now.z, true) && Math.hypot(now.x - was.x, now.z - was.z) < 9, `${ask.setting}: a walk starts inside a wall`);
+    if (town.tiles[y][x] === T.RAMPART) assert(!walk.free(town, was, was.x, was.z, true));
+  }
+  console.log(`ok: ${put} buildings placed, ${looks} looks drawn`);
+}
+
 // Battlefield: traverse the actual slopes, including the turns and all six ramps.
 {
   const { groundHeight } = require('./public/town');

@@ -4,6 +4,25 @@ Newest first. **Same seed** says whether a map you already use looks different a
 
 ## 31 December 2026
 
+### Buildings a game can place
+
+| New | What it does |
+|---|---|
+| `build()` | Puts one building on the map: barracks, tent, command post, motor pool, factory, refinery, science lab, power plant, turret, cannon tower, castle keep, gate, wall, fence or sandbags. See the [format](MAP-FORMAT.md#placing-buildings) |
+| Four directions, 16 team colors, three styles | Options of `build()`. A seed gives a variation of the standard model |
+| `update()` | Building stages, a change of owner, and gates that open |
+| `canBuild()` with a name | `canBuild(town, x, y, 'barracks', turn)` also checks the way to the door |
+| `bases: 'large'` | More level room around each start on open land. **Start areas** on the page |
+| **Click** builds as well | Place buildings on the page. See the [guide](GUIDE.md#building-your-own-base) |
+| Building preview | [`buildings.html`](http://yonk.dev/exterior-map-gen/buildings.html) shows one at a time |
+
+Same seed: no change to any map.
+
+| Fixed | Before | Now |
+|---|---|---|
+| Message above the map | A longer one could push the map down, so the next click hit another square | It has a line of its own, on windows wide enough for it |
+| Player start markers in 3D | Stayed at their old height when the ground beside them changed, until the whole map was drawn again | Redrawn with their block, and gone where a building stands |
+
 ### Open land, and things you can destroy
 
 | New | What it does |

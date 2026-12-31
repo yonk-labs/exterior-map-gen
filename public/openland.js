@@ -79,15 +79,16 @@ const openland = (() => {
     }
     const sprouts = Math.min(1, 9000 / (W * H)); // a large map is seen from further away
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const placed = town.pads && `${x},${y}` in town.pads, floor = placed && town.pads[`${x},${y}`] != null; // a building brings its own floor, a wall stands on the ground
       const t = tiles[y][x], p = corners(h, x, y), around = list => [corner(list, x, y), corner(list, x, y + 1), corner(list, x + 1, y + 1), corner(list, x + 1, y)], rand = rng(x, y);
       if (t === T.CLIFF) cliff(k, L, p, rand);
-      else if (t !== T.WATER) pave(k, t === T.FORD ? 'dirt' : L.mat, around(soil), p); // nobody sees the bed of deep water
+      else if (t !== T.WATER && !floor) pave(k, t === T.FORD ? 'dirt' : L.mat, around(soil), p); // nobody sees the bed of deep water
       if (p.some(v => v[1] < -.1)) pave(k, 'water', around(sea), p.map(v => [v[0], -.1, v[2]]));
       if (t === T.FORD) for (let i = 0; i < 2; i++) stone(k, L.rock[1], x + rand(), -.3, y + rand(), .13 + rand() * .13, .26);
       if (t === T.CRATER || t === T.RUBBLE) wreck(k, town, x, y, t, rand);
       if (t === T.TREE) tree(k, geo, L, town, x, y, rand);
       if (t === T.RAMPART) rock(k, geo, L, town, x, y, rand);
-      if (t === T.GRASS && rand() < sprouts) L.grass ? tufts(k, L.grass, rand, x, y) : sprout(k, L, x, y, rand);
+      if (t === T.GRASS && !placed && rand() < sprouts) L.grass ? tufts(k, L.grass, rand, x, y) : sprout(k, L, x, y, rand);
       // The cut edge of the map.
       for (const [on, a, b] of [[x === 0, 0, 1], [y === H - 1, 1, 2], [x === W - 1, 2, 3], [y === 0, 3, 0]]) if (on) {
         const low = v => [v[0], -2.2, v[2]], line = v => [v[0], -.1, v[2]];

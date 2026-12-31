@@ -17,6 +17,8 @@
   /* On top of the view, so the page does not move. It waits a moment, so a quick rebuild does not flash. */
   #loadingNote { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); z-index: 2; padding: 8px 16px; border-radius: 18px; background: #000c; color: #fff; pointer-events: none; animation: hold .25s; }
   @keyframes hold { from, to { opacity: 0; } }
+  /* A line of its own that is always there, so neither a message nor the build controls push the map away from under the pointer. */
+  #status { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; min-height: 26px; }
   /* Touch walking: the view takes the whole screen, with a thumb stick and a way out. */
   body.touchwalk nav { display: none; }
   body.touchwalk #view3d { position: fixed; inset: 0; z-index: 1; }
@@ -31,6 +33,7 @@
   <label>Setting <select id="setting"></select></label>
   <label id="warehousesBox" hidden><input type="checkbox" id="warehouses"> Warehouses open</label>
   <label id="hillsBox" hidden>Hills <select id="hills"></select></label>
+  <label id="basesBox" hidden>Start areas <select id="bases"><option value="normal">Normal</option><option value="large">Large</option></select></label>
   <label id="terrainBox" hidden>Terrain <select id="terrain"></select></label>
   <label id="waterBox">Water <select id="water"></select></label>
   <label id="floodingBox" hidden>Trenches <select id="flooding"><option value="dry">Dry</option><option value="mixed">South flooded</option><option value="wet">Both flooded</option></select></label>
@@ -73,7 +76,15 @@
   <label id="exaggerateBox" hidden><input id="exaggerate" type="checkbox"> Exaggerated buildings</label>
   <label id="walkBox" hidden><input id="walk" type="checkbox"> Walk</label>
   <button id="save">Export JSON</button>
-  <span id="info" role="status"></span>
+  <div id="status">
+    <span id="buildBox" hidden>
+      <label>Team <select id="team"><option value="">None</option></select></label>
+      <label>Style <select id="look"><option value="">Like the era</option><option value="old">Old</option><option value="modern">Modern</option><option value="future">Futuristic</option></select></label>
+      <button id="turnIt" title="Key R">Turn</button>
+      <label><input type="checkbox" id="varied" checked> Each one different</label>
+    </span>
+    <span id="info" role="status"></span>
+  </div>
 </nav>
 <canvas id="map" aria-label="Top-down town map"></canvas>
 <div id="view3d" hidden aria-label="3D town. Drag to orbit, right-drag to pan, scroll to zoom."><div id="loadingNote" role="status" hidden>Loading map…</div></div>
@@ -97,6 +108,7 @@
 <script src="battlefield.js"></script>
 <script src="wilderness.js"></script>
 <script src="openland.js"></script>
+<script src="buildings.js"></script>
 <script src="sports.js"></script>
 <script src="outdoor.js"></script>
 <script src="mainstreet.js"></script>
@@ -143,6 +155,10 @@ function updateOverlay() {
 }
 const civicBoxes = [...document.querySelectorAll('[name=civic]')];
 for (let n = 1; n <= 16; n++) players.add(new Option(n, n));
+for (let n = 1; n <= 16; n++) team.add(new Option('Player ' + n, n - 1));
+team.value = '0';
+hit.append(Object.assign(document.createElement('optgroup'), { label: 'Builds' }));
+for (const kind in BUILDABLE) hit.lastChild.append(new Option('Builds: ' + buildings.title(kind), kind));
 
 for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [terrain, LANDSCAPES, 'woodland'], [hills, HILLS, 'plateaus'], [water, WATERS, 'none'], [size, Object.keys(LAND_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
   const names = { openland: 'Open land', harbor: 'Harbor / Dockyard', industrial: 'Industrial complex', factory: 'Indoor factory', camp: 'Military camp (FOB)', base: 'Military base', battlefield: 'Open battlefield', comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
@@ -185,7 +201,9 @@ function dot(x, y, r, fill) {
   if ((town.era in DRAWN || printStyle) && !fill.startsWith?.('rgb')) ink(1.5);
 }
 
-function draw2d() {
+// What was placed is drawn last, on the map as it was without it.
+function draw2d() { draw2dOf(town.placed ? buildings.bare(town) : town, town); }
+function draw2dOf(town, whole) {
   printedMap = null;
   const colors = (printStyle ? noir.tiles : THEMES[town.era]).slice();
   if (!printStyle && town.terrain === 'woodland' && town.era === 'west') colors[T.GRASS] = '#859954';
@@ -276,6 +294,7 @@ function draw2d() {
     ctx.fillStyle = spot && noir.luma(...spot) < 128 ? '#fff' : '#111';
     ctx.fillText(b.name, x, y);
   }
+  buildings.map(ctx, whole, S);
   if (printStyle) {
     const pixels = noir.print(ctx.getImageData(0,0,map.width,map.height), printStyle);
     ctx.putImageData(pixels,0,0);
@@ -387,7 +406,7 @@ function rebuild() {
     for (const o of el.options) if (o.value === value) o.hidden = o.disabled = !shown;
     if (!shown && el.value === value) el.value = instead;
   }
-  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, hills: hills.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, stations: 'kerb', neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
+  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, hills: hills.value, bases: bases.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, stations: 'kerb', neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
   const field = !!town.battlefield, open = !!town.openland, woods = !!town.wilderness || open;
   const special = !!(field || town.military || town.harbor || town.industrial);
   const factory = !!town.factory;
@@ -395,9 +414,10 @@ function rebuild() {
   type.parentElement.hidden = condition.parentElement.hidden = vehicles.parentElement.hidden = factory || field || woods;
   warehousesBox.hidden = !town.industrial;
   terrainBox.hidden = !special && !open;
-  hillsBox.hidden = !open;
+  hillsBox.hidden = basesBox.hidden = !open;
   floodingBox.hidden = !field;
   hitBox.hidden = factory; // nothing in there can be destroyed
+  buildBox.hidden = factory || !(hit.value in BUILDABLE);
   waterBox.hidden = !!town.wilderness || factory || !!(town.harbor || town.industrial);
   fleetLabel.textContent = town.harbor ? 'Vessels' : 'Vehicles';
   hoodsBox.hidden = civicBox.hidden = special || factory || woods;
@@ -407,10 +427,10 @@ function rebuild() {
     c.disabled = civicAuto.checked;
     if (civicAuto.checked) c.checked = town.buildings.some(b => b.civic === c.value);
   });
-  hover = null;
+  hover = last = null;
   render();
 }
-flooding.onchange = warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = hills.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
+flooding.onchange = warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = hills.onchange = bases.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
 players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = exaggerate.onchange = render;
 overlay.onchange = palette.onchange = halftone.onchange = grain.onchange = accent.oninput = () => {
   updateOverlay();
@@ -437,18 +457,43 @@ map.onmousemove = e => {
     annotations();
   } else draw2d();
 };
-// Click: blow up or bulldoze what is under the pointer.
-const strike = (x, y) => {
-  const squares = destroy(town, x, y, hit.value);
+// Click: blow up or bulldoze what is under the pointer, or place a building there.
+let turn = 0, last = null; // last: where the last piece of wall went
+const facing = () => ['south', 'west', 'north', 'east'][turn];
+function place(x, y, on) {
+  const kind = hit.value, name = buildings.title(kind), [w, h] = buildSize(kind, turn), line = kind in LINES;
+  const gate = kind === 'gate' && town.placed?.find(b => b.kind === kind && !b.ruined && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h);
+  // Every square that whoever walks there has a foot on: nothing is built on those.
+  const feet = walk.checked && view.value === '3d' ? [-.2, .2].flatMap(i => [-.2, .2].map(j => [world.camera.position.x + i, world.camera.position.z + j].map(Math.floor))) : [];
+  const onMe = (a, b, w, h) => feet.some(([i, j]) => i >= a && i < a + w && j >= b && j < b + h);
+  if (gate?.open && onMe(gate.x, gate.y, gate.w, gate.h)) { info.textContent = 'You are standing in the gate.'; return []; }
+  if (gate) return update(town, x, y, { open: !gate.open });
+  const how = { turn, style: look.value || undefined, team: team.value === '' ? null : +team.value, seed: varied.checked ? 1 + Math.floor(Math.random() * 1e6) : 0 };
+  // A little beside the pointer will do when it does not fit right under it.
+  const near = line ? [[0, 0]] : Array.from({ length: 49 }, (_, n) => [n % 7 - 3, Math.floor(n / 7) - 3]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  const spot = near.map(([i, j]) => [x - (w >> 1) + i, y - (h >> 1) + j]).find(([a, b]) => canBuild(town, a, b, kind, turn) && !onMe(a, b, w, h));
+  const squares = line && on && last ? build(town, ...last, kind, { ...how, to: [x, y] }) : spot ? build(town, ...spot, kind, how) : [];
+  if (line) for (const [i, j] of squares) if (onMe(i, j, 1, 1)) destroy(town, i, j, 'bulldoze'); // a drawn line leaves a gap there
+  if (line) last = [x, y];
+  info.textContent = !squares.length ? `No room for a ${name} here. It needs ${w} × ${h} level squares${BUILDABLE[kind].some(row => row.includes('D')) ? ' and a way to its door' : ''}.`
+    : line ? `Shift-click draws ${kind === 'sandbags' ? 'sandbags' : 'a ' + name} from here to there.` : `${name[0].toUpperCase() + name.slice(1)}, facing ${facing()}. Press R to turn the next one.`;
+  return squares;
+}
+turnIt.onclick = () => { turn = (turn + 1) % 4; info.textContent = `The next one faces ${facing()}.`; };
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !buildBox.hidden && !e.ctrlKey && !e.metaKey && !/^(INPUT|SELECT)$/.test(e.target.tagName)) turnIt.onclick(); });
+hit.onchange = () => { buildBox.hidden = !(hit.value in BUILDABLE); last = null; hit.blur(); };
+const strike = (x, y, on) => {
+  if (hitBox.hidden) return;
+  const placing = hit.value in BUILDABLE, squares = placing ? place(x, y, on) : destroy(town, x, y, hit.value);
   if (!squares.length) return;
-  info.textContent = mapCount();
+  if (!placing) info.textContent = mapCount();
   const flat = view.value !== '3d';
-  if (built?.town === town) world.redraw(squares, !flat && !reducedMotion.matches); // also while the flat map is on, or 3D would still show it standing
+  if (built?.town === town) world.redraw(squares, !placing && !flat && !reducedMotion.matches); // also while the flat map is on, or 3D would still show it standing
   if (flat) draw2d();
 };
 map.onclick = e => {
   const r = map.getBoundingClientRect();
-  if (hit.value) strike(Math.floor((e.clientX - r.left) / r.width * town.width), Math.floor((e.clientY - r.top) / r.height * town.height));
+  if (hit.value) strike(Math.floor((e.clientX - r.left) / r.width * town.width), Math.floor((e.clientY - r.top) / r.height * town.height), e.shiftKey);
 };
 let press = [0, 0];
 view3d.addEventListener('pointerdown', e => { press = [e.clientX, e.clientY]; }, true);
@@ -458,7 +503,7 @@ view3d.addEventListener('click', e => {
   const r = e.target.getBoundingClientRect(), ray = new world.THREE.Raycaster();
   ray.setFromCamera(new world.THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), world.camera);
   const [first] = ray.intersectObjects(world.group.children.filter(o => o.isMesh && o.visible && !o.userData.full && !o.material.transparent), false); // not grass, smoke or signs
-  if (first) strike(...['x', 'z'].map(axis => Math.floor(first.point[axis] + ray.ray.direction[axis] * 0.1)));
+  if (first) strike(...['x', 'z'].map(axis => Math.floor(first.point[axis] + ray.ray.direction[axis] * 0.1)), e.shiftKey);
 });
 save.onclick = () => {
   const a = document.createElement('a');
@@ -475,7 +520,7 @@ if (new URLSearchParams(location.search).get('neighborhoods') === '0') hoods.che
 const wanted = new URLSearchParams(location.search).get('civic');
 if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.checked = wanted.split(',').includes(c.value)); }
 for (const [k, v] of new URLSearchParams(location.search)) {
-  const el = { condition, setting, terrain, hills, water, flooding, size, era, density, type, seed, view, light, quality, plants, vehicles, players, hit, grid: gridKind }[k];
+  const el = { condition, setting, terrain, hills, bases, team, look, water, flooding, size, era, density, type, seed, view, light, quality, plants, vehicles, players, hit, grid: gridKind }[k];
   if (el && (!el.options || [...el.options].some(o => o.value === v))) el.value = v; // an unknown choice keeps the default
   if (k === 'overlay' && v === 'noir') overlay.value = v;
   if (k === 'palette' && [...palette.options].some(o => o.value === v)) palette.value = v;
@@ -488,6 +533,7 @@ for (const [k, v] of new URLSearchParams(location.search)) {
   if (k === 'wonky') exaggerate.checked = v === '1';
 }
 updateOverlay();
+hit.onchange();
 rebuild();
 </script>
 </html>

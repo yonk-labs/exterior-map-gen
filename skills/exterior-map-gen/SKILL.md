@@ -28,6 +28,7 @@ The same options give the same map, so save the options, not the tiles. **Export
 | `warehouses` | `true` to open industrial production halls and large warehouses, off by default. Use `warehouses=1` in a link |
 | `terrain` | `woodland desert jungle` (camp, base, battlefield, harbor, industrial and openland, which also has `alien`) |
 | `hills` | `plateaus rolling hilly` (openland) |
+| `bases` | `normal large`: room to build around each start (openland) |
 | `flooding` | `dry mixed wet` (battlefield trench water) |
 | `water` | `none river canals lake coast` |
 | `size`, `density`, `condition` | `small standard large huge` (openland also `giant vast`), `low medium high`, `intact wartorn` |
@@ -35,7 +36,9 @@ The same options give the same map, so save the options, not the tiles. **Export
 Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=1&players=8&quality=low&grid=hex`.
 `wonky=1` is the exaggerated cartoon buildings; it changes only the 3D drawing.
 
-To blow up or bulldoze anything: `destroy(town, x, y, 'blast' | 'bulldoze')` returns the changed squares. To place a building: `canBuild(town, x, y, w, h)`. See "Destroying things" in `docs/MAP-FORMAT.md`. In 3D, `await world.redraw(squares)` redraws only the blocks that were hit, on every map; `world.redraw(squares, true)` also shows them falling apart. On the page, `hit=blast` or `hit=bulldoze` does it with a click.
+To blow up or bulldoze anything: `destroy(town, x, y, 'blast' | 'bulldoze')` returns the changed squares. See "Destroying things" in `docs/MAP-FORMAT.md`. In 3D, `await world.redraw(squares)` redraws only the blocks that were hit, on every map; `world.redraw(squares, true)` also shows them falling apart. On the page, `hit=blast` or `hit=bulldoze` does it with a click.
+
+To place a building: `canBuild(town, x, y, kind, turn)`, then `build(town, x, y, kind, { turn, team, seed, style, stage })` and `world.redraw(squares)`. Kinds: `barracks tent command motorpool factory refinery lab power turret tower keep gate wall fence sandbags` (`tower` has cannons, `keep` is a castle; `style: 'old'` makes both stone in any era). `update(town, x, y, { stage, team, open })` changes one. See "Placing buildings" in `docs/MAP-FORMAT.md`.
 
 ## Change it
 
@@ -50,6 +53,7 @@ To blow up or bulldoze anything: `destroy(town, x, y, 'blast' | 'bulldoze')` ret
 | Harbor | `harborMap()` in `public/town.js` and `public/harbor.js` |
 | Forest and Jungle | `wildernessMap()` in `public/town.js` with `public/wilderness.js` |
 | Open land | `openMap()` in `public/town.js` with `public/openland.js` |
+| Buildings a game places | `BUILDABLE` and `build()` in `public/town.js`, `KINDS` in `public/buildings.js`, preview in `public/buildings.html` |
 | Open battlefield | `battlefieldMap()` and `groundHeight()` in `public/town.js` with `public/battlefield.js` |
 | Military compounds | `militaryMap()` in `public/town.js` with `public/military.js` and `public/terrain.js` |
 | Alley props | `public/alley.js` |

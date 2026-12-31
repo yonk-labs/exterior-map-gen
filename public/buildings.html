@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buildings for a map</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #1d1f1a; color: #eee; font: 15px system-ui; }
+  nav { padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  select, input, button { font: inherit; padding: 3px 6px; }
+  input[type=number] { width: 70px; }
+  #view3d { flex: 1; min-height: 0; position: relative; }
+  #view3d canvas { display: block; }
+  a { color: #ffdc8a; }
+</style>
+<nav>
+  <label>Building <select id="kind"></select></label>
+  <label>Style <select id="style"></select></label>
+  <label>Drawn as <select id="era"><option value="modern">Realistic</option><option value="comic">Comic</option><option value="toon">Toon</option><option value="cel">Cel</option></select></label>
+  <label>Faces <select id="turn"><option value="0">South</option><option value="1">West</option><option value="2">North</option><option value="3">East</option></select></label>
+  <label>Team <select id="team"><option value="">None</option></select></label>
+  <label>Seed <input id="seed" type="number" min="0" value="0" title="0 is the standard building, any other number a variation"></label>
+  <label>State <select id="state"><option value="1">Finished</option><option value="0">Marked out</option><option value="0.35">Being built</option><option value="0.7">Nearly done</option><option value="open">Gate open</option><option value="wreck">Wreck</option></select></label>
+  <label>Light <select id="light"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
+  <label>Quality <select id="quality"><option value="medium">Medium</option><option value="high">High</option><option value="low">Low</option></select></label>
+  <button id="blast">Blow it up</button>
+  <span id="info" role="status"></span>
+  <a href="./?setting=openland&view=3d&hit=barracks">Place them on a map</a>
+</nav>
+<div id="view3d" aria-label="The buildings in 3D. Drag to orbit, right-drag to pan, scroll to zoom."></div>
+<script type="importmap">
+{"imports":{ "three":"./vendor/three/three.module.min.js", "three/addons/":"./vendor/three/addons/" }}
+</script>
+<script src="town.js"></script>
+<script src="templates.js"></script>
+<script src="scenery.js"></script>
+<script src="civic.js"></script>
+<script src="shopart.js"></script>
+<script src="elm.js"></script>
+<script src="terrain.js"></script>
+<script src="industrial.js"></script>
+<script src="factory.js"></script>
+<script src="harbor.js"></script>
+<script src="military.js"></script>
+<script src="battlefield.js"></script>
+<script src="wilderness.js"></script>
+<script src="openland.js"></script>
+<script src="buildings.js"></script>
+<script src="sports.js"></script>
+<script src="outdoor.js"></script>
+<script src="mainstreet.js"></script>
+<script src="grid.js"></script>
+<script src="noir.js"></script>
+<script src="ink.js"></script>
+<script src="alley.js"></script>
+<script src="wonky.js"></script>
+<script src="storm.js"></script>
+<script src="view3d.js"></script>
+<script>
+const el = id => document.getElementById(id), title = s => s[0].toUpperCase() + s.slice(1);
+kind.append(new Option('All of them', ''), ...Object.keys(BUILDABLE).map(k => new Option(title(buildings.title(k)), k)));
+style.append(...STYLES.map(s => new Option(title(s), s))); style.value = 'modern';
+team.append(...PLAYER_COLOURS.map((_, i) => new Option(`Player ${i + 1}`, i))); team.value = '1';
+for (const [k, v] of new URLSearchParams(location.search)) { const e = document.querySelector(`nav [id="${CSS.escape(k)}"]`); if (e && (!e.options || [...e.options].some(o => o.value === v))) e.value = v; }
+
+let town, shown = 0, framed;
+// An empty, level lot with the chosen building in the middle, or all of them in rows.
+async function show() {
+  const id = ++shown;
+  town = generate({ setting: 'openland', size: 'small', era: era.value, seed: 1, trees: 'low' });
+  town.tiles = town.tiles.map(r => r.map(() => T.GRASS));
+  town.openland.heights = town.openland.heights.map(r => r.map(() => 0));
+  const how = { turn: +turn.value, team: team.value === '' ? null : +team.value, seed: +seed.value, style: style.value, stage: +state.value >= 0 ? +state.value : 1 };
+  const place = (k, x, y) => {
+    if (['wall', 'fence', 'sandbags'].includes(k)) { build(town, x, y, k, { ...how, to: [x + 4, y] }); build(town, x + 4, y + 1, k, { ...how, to: [x + 4, y + 2] }); }
+    else build(town, x, y, k, how);
+    if (state.value === 'open') update(town, x, y, { open: true });
+  };
+  const X = town.width >> 1, Y = town.height >> 1;
+  const tall = buildings.high[kind.value] || 0;
+  let far = 1;
+  if (kind.value) {
+    const [w, h] = kind.value in LINES ? [5, 3] : buildSize(kind.value, how.turn);
+    place(kind.value, X - (w >> 1), Y - (h >> 1)); far = Math.max(w, h, 4, tall * 2 + 1) * 1.5;
+  } else {
+    const rows = how.turn % 2 ? [['barracks', 'tent', 'command', 'motorpool'], ['factory', 'refinery', 'lab', 'power'], ['keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags']] : [['barracks', 'tent', 'command', 'motorpool'], ['factory', 'refinery', 'lab'], ['power', 'keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags']];
+    const size = k => k in LINES ? [5, 3] : buildSize(k, how.turn);
+    let y = Y - 18;
+    for (const row of rows) {
+      let x = Math.round(X - row.reduce((n, k) => n + size(k)[0] + 2, -2) / 2);
+      for (const k of row) { place(k, x, y); x += size(k)[0] + 2; }
+      y += Math.max(...row.map(k => size(k)[1])) + 2;
+    }
+    far = 36;
+  }
+  if (state.value === 'wreck') for (const b of [...town.placed]) destroy(town, b.x, b.y, 'blast');
+  info.textContent = town.placed.length ? kind.value ? `${town.placed[0].w} × ${town.placed[0].h} squares` : '' : 'No room for it';
+  await show3d(view3d, town, true, light.value, quality.value, 'simple');
+  if (id !== shown) return;
+  if (framed !== kind.value) { // the camera moves only when another building is chosen
+    framed = kind.value;
+    world.camera.position.set(X + far * .35, far * .75, Y + far * .95); world.controls.target.set(X, kind.value ? Math.max(1, tall * .5) : 0, Y); world.controls.update();
+  }
+  window.ready = id;
+}
+for (const e of document.querySelectorAll('nav select, nav input')) e.onchange = show;
+blast.onclick = () => { const all = [...town.placed].flatMap(b => b.ruined ? [] : destroy(town, b.x, b.y, 'blast')); if (all.length) world.redraw(all, !matchMedia('(prefers-reduced-motion: reduce)').matches); };
+show();
+</script>
+</html>

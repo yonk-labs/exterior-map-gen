@@ -1,4 +1,4 @@
-"""Destroys things in the 3D view and checks that world.redraw() leaves exactly what drawing the whole map again gives.
+"""Places and destroys things in the 3D view and checks that world.redraw() leaves exactly what drawing the whole map again gives.
 
     python3 -m http.server 8077 --directory public &
     python3 tools/check_redraw.py [http://localhost:8077] [0/4 for the first of four parts] [1-8 for the seeds]
@@ -37,20 +37,26 @@ CHECK = '''async ([opts, view, how]) => {
   const differ = (a, b) => Object.keys({ ...a, ...b }).filter(k => String(a[k]) !== String(b[k])).map(k => `${k}: ${a[k]} is now ${b[k]}`);
   town = generate(opts); await draw();
   if (!world.redraw) return { bad: ['no redraw here'] };
-  const camera = world.camera.matrixWorld.elements.join(), bad = [], dice = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(opts.seed + 11);
-  let hits = 0, fast = 0, slow = 0, parts = 0;
+  const aim = () => [...world.camera.position, ...world.camera.quaternion].map(v => v.toFixed(6)).join(), camera = aim(), // its matrix is only up to date after a frame
+     bad = [], dice = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(opts.seed + 11);
+  let hits = 0, put = 0, fast = 0, slow = 0, parts = 0;
   for (let round = 0; round < 3; round++) {
     const squares = [], first = town.tiles.flatMap((r, y) => r.map((t, x) => [x, y, t])).find(([, , t]) => t === T.FIELD);
     for (let n = 0; n < 5; n++) { // half of them at buildings, the rest anywhere, some on the seams between blocks
-      const b = town.buildings[Math.floor(dice() * town.buildings.length)], seam = dice() < .3;
+      const all = [...town.buildings, ...(town.placed || [])], b = all[Math.floor(dice() * all.length)], seam = dice() < .3;
       const x = b && dice() < .5 ? b.x + 1 : seam ? 24 * (1 + Math.floor(dice() * (town.width / 24 - 1))) - (dice() < .5) : Math.floor(dice() * town.width), y = b && dice() < .5 ? b.y + 1 : Math.floor(dice() * town.height);
       squares.push([x, y]);
     }
     if (first) squares.push(first.slice(0, 2)); // the corner that decides what grows in the field
-    const hit = squares.map(([x, y]) => town.buildings.find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) || { x, y, w: 1, h: 1 });
+    const sites = Array.from({ length: 60 }, () => { const kinds = Object.keys(BUILDABLE), kind = kinds[Math.floor(dice() * kinds.length)], turn = Math.floor(dice() * 4), [w, h] = buildSize(kind, turn); return { x: Math.floor(dice() * town.width), y: Math.floor(dice() * town.height), w: w + 2, h: h + 2, kind, turn }; });
+    const hit = squares.map(([x, y]) => [...town.buildings, ...(town.placed || [])].find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) || { x, y, w: 1, h: 1 }).concat(sites);
     const was = seen(hit), stood = cars();
     squares.splice(0, 9, ...squares.flatMap(([x, y]) => destroy(town, x, y, how)));
     hits += squares.length;
+    for (const { x, y, kind, turn } of sites) { // and new buildings, some of them where one just came down
+      const added = build(town, x, y, kind, { turn, team: put % 8, seed: put % 3, stage: put % 4 ? 1 : .5, to: kind in LINES ? [x + 2, y + 2] : undefined });
+      if (added.length) { put++; squares.push(...added); if (kind === 'gate' && put % 2) update(town, x, y, { open: true }); }
+    }
     const before = new Set(world.group.children); let t = performance.now();
     await world.redraw(squares, true); fast += performance.now() - t; parts += world.group.children.filter(o => !before.has(o)).length;
     const redrawn = seen(), bodies = JSON.stringify([...town.bodies].sort());
@@ -60,14 +66,14 @@ CHECK = '''async ([opts, view, how]) => {
     const now = cars(), turned = [...stood].filter(([at, how]) => now.has(at) && now.get(at) !== how);
     if (turned.length) lines.push('a car turned at ' + turned[0][0]);
     if (JSON.stringify([...town.bodies].sort()) !== bodies) lines.push('vehicles to walk into differ');
-    if (world.camera.matrixWorld.elements.join() !== camera) lines.push('the camera moved');
+    if (aim() !== camera) lines.push('the camera moved');
     if (lines.length) { bad.push(...lines.slice(0, 4), `round ${round}`); break; }
   }
   // The whole map was drawn again, so nothing may still be falling a moment later.
   for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame);
   const left = world.scene.children.filter(o => o.isGroup && o !== world.group).length;
   if (left) bad.push(left + ' heaps of falling pieces left behind');
-  return { bad, hits, fast: fast / 3, slow: slow / 3 };
+  return { bad, hits, put, fast: fast / 3, slow: slow / 3 };
 }'''
 
 SETTINGS = ['town', 'rural', 'downtown', 'city', 'street', 'alley', 'harbor', 'industrial', 'camp', 'base', 'battlefield', 'forest', 'jungle', 'openland']
@@ -86,7 +92,7 @@ def main():
     url = next((a for a in sys.argv[1:] if '://' in a), 'http://localhost:8077')
     part, parts = map(int, next((a for a in sys.argv[1:] if '/' in a and '://' not in a), '0/1').split('/'))
     seeds = map(int, next((a for a in sys.argv[1:] if '-' in a and '://' not in a), '1-8').split('-'))
-    failed = done = hits = fast = slow = 0
+    failed = done = hits = put = fast = slow = 0
     with sync_playwright() as p:
         page = p.chromium.launch(args=['--enable-gpu', '--use-angle=gl-egl', '--ignore-gpu-blocklist']).new_page()
         page.goto(url + '/?view=3d&quality=medium&size=small')
@@ -102,9 +108,9 @@ def main():
                 failed += 1
                 print('FAIL', opts['setting'], opts['era'], 'seed', opts['seed'], opts['condition'], how, 'roofs, bendy:', view, r['bad'], flush=True)
             else:
-                hits, fast, slow = hits + r['hits'], fast + r['fast'], slow + r['slow']
+                hits, put, fast, slow = hits + r['hits'], put + r['put'], fast + r['fast'], slow + r['slow']
     good = max(1, done - failed)
-    print(f'{done} maps, {failed} wrong, {hits} squares destroyed; five blasts at once: {fast / good:.0f} ms, the whole map: {slow / good:.0f} ms')
+    print(f'{done} maps, {failed} wrong, {hits} squares destroyed, {put} buildings placed; one round at once: {fast / good:.0f} ms, the whole map: {slow / good:.0f} ms')
     sys.exit(failed > 0)
 
 

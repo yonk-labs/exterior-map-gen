@@ -9,6 +9,7 @@ const town = generate({ seed: 7, era: 'victorian', setting: 'town', civic: 'auto
 
 `generate` options and defaults: `seed` 7, `era` `'medieval'`, `density` `'medium'`, `type` `'village'`, `setting` `'town'`, `water` `'none'`,
 `size` `'standard'`, `condition` `'intact'`, `civic` `[]`, `neighborhoods` `true`, `vehicles` `1` (share of cover to keep, 0 to 1), `warehouses` `false`,
+`bases` `'normal'` (`'large'` clears and levels more ground around each start on open land),
 `stations` `'grass'` (where police cars and fire engines may wait: only beside grass, or with `'kerb'` also at a paved kerb, and never two corner to corner).
 Note that `civic` is empty by default here, while the web page defaults to `'auto'`. The page also always passes `stations: 'kerb'`, so pass it too if you want the page's map. The result then has `stations: 'kerb'`, except in the settings without police or fire stations (`harbor`, `industrial`, `factory`, `camp`, `base`, `battlefield`, `forest`, `jungle` and `openland`), where the option changes nothing.
 
@@ -35,6 +36,8 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `terrain` | Military, battlefield, wilderness, harbor and industrial maps and open land. One of `woodland` (default), `desert`, `jungle`, and `alien` on open land |
 | `hills` | Open land only: `plateaus` (default), `rolling` or `hilly` |
 | `openland` | Ground elevations and water depths for `setting: 'openland'`, described below |
+| `bases` | `'large'` when open land was made with that option, otherwise not there |
+| `placed`, `pads` | What a game has built and the floor level under it. Not there until something is built. See [Placing buildings](#placing-buildings) |
 | `wilderness` | Terrain elevations and outcrops for Forest and Jungle |
 | `battlefield` | Ground and trench elevations for `setting: 'battlefield'` |
 | `military` | Compound data for `setting: 'camp'` or `setting: 'base'`, described below |
@@ -102,9 +105,9 @@ All three huts and two caves have open DOOR tiles. The `kind` field is `hut` or 
 | WATER, FORD | Deep water, and shallow water you can walk through |
 | `openland.heights` | `heights[row][column]` at the tile corners, so one row and one column more than `tiles`. The water's surface is at -0.1. Plateau levels are 2 apart |
 | `openland.wet` | `wet[y * width + x]`, the depth of the water, 0 on land |
-| `players` | 8 starts, 4 on `small`. Each is flat and clear, has at least 10 trees and 5 rocks within 10 tiles, and can reach all the others on foot |
+| `players` | 8 starts, 4 on `small`. Each is flat and clear, has at least 10 trees and 5 rocks within 10 tiles, and can reach all the others on foot. With `bases: 'large'` the clear ground reaches 9 tiles instead of 4, a little less where water takes the room, the trees and rocks lie within 15 tiles, and starts are at least 18 tiles apart. There are then 2 on `small`, up to 4 on `standard` and up to 8 on the rest |
 
-`canBuild(town, x, y, w = 1, h = 1)` is true if a building `w` by `h` tiles with its top left corner there stands on open and nearly level ground. `groundHeight(town, x, y)` gives the height at any point.
+`canBuild(town, x, y, w = 1, h = 1)` is true if a building `w` by `h` tiles with its top left corner there stands on open and nearly level ground. `canBuild(town, x, y, 'barracks', turn)` asks it for a [building](#placing-buildings) by name. `groundHeight(town, x, y)` gives the height at any point.
 
 ## Open battlefield
 
@@ -212,6 +215,49 @@ Whatever stands on that tile goes, on any kind of map, and the function returns 
 
 To show it in 3D, call `await world.redraw(squares)`: it draws only the [blocks](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) that were hit and leaves the camera alone. With `world.redraw(squares, true)` the building also comes down in pieces. After loading a save, call `show3d` first and then repeat the damage.
 
+## Placing buildings
+
+```js
+if (canBuild(town, x, y, 'barracks', turn)) {
+  const squares = build(town, x, y, 'barracks', { turn, team: 1 });
+  await world.redraw(squares);
+}
+```
+
+`x, y` is the top left tile. `build` works on GRASS on every kind of map and returns the `[x, y]` tiles it took, or `[]` if it does not fit. Movement, sight and `canBuild` follow at once.
+
+| Kind | Tiles, facing south | Notes |
+|---|---|---|
+| `barracks` | 7 x 4 | |
+| `tent` | 3 x 4 | |
+| `command` | 6 x 5 | |
+| `motorpool` | 8 x 8 | A yard with two trucks. One can walk around in it |
+| `factory` | 8 x 6 | |
+| `refinery` | 9 x 7 | One can walk between the tanks |
+| `lab`, `power` | 6 x 6, 7 x 6 | |
+| `turret` | 2 x 2 | A gun, or a cannon in the `old` style |
+| `tower` | 3 x 3 | A round tower with cannons to the front and both sides |
+| `keep` | 7 x 7 | A castle with cannons on its roof. The tallest of them, about three times a barracks |
+| `gate` | 4 x 1 | Opens in the middle |
+| `wall`, `fence`, `sandbags` | 1 x 1 | Join the ones beside them. They stand on slopes too. Sandbags give COVER |
+
+`buildSize(kind, turn)` gives `[w, h]`, and `BUILDABLE` lists the kinds.
+
+| Option of `build` | Meaning |
+|---|---|
+| `turn` | Which way the front faces: 0 south, 1 west, 2 north, 3 east |
+| `team` | 0 to 15, a color. `null` for none |
+| `seed` | 0 is the standard model. Any other number is a variation, always the same one for the same number |
+| `style` | `old`, `modern` or `future`. Follows the era if left out |
+| `stage` | 0 to 1, how much of it is finished. 1 if left out |
+| `to` | `[x, y]`, for `wall`, `fence` and `sandbags`: a line to there. Squares that are taken are skipped |
+
+- `update(town, x, y, { stage, team, open })` changes the building on that tile and returns its tiles for `world.redraw`. Use `stage` while it is being built, `team` when it is captured and `open` for a gate.
+- `destroy(town, x, y, 'blast')` leaves a wreck, `'bulldoze'` takes the building or its wreck away and brings the old ground back.
+- `town.placed` lists what stands there: `{ kind, x, y, w, h, turn, style, seed, team, stage, door, exit, open, ruined }`. `exit` is the tile in front of the door, where units can come out. Nothing can be built on it while the building stands. Units are up to your game, so check that none stands on the tiles first.
+- A building half finished blocks the same tiles as a whole one.
+- **Saving:** save the calls to `build`, `update` and `destroy` in order, next to the seed. After loading, call `show3d` first, repeat them, and pass all their tiles to one `redraw`.
+
 ## Player starts
 
-`players` is a list of 16 `[x, y]` tiles (8 or 4 on open land), player 1 first. Each is open ground reachable from the rest of the map, and each is placed as far as possible from those before it, so for an N-player game use the first N. `spawns.A` and `spawns.B` are still there for two-team games.
+`players` is a list of 16 `[x, y]` tiles (8 or 4 on open land, 2 to 8 there with `bases: 'large'`), player 1 first. Each is open ground reachable from the rest of the map, and each is placed as far as possible from those before it, so for an N-player game use the first N. `spawns.A` and `spawns.B` are still there for two-team games.

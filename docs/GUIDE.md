@@ -149,6 +149,32 @@ Set **Click** to **Blows up** or **Bulldozes**, then click a building, a tree, a
 - The damage is not part of the seed. Any change to the map's settings, or a new seed, builds the map whole again. **Export JSON** saves it as you see it.
 - If your system asks for reduced motion, the pieces are left out and only the result is shown.
 
+## Building your own base
+
+Set **Click** to one of the **Builds** entries and click the ground. It works in Map, Tactical and 3D, also while you walk, on every map with open grass. [Start with a barracks](http://localhost:8077/?setting=openland&bases=large&view=3d&hit=barracks).
+
+![A walled base with a lab, command post, power plant, refinery, factory, motor pool, barracks, tents, turrets and a gate](images/own-base.jpg)
+
+| Group | What you can build |
+|---|---|
+| Base | Barracks, tent, command post, motor pool |
+| Industry | Factory, refinery, science lab, power plant |
+| Defenses | Turret, wall, gate, fence, sandbags |
+| Castle | Castle keep, cannon tower. With **Style** on **Old**, walls and gates are of the same stone |
+
+![A stone castle: a keep with round corner towers, walls, a gate and four cannon towers](images/castle.jpg)
+
+- **R** or **Turn** turns the next one. **Team** sets its color. With **Each one different** off you get the standard model every time.
+- If it does not fit under the pointer it goes to the nearest spot within three squares. It needs level, empty ground and a way to its door.
+- **Walls, fences and sandbags:** click where the line starts, then Shift-click where it ends. They join up by themselves. With **gate** chosen, click a gate to open or close it.
+- The look follows the **Era**. **Style** sets it yourself: **Old** is brick, timber and stone, so you can put a castle on a modern or an alien map.
+- On open land, set **Start areas** to **Large** for more level room around each start. About eight of twelve buildings then fit near a start, and about four without it. There are 2 starts on Small, up to 4 on Standard and up to 8 on the larger sizes.
+- To remove one, set **Click** to **Bulldozes**. **Blows up** leaves a wreck.
+
+The [building preview](http://localhost:8077/buildings.html) shows one building at a time in every style, color, direction and stage.
+
+**In your own game** the calls are `canBuild`, `build` and `update`. See [Placing buildings](MAP-FORMAT.md#placing-buildings).
+
 ## Open battlefield
 
 [Walk onto the battlefield](http://localhost:8077/?setting=battlefield&view=3d&walk=1) or choose **Open battlefield** under **Setting**. Pick Woodland, Desert or Jungle. Increasing **Damage** adds more ruins and shell holes. Each side has one to three pillboxes and one to three towers, set by the seed. Both sides get the same number, and larger maps have more: one or two of each on Small, one to three on Standard, two or three on Large and Huge.
@@ -302,7 +328,10 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `condition` | `intact wartorn` |
 | `seed` | a number |
 | `view` | `map tactical 3d` |
-| `hit` | `blast bulldoze`: what a click does |
+| `bases` | `normal large`: room around each start (open land only) |
+| `hit` | What a click does: `blast bulldoze`, or build one of `barracks tent command motorpool factory refinery lab power turret tower keep gate wall fence sandbags` |
+| `look` | `old modern future`: the style of what you build. Follows the era if left out |
+| `team` | `0` to `15`: the team you build for |
 | `overlay` | `off noir` |
 | `palette` | `classic steel neon pulp custom` |
 | `accent` | Six hex digits for the custom ink, for example `9a70ff` |

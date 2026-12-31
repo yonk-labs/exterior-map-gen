@@ -21,6 +21,8 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/battlefield.js` | Contours, trenches, water, towers, sandbags, pillboxes and ruins |
 | `public/wilderness.js` | Trees, rock outcrops, open huts and caves on the shared terrain mesh |
 | `public/openland.js` | Open land: colors of each landscape, its map, and its ground, cliffs, water, alien plants and planet in 3D |
+| `public/buildings.js` | Buildings a game places: how each kind looks in three styles, half finished and wrecked, and on the 2D map |
+| `public/buildings.html` | Preview of one such building, for work on `buildings.js` |
 | `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |
 | `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
 | `public/elm.js` | Elm Street cottage palettes, porches and picket fences |
@@ -133,7 +135,22 @@ They are optional. A game that destroys nothing can pass `false` as the last arg
 - `if (k.part(x, y)) ...` before drawing what stands at `x, y`. It is `false` when that block is not wanted now.
 - `if (k.part()) ...` for what `destroy` cannot touch. It is drawn once, with the whole map.
 - Take random numbers from `rng(x, y)`, which starts again at each tile. If one stream runs over many things, call `back(key)` before each of them, as `field` in `scenery.js` does. Without it, destroying one thing changes all that come after it.
-- Then run `tools/check_redraw.py`. It destroys things on 112 maps and compares every triangle after `redraw` with a complete new drawing. It also checks that the falling pieces are cleared away.
+- Then run `tools/check_redraw.py`. It places and destroys things on 112 maps and compares every triangle after `redraw` with a complete new drawing. It also checks that the falling pieces are cleared away.
+
+### Buildings a game places
+
+`build()` in `town.js` holds the data, `public/buildings.js` the drawing. The [format](MAP-FORMAT.md#placing-buildings) describes the calls.
+
+- Placed buildings are in `town.placed` and not in `town.buildings`, so they never change how the houses of a map look.
+- `drawMap` first draws the map as if nothing stood there, then each building on top. Only `build` levels ground: `town.pads` holds the floor height of its tiles, and `groundHeight` reads it.
+- Placing one redraws its block like a blast does: usually 5 to 15 ms at Medium, on a Vast map as well. The first few on a map can take up to 0.2 s, while their textures load.
+
+To add a kind:
+
+1. Add its plan to `BUILDABLE` in `town.js`: `#` is solid, `.` can be walked on, `D` is the door and the last row is the front.
+2. Add a function with the same name to `KINDS` in `buildings.js`. It draws the building facing south. Turning, slopes, the building site and the wreck come by themselves.
+3. If its name is more than one word, add it to `NAMES` in `buildings.js`. The menus on both pages fill themselves.
+4. Look at it in `buildings.html` and run `node test.js`. The test draws every kind in every style and direction. It fails if something sticks out of its tiles or stands in the way on a tile that can be walked on.
 
 ### How `destroy` keeps the map in order
 

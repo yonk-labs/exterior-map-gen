@@ -240,7 +240,7 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
       if (h - Math.floor(h) < lit) mat = 'lamp';
     }
     const corners = [a, b, c].map((p, n) => [p, rgb(Array.isArray(tint) ? tint[n] : tint)]);
-    api.warp ? bend(mat, corners) : emit(mat, corners);
+    api.warp && !api.warp.rigid ? bend(mat, corners) : emit(mat, corners, api.warp); // rigid: it only turns and lifts
   }
   // Cut an edge only where the bend moves its middle off the straight line. It asks about the edge alone, so two triangles
   // that share one cut it the same way and leave no gap.
@@ -852,6 +852,8 @@ function blocksNear(town, squares) {
 // Draws the map, or with k.only just those blocks of it. `memory` is what was worked out the first time and must not change when
 // something is destroyed.
 function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBodies, signs, memory }) {
+  const full = town;
+  if (town.placed) town = buildings.bare(town); // what a game placed is drawn at the end, on the map without it
   const { THREE } = world, { fort, port, works, hall, battle, woods, open, land, era, war, main, noise, rng, terrain } = facts(town);
   const t = TEMPLATES[town.era] || TEMPLATES[era], at = (x, y) => town.tiles[y]?.[x];
   const grassEra = town.terrain === 'desert' ? 'west' : town.terrain === 'jungle' ? 'modern'
@@ -882,12 +884,13 @@ function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBo
       for (const z of [0,town.height]) k.box('dirt','#7a6248',town.width/2,-1.5,z,town.width,1.5,.01);
     }
     if (!hall && !open) k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
-    starts.forEach(([x, y], i) => { // a pad and a post in the player's colour
-      const h = groundHeight(town,x+.5,y+.5);
-      k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.01, y + 0.5, 0.85, 0.07, 0.85);
-      k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.05, y + 0.5, 0.08, 2.4, 0.08);
-    });
   }
+  starts.forEach(([x, y], i) => { // a pad and a post in the player's colour, until something is built there
+    if (!k.part(x, y) || (town.placed && placedAt(town, x, y))) return;
+    const h = groundHeight(town,x+.5,y+.5);
+    k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.01, y + 0.5, 0.85, 0.07, 0.85);
+    k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.05, y + 0.5, 0.08, 2.4, 0.08);
+  });
   if (works) industry.fittings(k,geo,town,roofsOn);
   if (woods) wilderness.draw(k,town,roofsOn,rng);
   for (const tower of battle?.towers || []) if (k.part(tower.x, tower.y)) battlefield.tower(k,tower);
@@ -992,7 +995,7 @@ function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBo
       const p = land ? terrainCorners(town,x,y) : [[x,0,y],[x,0,y+1],[x+1,0,y+1],[x+1,0,y]];
       k.tri(mat, [c[0], c[1], c[2]], p[0],p[1],p[2]);
       k.tri(mat, [c[0], c[2], c[3]], p[0],p[2],p[3]);
-      if (surface === T.GRASS && tile !== T.CRATER && tile !== T.TREE && tile !== T.RAMPART && !town.parks?.some(p => x >= p.x && x < p.x+p.w && y >= p.y && y < p.y+p.h)) tufts(k, grassEra, rng(x, y), x, y);
+      if (surface === T.GRASS && !(town.pads && `${x},${y}` in town.pads) && tile !== T.CRATER && tile !== T.TREE && tile !== T.RAMPART && !town.parks?.some(p => x >= p.x && x < p.x+p.w && y >= p.y && y < p.y+p.h)) tufts(k, grassEra, rng(x, y), x, y);
     }
     if (woods) return;
     // Banks under anything bordering water.
@@ -1115,6 +1118,7 @@ function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBo
     k.warp = null;
   });
   if (town.setting === 'alley') alley.dress(k, geo, town, era, stream(3, 7), roofsOn, t.floor, bendy, [...outdoors, ...town.buildings.filter(b => b.gone)]);
+  for (const b of full.placed || []) if (k.part(b.x, b.y)) buildings.draw(k, geo, full, b);
 }
 
 async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0, bendy = false, blocks = true) {

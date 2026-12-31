@@ -21,6 +21,7 @@ node test.js                                      # takes a few minutes
 - `public/battlefield.js` draws open battlefields with trench jumps, waterways, observation towers, sandbags and enterable pillboxes
 - `public/wilderness.js` draws forests and jungles with open huts, caves and rocky outcrops
 - `public/openland.js` draws open land: forest, jungle, desert or alien ground with hills, cliffs and water, and nothing built on it
+- `public/buildings.js` draws the buildings a game places with `build()`: barracks, factories, turrets, castles, walls and more. `public/buildings.html` previews them
 - `public/military.js`: military camp and base scenery, vehicles and map markers
 - `public/alley.js`: what fills an alley: cover, rubbish, fire escapes, washing lines
 - `public/ink.js` and `public/noir.js` draw Comic, Toon, Cel and the optional Noir overlay
