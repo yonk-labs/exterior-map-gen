@@ -23,16 +23,19 @@ The same options give the same map, so save the options, not the tiles. **Export
 |---|---|
 | `era` | `medieval castle japan west victorian fifties nineties modern future` |
 | drawn eras | `comic` (1970s city), `comicmedieval comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning), `mainstreet` (1950s Maple Falls) |
-| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `battlefield` (trenches, towers, sandbags, ruins and open pillboxes), `forest jungle` (trails, huts, caves and outcrops), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
+| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `battlefield` (trenches, towers, sandbags, ruins and open pillboxes), `forest jungle` (trails, huts, caves and outcrops), `openland` (blank natural map for strategy, survival and city building), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
 | `type` | `village crossroads walled` (page label: Layout) |
 | `warehouses` | `true` to open industrial production halls and large warehouses, off by default. Use `warehouses=1` in a link |
-| `terrain` | `woodland desert jungle` (camp, base, battlefield, harbor and industrial) |
+| `terrain` | `woodland desert jungle` (camp, base, battlefield, harbor, industrial and openland, which also has `alien`) |
+| `hills` | `plateaus rolling hilly` (openland) |
 | `flooding` | `dry mixed wet` (battlefield trench water) |
 | `water` | `none river canals lake coast` |
-| `size`, `density`, `condition` | `small standard large huge`, `low medium high`, `intact wartorn` |
+| `size`, `density`, `condition` | `small standard large huge` (openland also `giant vast`), `low medium high`, `intact wartorn` |
 
 Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=1&players=8&quality=low&grid=hex`.
 `wonky=1` is the exaggerated cartoon buildings; it changes only the 3D drawing.
+
+To blow up or bulldoze anything: `destroy(town, x, y, 'blast' | 'bulldoze')` returns the changed squares. To place a building: `canBuild(town, x, y, w, h)`. See "Destroying things" in `docs/MAP-FORMAT.md`. In 3D, `await world.redraw(squares)` redraws only the blocks that were hit (open land; `null` elsewhere, then call `show3d` again).
 
 ## Change it
 
@@ -46,6 +49,7 @@ Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=
 | Industrial complex and cargo yards | `industrialMap()` and `freightYard()` in `public/town.js` and `public/industrial.js` |
 | Harbor | `harborMap()` in `public/town.js` and `public/harbor.js` |
 | Forest and Jungle | `wildernessMap()` in `public/town.js` with `public/wilderness.js` |
+| Open land | `openMap()` in `public/town.js` with `public/openland.js` |
 | Open battlefield | `battlefieldMap()` and `groundHeight()` in `public/town.js` with `public/battlefield.js` |
 | Military compounds | `militaryMap()` in `public/town.js` with `public/military.js` and `public/terrain.js` |
 | Alley props | `public/alley.js` |

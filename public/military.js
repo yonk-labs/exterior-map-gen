@@ -97,7 +97,7 @@ const military = (() => {
       box('#674f36',x+.43,y,.14,1);
     }
     label(yard,yard.y+yard.h-.5,yard.name);
-    for (const b of town.buildings) {
+    for (const b of town.buildings) if (!b.gone) {
       if (!b.ruined && b.kind === 'tent') {
         box(terrain?.tents[0] || olive,b.x+.1,b.y+.1,b.w/2-.1,b.h-.2);
         box(terrain?.tents[1] || '#a49c61',b.x+b.w/2,b.y+.1,b.w/2-.1,b.h-.2);

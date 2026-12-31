@@ -6,7 +6,7 @@
   // Roofed shells block entry. Furnished halls use their walls and equipment instead.
   function solid(town, x, y, roofs) {
     if (!G.WALKABLE.has(town.tiles[y]?.[x])) return true;
-    return roofs && !town.battlefield && !town.wilderness && town.buildings.some(b => !b.ruined && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+    return roofs && !town.battlefield && !town.wilderness && !town.openland && town.buildings.some(b => !b.ruined && !b.gone && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
   }
   const blocked = (town, x, z, roofs) =>
     [-R, R].some(i => [-R, R].some(j => solid(town, Math.floor(x + i), Math.floor(z + j), roofs)));
@@ -16,7 +16,7 @@
   // The same floor tile can have a deck overhead. Only the two stair ends
   // connect levels. Test the whole footprint so rails also stop diagonal cuts.
   function nextHeight(town, at, x, z, roofs) {
-    if (town.battlefield || town.wilderness) {
+    if (town.battlefield || town.wilderness || town.openland) {
       if (blocked(town,x,z,roofs)) return null;
       const height = G.groundHeight(town,x,z);
       // Stop at the side rails even on the lowest stair.
@@ -90,6 +90,10 @@
 
   // The street tile nearest the middle, facing the longest clear view.
   function spawn(town, roofs) {
+    if (town.openland) { // the first start, looking across the map
+      const [x, y] = town.players[0];
+      return { x: x + .5, z: y + .5, yaw: Math.atan2(town.width / 2 - x, town.height / 2 - y), height: G.groundHeight(town, x + .5, y + .5) };
+    }
     if (town.wilderness) {
       const [x,y] = town.buildings[0].door, z=y+4.5;
       return {x:x+.5,z,yaw:Math.PI,pitch:.09,height:G.groundHeight(town,x+.5,z)};

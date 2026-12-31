@@ -10,7 +10,7 @@ const town = generate({ seed: 7, era: 'victorian', setting: 'town', civic: 'auto
 `generate` options and defaults: `seed` 7, `era` `'medieval'`, `density` `'medium'`, `type` `'village'`, `setting` `'town'`, `water` `'none'`,
 `size` `'standard'`, `condition` `'intact'`, `civic` `[]`, `neighborhoods` `true`, `vehicles` `1` (share of cover to keep, 0 to 1), `warehouses` `false`,
 `stations` `'grass'` (where police cars and fire engines may wait: only beside grass, or with `'kerb'` also at a paved kerb, and never two corner to corner).
-Note that `civic` is empty by default here, while the web page defaults to `'auto'`. The page also always passes `stations: 'kerb'`, so pass it too if you want the page's map. The result then has `stations: 'kerb'`, except in the settings without police or fire stations (`harbor`, `industrial`, `factory`, `camp`, `base`, `battlefield`, `forest` and `jungle`), where the option changes nothing.
+Note that `civic` is empty by default here, while the web page defaults to `'auto'`. The page also always passes `stations: 'kerb'`, so pass it too if you want the page's map. The result then has `stations: 'kerb'`, except in the settings without police or fire stations (`harbor`, `industrial`, `factory`, `camp`, `base`, `battlefield`, `forest`, `jungle` and `openland`), where the option changes nothing.
 
 `era` also takes the drawn styles `comic comicmedieval comicjapan comicfuture toon cel mainstreet`. The comic variants use the layout of their named era. `cel` copies `comic` and `toon` copies `modern`.
 
@@ -32,7 +32,9 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `harbor` | Dockyard data for `setting: 'harbor'`, described below |
 | `factory` | Hall and catwalk data for `setting: 'factory'`, described below |
 | `industrial` | Factory district data for `setting: 'industrial'`, described below |
-| `terrain` | Military, battlefield, wilderness, harbor and industrial maps. One of `woodland` (default), `desert`, `jungle` |
+| `terrain` | Military, battlefield, wilderness, harbor and industrial maps and open land. One of `woodland` (default), `desert`, `jungle`, and `alien` on open land |
+| `hills` | Open land only: `plateaus` (default), `rolling` or `hilly` |
+| `openland` | Ground elevations and water depths for `setting: 'openland'`, described below |
 | `wilderness` | Terrain elevations and outcrops for Forest and Jungle |
 | `battlefield` | Ground and trench elevations for `setting: 'battlefield'` |
 | `military` | Compound data for `setting: 'camp'` or `setting: 'base'`, described below |
@@ -87,6 +89,23 @@ Use `setting: 'forest'` or `setting: 'jungle'`. Both support `seed`, `size`, `er
 
 All three huts and two caves have open DOOR tiles. The `kind` field is `hut` or `cave`. Each cave has a second opening in `exit`, an `[x,y]` tile opposite its `door`. The `wilderness.heights` grid uses the same corner format as the battlefield. The `wilderness.outcrops` list gives each patch center and radius as `{x,y,r}`. Use the tile grid for the exact outlines.
 
+## Open land
+
+`setting: 'openland'` is a natural map with nothing built on it: `buildings` is empty. It takes `seed`, `size` (also `giant` and `vast`), `terrain` (also `alien`), `hills`, `water` (`none river lake coast`; `canals` gives a river) and `density` for the trees.
+
+| Data | Meaning |
+|---|---|
+| GRASS | Open ground of any kind, sand and alien soil included |
+| TREE | A tree, cactus, palm or giant mushroom. One tile is one object, so it can be chopped by itself |
+| RAMPART | A rock or a stand of crystals, also one object a tile |
+| CLIFF | Too steep to walk or build on. Sight passes over it if both ends are high enough |
+| WATER, FORD | Deep water, and shallow water you can walk through |
+| `openland.heights` | `heights[row][column]` at the tile corners, so one row and one column more than `tiles`. The water's surface is at -0.1. Plateau levels are 2 apart |
+| `openland.wet` | `wet[y * width + x]`, the depth of the water, 0 on land |
+| `players` | 8 starts, 4 on `small`. Each is flat and clear, has at least 10 trees and 5 rocks within 10 tiles, and can reach all the others on foot |
+
+`canBuild(town, x, y, w = 1, h = 1)` is true if a building `w` by `h` tiles with its top left corner there stands on open and nearly level ground. `groundHeight(town, x, y)` gives the height at any point.
+
 ## Open battlefield
 
 `generate({ setting: 'battlefield', terrain: 'woodland' })` produces two opposing trench lines and open pillboxes. The map always uses `condition: 'wartorn'` and accepts every `water` option. Rivers and canals have BRIDGE crossings. The `density` setting controls damage. Buildings use `kind: 'pillbox'` or `kind: 'ruin'`. Each side has one to three pillboxes, named `Pillbox A`, `Pillbox A2`, `Pillbox A3` and the same for B. The first of each side is the one its squad starts behind. The seed picks the number, both sides match, and a larger map of the same seed never has fewer. DOOR tiles are open. COVER tiles are firing slits or sandbags. The `battlefield.sandbags` array lists the low barriers as `[x,y]` pairs.
@@ -135,6 +154,8 @@ Both settings use the standard tile IDs. In the desert, GRASS represents open sa
 | 13 | RAMPART | | yes |
 | 14 | RUBBLE | yes | |
 | 15 | CRATER | yes | |
+| 16 | CLIFF | | by its height only |
+| 17 | FORD | yes | |
 
 In towns, `COVER` is a barrel, cart or vehicle. In 3D, vehicles are longer than one tile and walk mode stops you at the whole body; the tile data marks only the middle tile.
 
@@ -154,7 +175,8 @@ In towns, `COVER` is a barrel, cart or vehicle. In 3D, vehicles are longer than 
 | `door` | always | Outer door tile |
 | `civic` | civic buildings | `church`, `court`, `police` or `fire` |
 | `yard` | fenced houses | `true` |
-| `ruined` | war-torn maps | `true` or `false` |
+| `ruined` | war-torn maps, and after `destroy` | `true` or `false` |
+| `gone` | after `destroy` | `true` when it was bulldozed. Leave it in the list and skip it |
 | `parking` | police and fire in car eras | Tile where its vehicle waits |
 
 ## Coordinates
@@ -165,6 +187,30 @@ In towns, `COVER` is a barrel, cart or vehicle. In 3D, vehicles are longer than 
 
 `lineOfSight(town, ax, ay, bx, by)` returns `true` if nothing between the two tiles blocks sight. It is symmetric.
 
+## Destroying things
+
+```js
+const squares = destroy(town, x, y, 'blast'); // or 'bulldoze'
+```
+
+Whatever stands on that tile goes, on any kind of map, and the function returns the `[x, y]` tiles that changed. Movement, sight and `canBuild` follow at once, because they read the same tiles.
+
+| There | `'blast'` | `'bulldoze'` |
+|---|---|---|
+| Building, hut, pillbox, watchtower | all of it becomes RUBBLE | all of it becomes GRASS |
+| Tree, rock, fence, parked vehicle, sandbags | RUBBLE | clean ground: GRASS, or the road or paving around it |
+| Open ground, road | CRATER | nothing |
+| RUBBLE, CRATER | nothing | clean ground. Under a destroyed building, all of it at once |
+| Bridge | WATER | WATER |
+| Water, cliff, trench | nothing | nothing |
+
+- Nothing can be built on RUBBLE or a CRATER: `canBuild` is `false` there until you `'bulldoze'` it.
+- A building stays in `buildings`, marked `ruined` or `gone`, because how each one looks depends on its place in the list.
+- Some things are drawn from a fixed layout and stay: everything in the indoor factory, a port's basin, cranes and cargo, an industrial complex's tanks and freight, and the vehicles, crates and sandbags of a military compound.
+- Hit points, explosions and falling debris are up to your game. Save the calls you made next to the seed, and repeat them after loading.
+
+To show it in 3D on open land, call `await world.redraw(squares)`: it draws only the 24-tile blocks those tiles are in and leaves the camera alone. `world.redraw` is `null` on other maps, where you call `show3d` again.
+
 ## Player starts
 
-`players` is a list of 16 `[x, y]` tiles, player 1 first. Each is open ground reachable from the rest of the map, and each is placed as far as possible from those before it, so for an N-player game use the first N. `spawns.A` and `spawns.B` are still there for two-team games.
+`players` is a list of 16 `[x, y]` tiles (8 or 4 on open land), player 1 first. Each is open ground reachable from the rest of the map, and each is placed as far as possible from those before it, so for an N-player game use the first N. `spawns.A` and `spawns.B` are still there for two-team games.

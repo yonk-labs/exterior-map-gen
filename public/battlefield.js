@@ -67,7 +67,7 @@ const battlefield = (() => {
     }));
     g.lineWidth=.07; g.strokeStyle='#53412a99'; g.stroke();
     town.tiles.forEach((row,y)=>row.forEach((t,x)=>{
-      if (t!==T.CRATER || row[x-1]===T.CRATER || town.tiles[y-1][x]===T.CRATER) return;
+      if (t!==T.CRATER || row[x-1]===T.CRATER || town.tiles[y-1]?.[x]===T.CRATER) return;
       for (const [r,c] of [[1,'#b89968'],[.85,'#856742'],[.62,'#57432f']]) {
         g.fillStyle=c; g.beginPath(); g.arc(x+1,y+1,r,0,Math.PI*2); g.fill();
       }

@@ -11,7 +11,7 @@ const noir = (() => {
   // Give the tile types a predictable value before printing. In particular,
   // doors and cover stay distinct from walls, even in the lightest eras.
   const tiles = ['#aaaaaa','#585858','#ededed','#fff','#101010','#dc143c','#303030',
-    '#215579','#dbdbdb','#ddd','#aea157','#272727','#dc143c','#181818','#898989','#343434'];
+    '#215579','#dbdbdb','#ddd','#aea157','#272727','#dc143c','#181818','#898989','#343434','#3c3c3c','#4f86a0'];
 
   // A small repeating screen of diagonal dots with deterministic paper grain.
   function screen(style) {

@@ -30,6 +30,7 @@
 <nav>
   <label>Setting <select id="setting"></select></label>
   <label id="warehousesBox" hidden><input type="checkbox" id="warehouses"> Warehouses open</label>
+  <label id="hillsBox" hidden>Hills <select id="hills"></select></label>
   <label id="terrainBox" hidden>Terrain <select id="terrain"></select></label>
   <label id="waterBox">Water <select id="water"></select></label>
   <label id="floodingBox" hidden>Trenches <select id="flooding"><option value="dry">Dry</option><option value="mixed">South flooded</option><option value="wet">Both flooded</option></select></label>
@@ -94,6 +95,7 @@
 <script src="military.js"></script>
 <script src="battlefield.js"></script>
 <script src="wilderness.js"></script>
+<script src="openland.js"></script>
 <script src="sports.js"></script>
 <script src="outdoor.js"></script>
 <script src="mainstreet.js"></script>
@@ -108,22 +110,22 @@
 <script>
 // Indexed by tile id (see T in town.js).
 const THEMES = {
-  medieval:  ['#5f8a45','#a8957a','#bcab8c','#9a7350','#4a3a2c','#e0b04a','#2f5a2c','#3b6f9c','#8a6a45','#b3a589','#b59a4a','#7a5a34','#7a5230','#6e6a63','#8a827a','#5a4a3a'],
-  castle:    ['#5a8246','#9c8f7a','#b8ac94','#8f7356','#55504a','#d8a848','#2c5428','#3b6f9c','#80644a','#a8a294','#b09a50','#6a4e30','#74502e','#7c786e','#8a827a','#5a4a3a'],
-  japan:     ['#6b9050','#b8a680','#cbbd9a','#c0a472','#3c3430','#d86048','#e88aac','#3f7890','#a03c30','#c8beaa','#7aa858','#4a3428','#8a6a48','#84807a','#8a827a','#5a4a3a'],
-  west:      ['#c4a268','#a8825a','#bc9c70','#a67c52','#6e4a30','#e0b050','#6a8a48','#5a8098','#8a6a48','#b89a70','#c8a850','#8a6438','#9a7040','#8a7458','#8a827a','#5a4a3a'],
-  victorian: ['#62834a','#6f6a66','#9b928a','#a07d5c','#6e3b30','#d9a441','#33572f','#46687f','#77685a','#989089','#7d8c45','#2f2f2f','#8d6b3f','#5c534c','#8a827a','#5a4a3a'],
-  comicmedieval: ['#8ec04a','#a8784a','#c8a070','#c89058','#6a6660','#f2c23c','#2f7a3a','#3c88b8','#a8703c','#b8b0a0','#d8b848','#7a4a28','#8a5a30','#8a8680','#a89880','#6a5a50'],
-  comicfuture: ['#58c0a0','#4a5a70','#c8c0d8','#e8e4d8','#2e4a78','#f2a23c','#28806a','#3c98c8','#d87838','#d8d0e0','#58b898','#8ef0d8','#f0a83c','#607090','#8a827a','#5a4a3a'],
-  toon:      ['#7cc850','#6a7080','#f0dcb0','#d89a58','#c04838','#ffc83c','#3a9a48','#3ab0e0','#b87840','#f4d8ac','#c8c850','#fff4dc','#e04838','#98a0a8','#b8a890','#705a48'],
-  cel:       ['#8ab850','#6a7282','#e8cca0','#c89058','#b84830','#f2b83c','#3a7a40','#3a90c0','#a8703c','#ecd0a4','#c0b048','#f4ead2','#d04030','#8a8a90','#a89880','#6a5a50'],
-  comicjapan: ['#8ec04a','#d8c090','#d8c8a0','#c89058','#3c3430','#e8584c','#e888ac','#3c88b8','#a83c28','#c8c0a8','#90b848','#6a3a28','#8a5a30','#8a8680','#a89880','#6a5a50'],
-  comic:     ['#8ec04a','#7a8290','#f2d0a4','#c89058','#a83c28','#f2c23c','#2f7a3a','#3c88b8','#a8703c','#f0d2a8','#b8b048','#f4ead2','#c8342c','#8a8a90','#a89880','#6a5a50'],
-  modern:    ['#6a9150','#45474b','#a9a9a4','#b9a78d','#8d8f93','#e7c65a','#35602f','#3d78a8','#5a5c60','#bdbbb4','#8aa35a','#d8d8d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
-  mainstreet: ['#758451','#826e62','#ebcb99','#bd8456','#ac4a30','#ffc440','#456630','#157977','#b07946','#e5bf91','#b7ac54','#ffe6ae','#bd3322','#655347','#ae8364','#634635'],
-  fifties:   ['#6a9150','#4c4e52','#b4b0a4','#c0a888','#9a8a80','#e7a85a','#35602f','#3d78a8','#6a6460','#c8c4b8','#8aa35a','#e8e0d0','#b5453c','#7b7d80','#8a827a','#5a4a3a'],
-  nineties:  ['#648a50','#42444a','#a8a8a0','#b4a48c','#8a8c94','#d8c060','#35602f','#3d70a0','#5a5c60','#b8b6b0','#849a58','#c8ccd0','#6a5aa0','#7b7d80','#8a827a','#5a4a3a'],
-  future:    ['#4f7d68','#2e3a4a','#7fd6d0','#c9d2d8','#dfe6ee','#7ee8ff','#2f7a62','#2b6f96','#55708c','#9fb0bd','#3f8f7a','#8ef0c8','#f0a83c','#556b86','#8a827a','#5a4a3a'],
+  medieval:  ['#5f8a45','#a8957a','#bcab8c','#9a7350','#4a3a2c','#e0b04a','#2f5a2c','#3b6f9c','#8a6a45','#b3a589','#b59a4a','#7a5a34','#7a5230','#6e6a63','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  castle:    ['#5a8246','#9c8f7a','#b8ac94','#8f7356','#55504a','#d8a848','#2c5428','#3b6f9c','#80644a','#a8a294','#b09a50','#6a4e30','#74502e','#7c786e','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  japan:     ['#6b9050','#b8a680','#cbbd9a','#c0a472','#3c3430','#d86048','#e88aac','#3f7890','#a03c30','#c8beaa','#7aa858','#4a3428','#8a6a48','#84807a','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  west:      ['#c4a268','#a8825a','#bc9c70','#a67c52','#6e4a30','#e0b050','#6a8a48','#5a8098','#8a6a48','#b89a70','#c8a850','#8a6438','#9a7040','#8a7458','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  victorian: ['#62834a','#6f6a66','#9b928a','#a07d5c','#6e3b30','#d9a441','#33572f','#46687f','#77685a','#989089','#7d8c45','#2f2f2f','#8d6b3f','#5c534c','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  comicmedieval: ['#8ec04a','#a8784a','#c8a070','#c89058','#6a6660','#f2c23c','#2f7a3a','#3c88b8','#a8703c','#b8b0a0','#d8b848','#7a4a28','#8a5a30','#8a8680','#a89880','#6a5a50','#6f665c','#8cb8c4'],
+  comicfuture: ['#58c0a0','#4a5a70','#c8c0d8','#e8e4d8','#2e4a78','#f2a23c','#28806a','#3c98c8','#d87838','#d8d0e0','#58b898','#8ef0d8','#f0a83c','#607090','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  toon:      ['#7cc850','#6a7080','#f0dcb0','#d89a58','#c04838','#ffc83c','#3a9a48','#3ab0e0','#b87840','#f4d8ac','#c8c850','#fff4dc','#e04838','#98a0a8','#b8a890','#705a48','#6f665c','#8cb8c4'],
+  cel:       ['#8ab850','#6a7282','#e8cca0','#c89058','#b84830','#f2b83c','#3a7a40','#3a90c0','#a8703c','#ecd0a4','#c0b048','#f4ead2','#d04030','#8a8a90','#a89880','#6a5a50','#6f665c','#8cb8c4'],
+  comicjapan: ['#8ec04a','#d8c090','#d8c8a0','#c89058','#3c3430','#e8584c','#e888ac','#3c88b8','#a83c28','#c8c0a8','#90b848','#6a3a28','#8a5a30','#8a8680','#a89880','#6a5a50','#6f665c','#8cb8c4'],
+  comic:     ['#8ec04a','#7a8290','#f2d0a4','#c89058','#a83c28','#f2c23c','#2f7a3a','#3c88b8','#a8703c','#f0d2a8','#b8b048','#f4ead2','#c8342c','#8a8a90','#a89880','#6a5a50','#6f665c','#8cb8c4'],
+  modern:    ['#6a9150','#45474b','#a9a9a4','#b9a78d','#8d8f93','#e7c65a','#35602f','#3d78a8','#5a5c60','#bdbbb4','#8aa35a','#d8d8d0','#b5453c','#7b7d80','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  mainstreet: ['#758451','#826e62','#ebcb99','#bd8456','#ac4a30','#ffc440','#456630','#157977','#b07946','#e5bf91','#b7ac54','#ffe6ae','#bd3322','#655347','#ae8364','#634635','#6f665c','#8cb8c4'],
+  fifties:   ['#6a9150','#4c4e52','#b4b0a4','#c0a888','#9a8a80','#e7a85a','#35602f','#3d78a8','#6a6460','#c8c4b8','#8aa35a','#e8e0d0','#b5453c','#7b7d80','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  nineties:  ['#648a50','#42444a','#a8a8a0','#b4a48c','#8a8c94','#d8c060','#35602f','#3d70a0','#5a5c60','#b8b6b0','#849a58','#c8ccd0','#6a5aa0','#7b7d80','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
+  future:    ['#4f7d68','#2e3a4a','#7fd6d0','#c9d2d8','#dfe6ee','#7ee8ff','#2f7a62','#2b6f96','#55708c','#9fb0bd','#3f8f7a','#8ef0c8','#f0a83c','#556b86','#8a827a','#5a4a3a','#6f665c','#8cb8c4'],
 };
 let S = 13;
 const ctx = map.getContext('2d', { willReadFrequently:true });
@@ -141,8 +143,8 @@ function updateOverlay() {
 const civicBoxes = [...document.querySelectorAll('[name=civic]')];
 for (let n = 1; n <= 16; n++) players.add(new Option(n, n));
 
-for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [terrain, TERRAINS, 'woodland'], [water, WATERS, 'none'], [size, Object.keys(SIZE_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
-  const names = { harbor: 'Harbor / Dockyard', industrial: 'Industrial complex', factory: 'Indoor factory', camp: 'Military camp (FOB)', base: 'Military base', battlefield: 'Open battlefield', comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
+for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [terrain, LANDSCAPES, 'woodland'], [hills, HILLS, 'plateaus'], [water, WATERS, 'none'], [size, Object.keys(LAND_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
+  const names = { openland: 'Open land', harbor: 'Harbor / Dockyard', industrial: 'Industrial complex', factory: 'Indoor factory', camp: 'Military camp (FOB)', base: 'Military base', battlefield: 'Open battlefield', comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicfuture: 'Comic (future)' };
   list.forEach(v => el.add(new Option(names[v] || v[0].toUpperCase() + v.slice(1), v)));
   el.value = value;
 }
@@ -190,7 +192,7 @@ function draw2d() {
   map.style.maxWidth = gridKind.value === 'off' ? '' : 'none'; // and shrinking to fit would undo it: scroll instead
   map.width = town.width * S; map.height = town.height * S;
   const comic = town.era in DRAWN, cars = comic && /comic|modern|future|fifties/.test(baseEra(town.era)) && town.setting !== 'alley';
-  const custom = town.factory || town.battlefield || town.wilderness;
+  const custom = town.factory || town.battlefield || town.wilderness || town.openland;
   const main = town.era === 'mainstreet' && !town.harbor && !town.industrial && !custom;
   const drawn = comic && !printStyle && !custom ? comicFills(S, town.era) : {};
   function ground(x, y, t) {
@@ -203,6 +205,7 @@ function draw2d() {
   }
   if (town.factory) factoryHall.map(ctx,town,S);
   else if (town.wilderness) wilderness.map(ctx,town,S);
+  else if (town.openland) openland.map(ctx,town,S);
   else if (town.battlefield) battlefield.map(ctx,town,S);
   else town.tiles.forEach((row, y) => row.forEach((t, x) => {
     if (militaryTerrain.styles[town.terrain] && (t === T.GRASS || t === T.TREE))
@@ -255,7 +258,7 @@ function draw2d() {
   for (const b of town.buildings) if (b.hall) factoryHall.plan(ctx,town,S,b);
   ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (town.military) military.map(ctx, town, S);
-  else for (const b of town.buildings.filter(b => b.landmark)) {
+  else for (const b of town.buildings.filter(b => b.landmark && !b.gone)) {
     const x = (b.x + b.w / 2) * S, y = (b.y + b.h / 2) * S, w = ctx.measureText(b.name).width + 8;
     if (main) {
       if (!b.civic && !b.ruined) {
@@ -324,7 +327,7 @@ flashes.onchange = syncStorm;
 reducedMotion.addEventListener('change',syncStorm);
 document.addEventListener('visibilitychange',syncStorm);
 
-const mapCount = () => town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox').length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
+const mapCount = () => town.openland ? `${town.width} × ${town.height} squares · ${town.players.length} starts` : town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox').length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
 let renderId = 0;
 async function render() {
   const id = ++renderId;
@@ -336,7 +339,8 @@ async function render() {
     plantsBox.hidden = exaggerateBox.hidden = true;
     roofsBox.hidden = !is3d || !walk.checked;
   }
-  if (town.battlefield || town.wilderness) exaggerateBox.hidden = true;
+  if (town.battlefield || town.wilderness || town.openland) exaggerateBox.hidden = true;
+  if (town.openland) roofsBox.hidden = true; // nothing here has one
   roofLabel.textContent = town.wilderness ? 'Roofs & cave ceilings' : town.battlefield ? 'Pillbox roofs' : town.factory ? 'Ceiling' : 'Roofs';
   const count = mapCount();
   info.textContent = count + (view.value === 'tactical' ? ' · hover to see line of sight' : '');
@@ -359,7 +363,9 @@ async function render() {
     world.noir = printStyle;
     gridlines.lay(world, town, gridKind.value);
     walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
-    if (walk.checked) info.textContent = town.wilderness
+    if (walk.checked) info.textContent = town.openland
+      ? 'WASD or arrows · drag to look · ramps lead up, pale water can be waded · Shift to run · Esc to leave'
+      : town.wilderness
       ? 'WASD or arrows · drag to look · follow trails to huts and caves · Shift to run · Esc to leave'
       : town.battlefield
       ? 'WASD or arrows · drag to look · Space to jump a trench bank · climb towers from the rear · Esc to leave'
@@ -374,19 +380,26 @@ async function render() {
   }
 }
 function rebuild() {
-  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, stations: 'kerb', neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
-  const field = !!town.battlefield, woods = !!town.wilderness;
+  // Offer only what this setting has. A choice it lacks falls back to the nearest one.
+  const wild = !!SETTINGS[setting.value]?.open;
+  for (const [el, value, shown, instead] of [[terrain, 'alien', wild, 'woodland'], [size, 'giant', wild, 'huge'], [size, 'vast', wild, 'huge'], [water, 'canals', !wild, 'river']]) {
+    for (const o of el.options) if (o.value === value) o.hidden = o.disabled = !shown;
+    if (!shown && el.value === value) el.value = instead;
+  }
+  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, hills: hills.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, warehouses: warehouses.checked, stations: 'kerb', neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
+  const field = !!town.battlefield, open = !!town.openland, woods = !!town.wilderness || open;
   const special = !!(field || town.military || town.harbor || town.industrial);
   const factory = !!town.factory;
   densityLabel.textContent = woods ? 'Tree density' : field ? 'Damage' : factory ? 'Machinery' : 'Population';
   type.parentElement.hidden = condition.parentElement.hidden = vehicles.parentElement.hidden = factory || field || woods;
   warehousesBox.hidden = !town.industrial;
-  terrainBox.hidden = !special;
+  terrainBox.hidden = !special && !open;
+  hillsBox.hidden = !open;
   floodingBox.hidden = !field;
-  waterBox.hidden = woods || factory || !!(town.harbor || town.industrial);
+  waterBox.hidden = !!town.wilderness || factory || !!(town.harbor || town.industrial);
   fleetLabel.textContent = town.harbor ? 'Vessels' : 'Vehicles';
   hoodsBox.hidden = civicBox.hidden = special || factory || woods;
-  next.textContent = factory ? 'New factory' : town.industrial ? 'New complex' : special || woods ? 'New ' + town.setting : 'New town';
+  next.textContent = factory ? 'New factory' : town.industrial ? 'New complex' : open ? 'New land' : special || woods ? 'New ' + town.setting : 'New town';
   // On Auto the boxes show what this town got.
   civicBoxes.forEach(c => {
     c.disabled = civicAuto.checked;
@@ -395,7 +408,7 @@ function rebuild() {
   hover = null;
   render();
 }
-flooding.onchange = warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
+flooding.onchange = warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = hills.onchange = water.onchange = size.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
 players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = exaggerate.onchange = render;
 overlay.onchange = palette.onchange = halftone.onchange = grain.onchange = accent.oninput = () => {
   updateOverlay();
@@ -425,7 +438,7 @@ map.onmousemove = e => {
 save.onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...town, bodies: undefined, tileNames: Object.keys(T) })], { type: 'application/json' }));
-  a.download = `town-${town.condition}-${town.setting}${town.terrain ? '-' + town.terrain : ''}-${town.type}-${town.water}-${town.size}-${town.era}-${town.density}-${town.seed}.json`;
+  a.download = `town-${town.condition}-${town.setting}${town.terrain ? '-' + town.terrain : ''}${town.hills ? '-' + town.hills : ''}-${town.type}-${town.water}-${town.size}-${town.era}-${town.density}-${town.seed}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
 };
@@ -437,7 +450,7 @@ if (new URLSearchParams(location.search).get('neighborhoods') === '0') hoods.che
 const wanted = new URLSearchParams(location.search).get('civic');
 if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.checked = wanted.split(',').includes(c.value)); }
 for (const [k, v] of new URLSearchParams(location.search)) {
-  const el = { condition, setting, terrain, water, flooding, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
+  const el = { condition, setting, terrain, hills, water, flooding, size, era, density, type, seed, view, light, quality, plants, vehicles, players, grid: gridKind }[k];
   if (el && (!el.options || [...el.options].some(o => o.value === v))) el.value = v; // an unknown choice keeps the default
   if (k === 'overlay' && v === 'noir') overlay.value = v;
   if (k === 'palette' && [...palette.options].some(o => o.value === v)) palette.value = v;

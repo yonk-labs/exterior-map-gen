@@ -20,6 +20,7 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/industrial.js` | Factory halls, tank farm, freight symbols, shared container and gantry models, walk scenery |
 | `public/battlefield.js` | Contours, trenches, water, towers, sandbags, pillboxes and ruins |
 | `public/wilderness.js` | Trees, rock outcrops, open huts and caves on the shared terrain mesh |
+| `public/openland.js` | Open land: colors of each landscape, its map, and its ground, cliffs, water, alien plants and planet in 3D |
 | `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |
 | `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
 | `public/elm.js` | Elm Street cottage palettes, porches and picket fences |
@@ -54,6 +55,8 @@ The Forest, Jungle and Open battlefield settings share `fieldCorners` and `groun
 
 In `wildernessMap`, trails and clearings reserve open ground before rock and tree placement. A flood fill from the trail junction finds any isolated grass to fill in with trees. Tree density changes leave the buildings, paths and ground elevations in place.
 
+In `openMap`, water comes first, then the starts, then the levels and ramps. Slopes too steep to walk become CLIFF. A place of 40 squares or more that nobody can walk to gets a pass cut into it, if the slope leaves room for one. Trees and rocks go in last. A final flood fill then clears a way to the larger places they closed off, and trees grow over whatever still cannot be reached.
+
 ## How 3D draws it
 
 Noir is a view option independent of the era. The 2D canvas caches the printed base while the pointer moves in Tactical mode. In 3D the existing ink shader reads `world.noir` on each draw. Halftone and grain shift the thresholds before color selection.
@@ -62,8 +65,60 @@ The storm caches two sky textures. A timer schedules each bolt, and animation fr
 
 - All static geometry is merged into one mesh per material per 24-tile square.
 - Vehicles are instanced: one stored copy per model.
+- Open land is built in blocks, so that one can be replaced by itself (below).
 - Nothing renders unless something changed, and shadows are computed once per town.
 - Lush grass and flowers are instanced too (`plantShapes` and `meadow` in `scenery.js`). Just before each render, distant patches draw fewer of them.
+
+### Options of `show3d`
+
+`await show3d(el, town, roofsOn, light, level, grass, players, bendy, blocks)`
+
+| Argument | Values | Default |
+|---|---|---|
+| `el` | The element to draw in. Only the first call uses it | |
+| `town` | What `generate` returned | |
+| `roofsOn` | `true`, or `false` to see the floor plans | |
+| `light` | `day sunset night storm` | `day` |
+| `level` | `high medium low` | `high` |
+| `grass` | `lush simple off` | `lush` |
+| `players` | How many player starts to mark | `0` |
+| `bendy` | Exaggerated buildings | `false` |
+| `blocks` | Whether open land can be redrawn in parts | `true` |
+
+### Blocks: redrawing only what was hit
+
+`destroy()` changes the data. The 3D view then has to be drawn again where it changed. Doing that for the whole map takes long enough to see as a stutter, so open land is split into blocks of 24 by 24 tiles and only the blocks that were hit are built again.
+
+```js
+const squares = destroy(town, x, y, 'blast');  // the tiles that changed
+if (world.redraw) await world.redraw(squares); // open land with blocks
+else await show3d(el, town, true);             // every other map: all of it
+```
+
+`world` is the global of `view3d.js`, set by the first `show3d`.
+
+1. `show3d` calls `openland.block()` once for each block and keeps the results by their top left tile.
+2. `redraw` works out which blocks the tiles are in, builds those again, frees the old ones and updates the shadows. Squares from several blasts can go in one call, and each block is still built only once.
+3. Heights never change, so blocks always meet without a gap. Each tile draws its own random details from its position, so everything that was not hit looks the same afterwards.
+
+The camera does not move in either case.
+
+**Blocks do not slow the game down.** The view merges its geometry in pieces of 24 by 24 tiles anyway, so with or without blocks it draws the same meshes. Measured at Medium quality on one computer with Intel integrated graphics:
+
+| Open land | One frame, blocks on | One frame, blocks off | Redraw after a blast, blocks on | Blocks off |
+|---|---|---|---|---|
+| Standard, 72 x 52 | 5.0 ms | 5.3 ms | 12 ms | 97 ms |
+| Giant, 144 x 104 | 12.1 ms | 12.2 ms | 13 ms | 271 ms |
+| Vast, 204 x 147 | 23.7 ms | 23.3 ms | 13 ms | 537 ms |
+
+They are optional. A game that destroys nothing can pass `false` as the last argument of `show3d`; `world.redraw` is then `null`. Towns and the other settings have no blocks yet, and `world.redraw` is `null` there too.
+
+### How `destroy` keeps the map in order
+
+- A destroyed building stays in `town.buildings`, marked `ruined` or `gone`. The style of each house comes from its place in that list, so taking one out would give the houses after it new walls and roofs. Code that loops over buildings has to skip `gone`.
+- A watchtower is taken out of `battlefield.towers`, because sight and ground height read that list.
+- Cranes, tanks, machines and military vehicles are drawn from lists of their own and not from the tiles, so `destroy` leaves them alone and returns `[]`.
+- On ground with hills, cleared tiles always become GRASS. On a battlefield PLAZA means the deck of a tower.
 
 ## Tests
 

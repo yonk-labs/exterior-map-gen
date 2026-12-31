@@ -24,13 +24,14 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Forest, Jungle, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Forest, Jungle, Open land, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Warehouses open | Off (default), On | Industrial complex only. Opens bays in production halls and larger warehouses |
-| Terrain | Woodland, Desert, Jungle | Surroundings for camps, bases, battlefields, harbors and industrial complexes |
+| Hills | Plateaus (default), Rolling, Hilly | Open land only. The shape of the ground |
+| Terrain | Woodland, Desert, Jungle, and Alien on open land | Surroundings for camps, bases, battlefields, harbors, industrial complexes and open land |
 | Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
 | Trenches | Dry, South flooded, Both flooded | Choose shallow water in the battlefield trenches independently of rivers and lakes |
-| Tree density | Low, Medium, High | Changes how thickly trees grow in Forest and Jungle |
-| Size | Small (50%), Standard, Large (150%), Huge (200%) | Map area. Standard is 72 x 52 tiles |
+| Tree density | Low, Medium, High | Changes how thickly trees grow in Forest, Jungle and Open land |
+| Size | Small (50%), Standard, Large (150%), Huge (200%), and on open land Giant (144 x 104) and Vast (204 x 147) | Map area. Standard is 72 x 52 tiles |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
 | Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1990s, Modern, Comic (1970s city), Comic (medieval), Comic (feudal Japan), Comic (future), Toon (modern city), Cel (1980s city), Future | Buildings, names, vehicles, fields and ground |
 | Population | Low, Medium, High | How many buildings; High adds a floor |
@@ -114,6 +115,26 @@ Follow the yellow lines under the bridge to walk out through either raised garag
 Choose [Forest](http://localhost:8077/?setting=forest&view=3d&walk=1) for pine woods and timber huts or [Jungle](http://localhost:8077/?setting=jungle&view=3d&walk=1) for palms, vines and thatch. Each map has three open huts and two caves. Walk starts just outside the Trail hut. Follow either side trail through the rocks to a cave, then walk through to the path on the other side. The middle trail bypasses both caves.
 
 Turn off **Roofs & cave ceilings** to see the rooms from above. **Tree density** changes the vegetation while keeping the same routes and landmarks for your seed. Trees and rock outcrops block movement and tactical sight.
+
+## Open land
+
+A blank natural map for a strategy, survival or city-building game: no buildings and no roads, just ground, trees, rocks and water. [Open one](http://localhost:8077/?setting=openland&water=river&view=3d), or [an alien one](http://localhost:8077/?setting=openland&terrain=alien&water=lake&hills=hilly&view=3d).
+
+| ![Forest plateaus with a river and shallow crossings](images/open-land.jpg) | ![Violet ground, giant mushrooms, crystals and a ringed planet](images/alien-land.jpg) |
+|---|---|
+
+| Hills | What you get | Good for |
+|---|---|---|
+| Plateaus | Flat levels with cliffs between them, joined by wide ramps | Strategy and city building |
+| Rolling | Gentle slopes, walkable everywhere | Survival, scenery |
+| Hilly | Tall and steep, with cliffs on the worst slopes and passes between | Defending high ground |
+
+- **Water** is a river, a lake or a coast. The pale parts are shallow, and you can wade through them.
+- **Starts:** 8, or 4 on Small. Each has flat, clear ground with trees and rocks nearby, and you can walk from any start to any other.
+- **Alien** has giant mushrooms for trees and crystals and stone columns for rocks. At night the water, crystals and mushrooms glow.
+- Vast is about 30,000 squares. On a slow computer use Medium or Low quality for it.
+
+**In your own game** you can build on this land and blow things up. `canBuild` says whether a building fits on a spot, and `destroy` removes one tree, one rock or a whole building. `destroy` works on towns and the other maps as well. The page itself only shows maps, so there is no button for it. See [Destroying things](MAP-FORMAT.md#destroying-things) for the calls and [Blocks](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) for how the 3D view keeps up.
 
 ## Open battlefield
 
@@ -257,11 +278,12 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | Parameter | Values |
 |---|---|
 | `era` | `medieval castle japan west victorian fifties mainstreet nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
-| `setting` | `rural town downtown city street alley camp base battlefield forest jungle harbor industrial factory` |
-| `terrain` | `woodland desert jungle` (military, harbor and industrial settings) |
+| `setting` | `rural town downtown city street alley camp base battlefield forest jungle openland harbor industrial factory` |
+| `terrain` | `woodland desert jungle` (military, harbor and industrial settings, and open land, which also has `alien`) |
+| `hills` | `plateaus rolling hilly` (open land only) |
 | `water` | `none river canals lake coast` |
 | `flooding` | `dry mixed wet` (battlefield only) |
-| `size` | `small standard large huge` |
+| `size` | `small standard large huge`, and `giant vast` on open land |
 | `density` | `low medium high` |
 | `type` | `village crossroads walled` |
 | `condition` | `intact wartorn` |
@@ -289,12 +311,12 @@ A choice the page does not know, such as a misspelled setting, is ignored and ke
 | Problem | Try |
 |---|---|
 | "3D failed to load" | Open the page through a web server, then reload |
-| Blank page from a link | A misspelled value in the address; remove the parameters |
+| A link opens the wrong kind of map | A misspelled value in the address is ignored. Check it against the table above |
 | 3D is slow | Set Quality to Low and Vehicles to 10%, or use a smaller Size |
-| A saved seed gives a different town | The generator changed between versions. Keep the exported JSON |
+| A saved seed gives a different town | The generator changed between versions. [What changed](CHANGELOG.md) lists which maps. Keep the exported JSON |
 
 ## Limits
 
 - Buildings have no interiors; indoor maps are a separate project.
-- Touch controls are tested in an emulated phone only. Frame rates have not been measured on real hardware.
+- Touch controls are tested in an emulated phone only. Frame rates have been measured on one computer with integrated graphics, and on no phone.
 - There are no 1950s ambulances or fire engines, and the 1950s police car is a later model.

@@ -4,7 +4,7 @@ const walk = require('./public/walk');
 const { generate, baseEra, lineOfSight, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, CIVIC } = require('./public/town');
 
 // Special maps have their own buildings and use the same movement rules.
-const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial && !SETTINGS[s].indoor && !SETTINGS[s].battlefield && !SETTINGS[s].wilderness);
+const settlements = Object.keys(SETTINGS).filter(s => !SETTINGS[s].military && !SETTINGS[s].waterfront && !SETTINGS[s].industrial && !SETTINGS[s].indoor && !SETTINGS[s].battlefield && !SETTINGS[s].wilderness && !SETTINGS[s].open);
 const SEEDS = 1, mean = {}, floors = {};
 let runs = 0;
 const total = SEEDS * 2 * WATERS.length * Object.keys(SIZE_AREA).length * settlements.length * TYPES.length * Object.keys(ERAS).length * 3;
@@ -132,6 +132,116 @@ function checkWalkRoutes(town,id,allowed=WALKABLE) {
     }
   }
   console.log(`ok: ${checked} forests and jungles with connected paths, open huts and cave tunnels`);
+}
+
+// Open land: nothing built, every start fair, all of it reachable on foot.
+{
+  const { HILLS, LANDSCAPES, LAND_AREA, canBuild, fieldCorners } = require('./public/town');
+  const kinds = [T.GRASS, T.TREE, T.WATER, T.RAMPART, T.CLIFF, T.FORD];
+  const near = (town, [x, y], r, test) => { let n = 0; for (let j = Math.max(0, y - r); j <= Math.min(town.height - 1, y + r); j++) for (let i = Math.max(0, x - r); i <= Math.min(town.width - 1, x + r); i++) if (Math.hypot(i - x, j - y) <= r && test(i, j)) n++; return n; };
+  let checked = 0;
+  const cliffs = { plateaus: 0, hilly: 0 };
+  function check(options, walkAll) {
+    const town = generate({ setting: 'openland', ...options }), { tiles, width: W, height: H, players, spawns, openland } = town, id = JSON.stringify(options);
+    const at = (x, y) => tiles[y][x], span = (x, y) => { const c = fieldCorners(town, x, y); return Math.max(...c) - Math.min(...c); };
+    assert.equal(town.buildings.length, 0, id);
+    assert(tiles.flat().every(t => kinds.includes(t)), id);
+    assert.equal(players.length, options.size === 'small' ? 4 : 8, id);
+    const seen = new Set([players[0][1] * W + players[0][0]]);
+    for (const key of seen) { const x = key % W, y = (key - x) / W; for (const [i, j] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (WALKABLE.has(tiles[j]?.[i])) seen.add(j * W + i); }
+    assert.equal(seen.size, tiles.flat().filter(t => WALKABLE.has(t)).length, id + ': ground nobody can walk to');
+    assert(seen.size > W * H * .3, `${id}: only ${seen.size} squares to walk on`);
+    for (const p of [...players, ...spawns.A, ...spawns.B]) assert(seen.has(p[1] * W + p[0]), id);
+    players.forEach((p, i) => {
+      assert.equal(near(town, p, 4, (x, y) => !canBuild(town, x, y)), 0, `${id}: start ${i} is not clear`);
+      assert(canBuild(town, p[0] - 2, p[1] - 2, 5, 5), id);
+      assert(near(town, p, 10, (x, y) => at(x, y) === T.TREE) >= 10, `${id}: start ${i} has too few trees`);
+      assert(near(town, p, 10, (x, y) => at(x, y) === T.RAMPART) >= 5, `${id}: start ${i} has too few rocks`);
+      for (let j = 0; j < i; j++) assert(Math.hypot(p[0] - players[j][0], p[1] - players[j][1]) >= 12, `${id}: starts ${j} and ${i} too close`);
+    });
+    tiles.forEach((row, y) => row.forEach((t, x) => {
+      const depth = openland.wet[y * W + x];
+      assert(t === T.WATER ? depth > 0 : t === T.FORD ? depth > 0 && depth < .3 : depth === 0, `${id}: depth ${depth} at ${x},${y}`);
+      if (t === T.CLIFF) assert(span(x, y) > .8 || !WALKABLE.has(t), id); else if (WALKABLE.has(t)) assert(span(x, y) <= .81, `${id}: too steep at ${x},${y}`);
+      if (canBuild(town, x, y)) assert(t === T.GRASS && !depth && span(x, y) <= .4, id);
+    }));
+    assert.equal(tiles.flat().includes(T.WATER), town.water !== 'none', id);
+    if (town.water === 'river') assert(tiles.flat().includes(T.FORD), id);
+    if (town.hills === 'rolling') assert(!tiles.flat().includes(T.CLIFF), id); else if (tiles.flat().includes(T.CLIFF)) cliffs[town.hills]++;
+    if (walkAll) checkWalkRoutes(town, id); // in running steps: up every ramp, through every ford
+    checked++;
+    return town;
+  }
+  for (const hills of HILLS) for (const water of ['none', 'river', 'lake', 'coast']) for (const terrain of LANDSCAPES) {
+    for (let seed = 0; seed < 12; seed++) check({ hills, water, terrain, seed, size: Object.keys(LAND_AREA)[seed % 4], density: ['low', 'medium', 'high'][seed % 3] }, seed < 2);
+    check({ hills, water, terrain, seed: 5, size: 'giant' }); check({ hills, water, terrain, seed: 6, size: 'vast' });
+  }
+  assert(cliffs.plateaus === checked / 3 && cliffs.hilly > checked / 3 * .9, JSON.stringify(cliffs)); // a small hilly map can do without
+  // The land stays the same at every tree density, and more density means more trees.
+  const [few, some, many] = ['low', 'medium', 'high'].map(density => generate({ setting: 'openland', seed: 3, density }));
+  for (const t of [some, many]) { assert.deepStrictEqual(t.openland, few.openland); assert.deepStrictEqual(t.players, few.players); }
+  const trees = t => t.tiles.flat().filter(v => v === T.TREE).length;
+  assert(trees(few) < trees(some) && trees(some) < trees(many));
+  assert.deepStrictEqual(few, generate({ setting: 'openland', seed: 3, density: 'low' }));
+  // Alien ground and the two large sizes are for open land only.
+  assert.equal(generate({ setting: 'camp', terrain: 'alien' }).terrain, 'woodland');
+  assert.equal(generate({ setting: 'town', size: 'vast' }).width, generate({ setting: 'town', size: 'huge' }).width);
+  // From a plateau you see down over its edge.
+  console.log(`ok: ${checked} open lands`);
+}
+
+// Destroying things: every map still adds up afterwards, and nothing but the squares named has changed.
+{
+  const { destroy, canBuild } = require('./public/town.js');
+  const copy = t => t.tiles.map(r => [...r]), name = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));
+  let done = 0;
+  for (const setting of Object.keys(SETTINGS)) for (const seed of [1, 2, 3]) for (const how of ['blast', 'bulldoze']) {
+    const town = generate({ setting, seed, size: 'small' }), fixed = town.harbor || town.industrial || town.factory || town.military, count = town.buildings.length;
+    for (let y = 0; y < town.height; y += 2) for (let x = y % 4 / 2; x < town.width; x += 3) {
+      const before = copy(town), was = before[y][x], at = `${setting} ${seed} ${how} ${name[was]} at ${x},${y}`;
+      const b = town.buildings.find(b => !b.gone && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h), squares = destroy(town, x, y, how), named = new Set(squares.map(String));
+      town.tiles.forEach((row, j) => row.forEach((t, i) => assert.equal(t !== before[j][i], named.has(`${i},${j}`), `${at}: ${i},${j} changed unannounced, or was named and did not`)));
+      done += squares.length;
+      const now = town.tiles[y][x];
+      if (b) {
+        assert(how === 'blast' ? b.ruined && !b.gone : b.gone, `${at}: building not marked`);
+        assert(town.tiles.slice(b.y, b.y + b.h).every(r => r.slice(b.x, b.x + b.w).every(t => WALKABLE.has(t))), `${at}: building still in the way`);
+      } else if ([T.WATER, T.FORD, T.CLIFF].includes(was)) assert.equal(squares.length, 0, `${at}: should stay`);
+      else if (fixed && !squares.length); // a crane, a tank, a machine
+      else if ([T.TREE, T.RAMPART, T.FENCE, T.COVER].includes(was)) assert(how === 'blast' ? now === T.RUBBLE : [T.GRASS, T.ROAD, T.PLAZA, T.PATH].includes(now), `${at}: became ${name[now]}`);
+      else if (was === T.GRASS) assert.equal(now, how === 'blast' ? T.CRATER : T.GRASS, at);
+      assert.equal(destroy(town, x, y, 'bulldoze').length && destroy(town, x, y, 'bulldoze').length, 0, `${at}: bulldozing twice does nothing more`);
+    }
+    assert.equal(town.buildings.length, count, 'a destroyed building keeps its place in the list, so the others keep their looks');
+  }
+  assert(done > 5000, `only ${done} squares changed`);
+  for (const [x, y] of [[-1, 0], [0, -1], [1e4, 0], [0, 1e4]]) assert.deepEqual(destroy(generate({ seed: 1 }), x, y), []);
+  assert.throws(() => destroy(generate({ seed: 1 }), 1, 1, 'nuke'), /blast.*bulldoze/);
+  // Chop a tree on level ground and you can build there. Blow up a tower and it no longer lifts or hides anyone.
+  const land = generate({ setting: 'openland', seed: 4 }), h = land.openland.heights;
+  const level = (x, y) => Math.max(h[y][x], h[y][x + 1], h[y + 1][x], h[y + 1][x + 1]) - Math.min(h[y][x], h[y][x + 1], h[y + 1][x], h[y + 1][x + 1]) < .2;
+  const y = land.tiles.findIndex((r, j) => r.some((t, i) => t === T.TREE && level(i, j))), x = land.tiles[y].findIndex((t, i) => t === T.TREE && level(i, y));
+  assert(!canBuild(land, x, y));
+  assert.deepEqual(destroy(land, x, y, 'bulldoze'), [[x, y]]);
+  assert(canBuild(land, x, y));
+  for (const odd of [[NaN, y], [x, NaN], [x, y, 0], [x, y, 1, NaN], [-1, y], [x, 1e4]]) assert(!canBuild(land, ...odd), `canBuild says yes to ${odd}`);
+  assert.equal(generate({ setting: 'openland', size: 'enormous', seed: 4 }).width, generate({ setting: 'town', size: 'enormous', seed: 4 }).width, 'an unknown size falls back as it does elsewhere');
+  // A cliff hides what is behind it from below, and nothing from a lookout at its edge.
+  const flat = generate({ setting: 'openland', seed: 4 }), G = flat.openland.heights;
+  flat.tiles = flat.tiles.map(r => r.map(() => T.GRASS));
+  for (let j = 0; j <= flat.height; j++) for (let i = 0; i <= flat.width; i++) G[j][i] = i > 20 ? 2 : 0;
+  for (let j = 0; j < flat.height; j++) flat.tiles[j][20] = T.CLIFF;
+  assert(!lineOfSight(flat, 12, 10, 30, 10), 'saw through a cliff');
+  assert(lineOfSight(flat, 12, 10, 21, 10) && lineOfSight(flat, 21, 10, 12, 10), 'no view from the edge');
+  const field = generate({ setting: 'battlefield', seed: 4 }), tower = field.battlefield.towers[0], left = field.battlefield.towers.length;
+  assert(destroy(field, tower.x, tower.y, 'blast').length >= 1);
+  assert.equal(field.battlefield.towers.length, left - 1);
+  // The 2D battlefield can still be drawn when its edges are full of craters. The page scripts get a stand-in canvas.
+  for (let i = 0; i < field.width; i++) { destroy(field, i, 0, 'blast'); destroy(field, 0, Math.min(i, field.height - 1), 'blast'); }
+  const pen = new Proxy({}, { get: () => () => pen, set: () => true }), page = require('./public/town.js');
+  const scripts = ['terrain', 'battlefield'].map(f => require('fs').readFileSync(`public/${f}.js`, 'utf8')).join('\n');
+  Function(...Object.keys(page), `${scripts}\nreturn battlefield`)(...Object.values(page)).map(pen, field, 13);
+  console.log(`ok: ${done} squares destroyed`);
 }
 
 // Battlefield: traverse the actual slopes, including the turns and all six ramps.
@@ -863,7 +973,7 @@ assert(!generate({ era:'mainstreet', size:'large' }).parks);
 // Player starts: 16 of them on open ground, reachable, apart from each other, and the first two far apart.
 {
   let checked = 0, tightest = Infinity;
-  for (const era of ['medieval', 'modern']) for (const water of WATERS) for (const setting in SETTINGS) for (const size in SIZE_AREA) for (const type of TYPES) for (const condition of ['intact', 'wartorn']) for (let seed = 1; seed <= 3; seed++) {
+  for (const era of ['medieval', 'modern']) for (const water of WATERS) for (const setting of Object.keys(SETTINGS).filter(s => !SETTINGS[s].open)) for (const size in SIZE_AREA) for (const type of TYPES) for (const condition of ['intact', 'wartorn']) for (let seed = 1; seed <= 3; seed++) {
     const town = generate({ seed, era, water, setting, size, type, condition }), { players, tiles, width: W, height: H } = town;
     const id = `${seed} ${era} ${water} ${setting} ${size} ${type} ${condition}`;
     assert.strictEqual(players.length, 16, id);

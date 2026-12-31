@@ -210,7 +210,7 @@ async function setup(el) {
 function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 'lush', swap = {}) {
   const planted = new Map(); // 'kind chunkX chunkZ' -> placements
   function plant(kind, x, z, size, turn, tint) {
-    const key = `${kind} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
+    const key = api.whole ? `${kind} 0 0` : `${kind} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
     if (!planted.has(key)) planted.set(key, []);
     planted.get(key).push([x, z, size, turn, tint]);
   }
@@ -218,7 +218,7 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
   const rgb = t => colors.get(t) || colors.set(t, new THREE.Color(t)).get(t);
   // One mesh per material per 24-tile square, so whatever is off screen is skipped.
   const batch = (mat, [x, , z]) => {
-    const key = `${mat} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
+    const key = api.whole ? mat : `${mat} ${Math.floor(x / 24)} ${Math.floor(z / 24)}`;
     return batches.get(key) || batches.set(key, { mat, p: [], uv: [], c: [] }).get(key);
   };
   const solid = m => !['glass', 'lamp', 'glow', 'fire', 'water', 'smoke'].includes(m);
@@ -352,7 +352,7 @@ function builder(THREE, materials, lit = 0, low = false, plants = null, grass = 
     return group;
   }
   const api = { tri, quad, box, shape, card, panel, tube, build, low, plant, plants, bare: grass === 'off', night: lit > 0, Color: THREE.Color, warp: null };
-  return api; // set api.warp to bend whatever is drawn next
+  return api; // set api.warp to bend whatever is drawn next, api.whole to keep all of it in one piece
 }
 
 // One building from its footprint and era template.
@@ -700,7 +700,7 @@ function badge(THREE, i) {
   map.colorSpace = THREE.SRGBColorSpace;
   return badges[i] = new THREE.SpriteMaterial({ map, toneMapped: false, fog: false, alphaTest: 0.5, transparent: true, depthTest: false, depthWrite: false }); // seen through buildings
 }
-async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0, bendy = false) {
+async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 'lush', players = 0, bendy = false, blocks = true) {
   const low = level === 'low';
   const ticket = ++latest;
   world = await (loading ||= setup(el));
@@ -708,7 +708,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     .filter(n => n !== 'semi' || town.setting !== 'street'); // it reaches into the wall at a bend
   const fort = town.military, terrain = militaryTerrain.styles[town.terrain];
   const port = town.harbor, works = town.industrial, hall = town.factory, battle = town.battlefield;
-  const woods = town.wilderness, land = battle || woods;
+  const woods = town.wilderness, open = town.openland, land = battle || woods || open;
   const fleet = port || works || hall || land ? [] : fort ? military.models(fort)
     : [...traffic, ...town.buildings.flatMap(b => b.parking ? SERVICE[b.civic] : []), ...(town.condition === 'wartorn' && MOTORED.test(baseEra(town.era)) ? MILITARY : [])];
   world.storm?.setActive(false);
@@ -726,7 +726,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   }
   const era = baseEra(town.era), t = TEMPLATES[town.era] || TEMPLATES[era];
   const dark = light === 'night' || light === 'storm';
-  const k = builder(THREE, materials, dark ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {});
+  const kit = () => builder(THREE, materials, dark ? (town.condition === 'wartorn' ? 0.08 : 0.55) : 0, low, grass === 'lush' ? world.plants : null, grass, SWAPS[town.era] || {}), k = kit();
   const main = town.era === 'mainstreet' && !fort && !port && !works && !hall && !land;
   const grassEra = town.terrain === 'desert' ? 'west' : town.terrain === 'jungle' ? 'modern'
     : (land || fort || port || works) && era === 'west' ? 'medieval' : era;
@@ -749,7 +749,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   // Repeatable random stream per tile, for scenery.
   const rng = (x, y) => { let n = 0; return () => noise(x + 0.37, y + 0.71, ++n); };
 
-  const outdoors = main ? town.buildings.filter(outdoorLots.isOutdoor) : [];
+  const outdoors = main ? town.buildings.filter(b => !b.gone && outdoorLots.isOutdoor(b)) : [];
   const parked = [], parkBodies = [];
   if (hall) factoryHall.draw(k,geo,town);
   if (port) dockyard.draw(k,geo,town);
@@ -757,18 +757,21 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   if (fort) military.draw(k, geo, town, parked, parkBodies);
   for (const p of town.parks || []) sports.draw(k, p, town.era, parkBodies);
   if (woods) wilderness.draw(k,town,roofsOn,rng);
-  if (land) {
+  if (land && !open) {
     for (const tower of battle?.towers || []) battlefield.tower(k,tower);
-    if (battle) for (const b of town.buildings) if (b.kind==='pillbox') battlefield.pillbox(k,town,b,roofsOn);
+    if (battle) for (const b of town.buildings) if (b.kind==='pillbox' && !b.ruined && !b.gone) battlefield.pillbox(k,town,b,roofsOn);
     for (const x of [0,town.width]) k.box('dirt','#7a6248',x,-1.5,town.height/2,.01,1.5,town.height);
     for (const z of [0,town.height]) k.box('dirt','#7a6248',town.width/2,-1.5,z,town.width,1.5,.01);
   }
-  if (!hall) k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
+  if (!hall && !open) k.box('dirt', '#7a6248', town.width / 2, -2, town.height / 2, town.width, 1, town.height);
   const openHalls = town.buildings.filter(b=>b.hall);
-  if (!hall) town.tiles.forEach((row, y) => row.forEach((tile, x) => {
+  // Open land is drawn in blocks, so that one can be drawn again by itself.
+  const block = (x, y, size) => { const own = kit(); own.puff = geo.leaves; own.ground = k.ground; own.whole = size === 24; openland.block(own, geo, town, x, y, size, rng); return own.build(); };
+  if (!hall && !open) town.tiles.forEach((row, y) => row.forEach((tile, x) => {
     if (woods) {
       if (tile===T.WALL || tile===T.DOOR || tile===T.FLOOR) return;
       if (tile===T.PATH) return k.quad('dirt','#c59c6a',...terrainCorners(town,x,y));
+      if (tile===T.RUBBLE || tile===T.CRATER) openland.wreck(k,town,x,y,tile,rng(x,y));
       if (tile===T.RAMPART) wilderness.rock(k,town,x,y,rng(x,y));
       if (tile===T.TREE) wilderness.tree(k,town,x,y,rng(x,y));
     }
@@ -783,6 +786,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
       if (at(x-1,y)!==T.CRATER && at(x,y-1)!==T.CRATER) battlefield.crater(k,town,x+1,y+1,rng(x,y));
       surface = T.GRASS;
     }
+    if (woods && (tile===T.RUBBLE || tile===T.CRATER)) surface = T.GRASS;
     const L = town.lot, inLot = L && x >= L.x && x < L.x + L.w && y >= L.y && y < L.y + L.h && (tile === T.PLAZA || tile === T.COVER);
     const on = p => x >= p.x && y >= p.y && x < p.x+p.w && y < p.y+p.h;
     if (openHalls.some(on)) return; // the hall supplies its own concrete floor and walls
@@ -965,7 +969,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     if (parked.some(p => traffic.includes(p.name))) parked.push({ name, x, z, y: 0.06, turn });
   };
   if (roofsOn && !land) town.buildings.forEach((b, i) => {
-    if (b.hall) return;
+    if (b.hall || b.gone) return;
     if (b.ruined) return ruin(k, town, b, i);
     if (b.kind === 'factory') return industry.factory(k,geo,town,b,i,bendy);
     if (b.kind === 'warehouse') return dockyard.warehouse(k,town,b,i,bendy);
@@ -973,7 +977,7 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     house(k, town, b, i, geo, signs, bendy, park);
     k.warp = null;
   });
-  if (town.setting === 'alley') alley.dress(k, geo, town, era, rng(3, 7), roofsOn, t.floor, bendy, outdoors);
+  if (town.setting === 'alley') alley.dress(k, geo, town, era, rng(3, 7), roofsOn, t.floor, bendy, [...outdoors, ...town.buildings.filter(b => b.gone)]);
 
   const starts = town.players.slice(0, players);
   starts.forEach(([x, y], i) => { // a pad and a post in the player's colour
@@ -981,12 +985,17 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.01, y + 0.5, 0.85, 0.07, 0.85);
     k.box('paint', PLAYER_COLOURS[i], x + 0.5, h+0.05, y + 0.5, 0.08, 2.4, 0.08);
   });
-  const group = k.build();
+  const group = k.build(), pieces = new Map();
+  if (open) {
+    const size = blocks ? 24 : 1e4;
+    for (let y = 0; y < town.height; y += size) for (let x = 0; x < town.width; x += size) { const piece = block(x, y, size); pieces.set(`${x} ${y}`, piece); group.add(piece); }
+  }
   let backdrop = [];
   if (works || port || hall || land) {
     const background = builder(THREE,materials,0,true);
     background.puff = geo.leaves;
-    if (woods) wilderness.backdrop(background,town,rng(2,4));
+    if (open) openland.backdrop(background,town,rng(2,4));
+    else if (woods) wilderness.backdrop(background,town,rng(2,4));
     else if (battle) battlefield.backdrop(background,town,rng(2,4));
     else industry.backdrop(background,geo,town);
     if (hall) factoryHall.interior(background,town,roofsOn);
@@ -994,6 +1003,11 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     for (const mesh of backdrop) {
       mesh.visible = mesh.castShadow = false;
       group.add(mesh);
+    }
+    if (open && openland.look(town).planet) {
+      group.add(openland.planet(THREE, town, false));
+      const above = openland.planet(THREE, town, true);
+      above.visible = false; backdrop.push(above); group.add(above);
     }
   }
   await world.dress(group);
@@ -1003,6 +1017,20 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
     scene.remove(world.group);
   }
   Object.assign(world, { group, backdrop });
+  // After destroy(): draws only the blocks its squares are in. Elsewhere, or with blocks off, call show3d again.
+  world.redraw = !open || !blocks ? null : async squares => {
+    const worn = new Set();
+    group.traverse(o => worn.add(o.material));
+    for (const at of new Set(squares.map(([x, y]) => `${x - x % 24} ${y - y % 24}`))) {
+      const old = pieces.get(at), piece = block(...at.split(' ').map(Number), 24), fresh = piece.children.filter(o => !worn.has(o.material));
+      if (fresh.length) await world.dress({ traverse: each => fresh.forEach(each) }); // rubble, say, on a map that had none
+      if (world.group !== group) return;
+      old.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); });
+      group.remove(old); group.add(piece); pieces.set(at, piece);
+    }
+    world.renderer.shadowMap.needsUpdate = true;
+    world.draw();
+  };
   if (!world.comic && !world.noir) world.paint.free();
   starts.forEach(([x, y], i) => {
     const sign = new THREE.Sprite(badge(THREE, i));
@@ -1043,6 +1071,8 @@ async function show3d(el, town, roofsOn, light = 'day', level = 'high', grass = 
   scene.add(world.group);
   let [top, horizon, sunColor, strength, height, skyLight, groundLight, fill, reflect] = LIGHTS[light] || LIGHTS.day;
   if (terrain && light === 'day') horizon = terrain.horizon;
+  materials.get('water').emissive.set(open && openland.look(town).glow || '#000000');
+  if (open && light === 'day') { const seen = openland.look(town); horizon = seen.horizon; top = seen.sky || top; skyLight = seen.skyLight || skyLight; groundLight = seen.groundLight || groundLight; }
   if (main && light === 'day') { top = '#207da1'; horizon = '#78ced9'; }
   if (main && light === 'night') { horizon = '#174953'; skyLight = '#64b6bb'; }
   if (war && !dark) { top = '#6e6a68'; horizon = light === 'sunset' ? '#b08468' : '#a8a29a'; strength *= 0.65; }

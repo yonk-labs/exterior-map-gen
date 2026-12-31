@@ -45,9 +45,9 @@ const wilderness = (() => {
         disc('#38403a',x+.5,y+.5,.62);
         disc('#737b69',x+.5,y+.42,.51);
         disc('#abae91',x+.42,y+.29,.31);
-      }
+      } else openland.litter(g,town,x,y);
     }));
-    for (const b of town.buildings) {
+    for (const b of town.buildings) if (!b.gone && !b.ruined) {
       const cave=b.kind==='cave';
       for (let y=b.y;y<b.y+b.h;y++) for (let x=b.x;x<b.x+b.w;x++) {
         const t=town.tiles[y][x];
@@ -63,7 +63,7 @@ const wilderness = (() => {
 
   // A tall trunk leaves the trail legible from below the canopy.
   function tree(k,town,x,y,rand) {
-    const jungle=town.setting==='jungle', X=x+.5, Z=y+.5, base=groundHeight(town,X,Z);
+    const jungle=(town.openland ? town.terrain : town.setting)==='jungle', X=x+.5, Z=y+.5, base=groundHeight(town,X,Z);
     const palm=jungle && militaryTerrain.obstacle('jungle',town.seed,x,y)==='palm';
     const pine=!jungle && rand()<.58;
     const h=(pine?4.6:3.2)+rand()*2.1, bark=palm?'#ba966b':'#876246';
@@ -206,7 +206,7 @@ const wilderness = (() => {
 
   function draw(k,town,roofs,rng) {
     const jungle=town.setting==='jungle';
-    for (const b of town.buildings) {
+    for (const b of town.buildings) if (!b.gone && !b.ruined) {
       if (b.kind==='hut') hut(k,b,jungle,roofs);
       else cave(k,town,b,roofs,rng(b.x,b.y));
     }

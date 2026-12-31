@@ -4,7 +4,7 @@ Seeded town maps for RPGs and tactical games: 2D map, tactical line of sight and
 
 **Try it:** https://yonk.dev/exterior-map-gen/
 
-**Docs:** [user guide](docs/GUIDE.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md) · [Claude Code skill](skills/exterior-map-gen/SKILL.md)
+**Docs:** [user guide](docs/GUIDE.md) · [map format](docs/MAP-FORMAT.md) · [developer guide](docs/DEVELOPERS.md) · [what changed](docs/CHANGELOG.md) · [Claude Code skill](skills/exterior-map-gen/SKILL.md)
 
 ```sh
 python3 -m http.server 8077 --directory public   # then open http://localhost:8077
@@ -20,6 +20,7 @@ node test.js                                      # takes a few minutes
 - `public/factory.js` draws the indoor production floor, raised garage doors and climbable catwalks
 - `public/battlefield.js` draws open battlefields with trench jumps, waterways, observation towers, sandbags and enterable pillboxes
 - `public/wilderness.js` draws forests and jungles with open huts, caves and rocky outcrops
+- `public/openland.js` draws open land: forest, jungle, desert or alien ground with hills, cliffs and water, and nothing built on it
 - `public/military.js`: military camp and base scenery, vehicles and map markers
 - `public/alley.js`: what fills an alley: cover, rubbish, fire escapes, washing lines
 - `public/ink.js` and `public/noir.js` draw Comic, Toon, Cel and the optional Noir overlay

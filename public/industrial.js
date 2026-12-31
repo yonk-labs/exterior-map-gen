@@ -183,7 +183,7 @@ const industry = (() => {
     if (industrial) {
       const z=(town.height>>1)+.5;
       for (let x=1;x<town.width;x+=3) k.box('paint',white,x,.017,z,1.6,.01,.085);
-      for (const b of town.buildings) {
+      for (const b of town.buildings) if (!b.gone) {
         const front=b.y+b.h;
         for (const x of [b.x+.3,b.x+b.w-.3]) {
           k.box('paint',gold,x,.025,front+.6,.09,.01,1.2);
