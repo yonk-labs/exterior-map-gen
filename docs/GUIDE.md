@@ -156,7 +156,7 @@ For a squad or an army that marches on a village, town or city, a harbor, an ind
 
 There are two settings, in all eras, sizes and terrains. In **Fort or castle under siege** it takes at most a third of the map, at one end, and the attackers start on the road, far out in the open. In **Fort or castle (whole map)** it fills the map.
 
-**Fort** picks the kind. By era gives the Medieval and Castle eras a castle, the American village, American West and Colonial port a frontier fort of logs, and all others a star fort. Any era can have any of the three. **Gate open** opens and shuts the gate. The ditch is dry unless Water is set to Moat. A frontier fort has no ditch without it.
+**Fort** picks the kind. By era gives the Medieval and Castle eras a castle, the American village, American West and Colonial port a frontier fort of logs, Feudal Japan a Japanese castle, and all others a star fort. Any era can have any of the four. **Gate open** opens and shuts the gate. The ditch is dry unless Water is set to Moat. A frontier fort has no ditch without it.
 
 ### Castles
 
@@ -182,6 +182,17 @@ The wooden forts of the American Revolution and of the West. A wall of pointed l
 - [Frontier fort (whole map)](http://localhost:8077/?era=colonial&setting=fortress&fort=stockade&view=3d)
 
 The walls are half as high as those of a castle. One walks all the way round them too, through the blockhouses, where the cannons stand behind loopholes. Uncheck **Roofs** to look into them. A blast leaves a heap of broken logs.
+
+### Japanese castles
+
+![A Japanese castle with white turrets on high stone walls, and its great tower](images/fort-japan.jpg)
+
+High walls of fitted stone that lean back in a curve, a low white wall under tiles on top, square turrets with curved roofs, and a great tower of three or four tiers with golden fish on its ridge. Inside are a palace, a guard house, a teahouse, stables and rice stores.
+
+- [Japanese castle under siege](http://localhost:8077/?era=japan&setting=siege&fort=shiro&view=3d)
+- [Japanese castle (whole map), with a moat](http://localhost:8077/?era=japan&setting=fortress&fort=shiro&water=moat&size=large&view=3d)
+
+One walks all the way round the walls, through the turrets and the long room over the gate, and fires through the barred windows. Large castles have a second ring of walls inside the first.
 
 ### Star forts
 
@@ -413,7 +424,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `terrain` | `woodland desert jungle` (military, harbor and industrial settings, and open land, which also has `alien`) |
 | `hills` | `plateaus rolling hilly` (open land only) |
 | `water` | `none river canals lake coast`, and `none moat` for a fort or castle |
-| `fort` | `star castle stockade auto`, for `fortress siege`. `auto` goes by the era. A link without it has a star fort |
+| `fort` | `star castle stockade shiro auto`, for `fortress siege`. `auto` goes by the era. A link without it has a star fort |
 | `flooding` | `dry mixed wet` (battlefield only) |
 | `size` | `small standard large huge massive`, and `giant vast` on open land |
 | `outskirts` | `none narrow medium wide`, for `rural town downtown city harbor industrial camp base` |

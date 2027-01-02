@@ -18,7 +18,9 @@ const forts = (() => {
   // A stockade is of logs in every era, round a yard of trodden earth.
   const LOGGED = { ...STONE, map: '#a58a66', steps: '#b79a72', port: '', wall: ['timber', { isColor: true, r: 2.25, g: 2.95, b: 5 }], trim: ['planks', { isColor: true, r: .62, g: .58, b: .66 }], way: ['planks', { isColor: true, r: .62, g: .58, b: .66 }, '#a98d68'], roof: ['boards', { isColor: true, r: 1.7, g: 1.8, b: 1.9 }], yard: ['dirt', '#c9b08c', '#bda47e'], parade: ['dirt', '#dcc6a0', '#cfb78f'], ditch: ['dirt', '#a08a68', '#94805e'] };
   const DUSTY = { ...LOGGED, yard: SKINS.west.yard, parade: SKINS.west.parade };
-  const skin = town => town.fort?.kind === 'stockade' ? baseEra(town.era) === 'west' ? DUSTY : LOGGED : town.fort?.kind === 'castle' ? CASTLES[baseEra(town.era)] || CASTLE : SKINS[town.era.replace(/^comic(?=.)/, '')] || SKINS[baseEra(town.era)] || (/fifties|modern|nineties|comic/.test(baseEra(town.era)) ? CONCRETE : STONE);
+  // A Japanese castle is white and grey in every era.
+  const SHIRO = { ...SKINS.japan, wall: ['ashlar', { isColor: true, r: 1.3, g: 1.34, b: 1.36 }], roof: ['slate', { isColor: true, r: .62, g: .68, b: .8 }], way: ['cobble', '#c8c4b8', '#c4bca8'] };
+  const skin = town => town.fort?.kind === 'shiro' ? SHIRO : town.fort?.kind === 'stockade' ? baseEra(town.era) === 'west' ? DUSTY : LOGGED : town.fort?.kind === 'castle' ? CASTLES[baseEra(town.era)] || CASTLE : SKINS[town.era.replace(/^comic(?=.)/, '')] || SKINS[baseEra(town.era)] || (/fifties|modern|nineties|comic/.test(baseEra(town.era)) ? CONCRETE : STONE);
   // Castles have ballistas before gunpowder, and cannons ever after. By the era itself: the Renaissance borrows its rules from Medieval.
   const ballistas = town => town.fort.kind === 'castle' && /^(comic)?(medieval|castle|japan)$/.test(town.era);
   const id = (x, y) => `${x},${y}`, inside = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -306,9 +308,9 @@ const forts = (() => {
     const stands = ({ openland: { heights: h } }, [x, y], l) => !!l.part && Math.abs(h[y][x] - l.rampart) < .02;
 
     // The steps from the walk up to the floor of a tower, on one square. Their sides are solid as far as the tower goes.
-    function climb(k, x, y, here, towers, wall, way) {
+    function climb(k, x, y, here, towers, wall, way, base = Math.min(...here) - .3) {
       const lo = Math.min(...here), rise = Math.max(...here) - lo, [nw, sw, se, ne] = here, dx = Math.sign(Math.round(4 * (ne + se - nw - sw))), dy = Math.sign(Math.round(4 * (sw + se - nw - ne))), n = k.low ? 2 : 4;
-      for (let i = 0; i < n; i++) { const a = (i + .5) / n - .5, top = lo + rise * (i + 1) / n; k.box(...wall, x + .5 + dx * a, lo - .3, y + .5 + dy * a, dx ? 1 / n : 1, top - lo + .25, dx ? 1 : 1 / n); k.box(way[0], way[1], x + .5 + dx * (a - .01), top - .05, y + .5 + dy * (a - .01), dx ? 1 / n + .02 : 1, .05, dx ? 1 : 1 / n + .02); }
+      for (let i = 0; i < n; i++) { const a = (i + .5) / n - .5, top = lo + rise * (i + 1) / n; k.box(...wall, x + .5 + dx * a, base, y + .5 + dy * a, dx ? 1 / n : 1, top - base - .05, dx ? 1 : 1 / n); k.box(way[0], way[1], x + .5 + dx * (a - .01), top - .05, y + .5 + dy * (a - .01), dx ? 1 / n + .02 : 1, .05, dx ? 1 : 1 / n + .02); }
       for (const t of towers) for (const s of [-1, 1]) {
         const a = [x + .5 + dx * .5 - dy * .5 * s, y + .5 + dy * .5 + dx * .5 * s], u = (t.x - a[0]) * dx + (t.y - a[1]) * dy, v = (a[0] - t.x) * dy - (a[1] - t.y) * dx, far = Math.min(1, (t.box ? t.r : Math.sqrt(Math.max(0, t.r ** 2 - v ** 2))) - u);
         if (far > .02) { const b = [a[0] - dx * far, a[1] - dy * far]; both(k, wall, [a[0], lo - .1, a[1]], [b[0], lo - .1, b[1]], [b[0], t.top, b[1]], [a[0], t.top, a[1]]); }
@@ -359,25 +361,36 @@ const forts = (() => {
           return true;
         }
       }
+      if (cliff && !w && up.every(Boolean) && !Math.min(...here)) ground(k, L.yard, at.map(([a, b]) => [a, 0, b])); // between the foot of the stairs and a tower
+      const white = fort.kind === 'shiro', within = (t, d) => t.box ? Math.max(Math.abs(x + .5 - t.x), Math.abs(y + .5 - t.y)) < t.r : Math.hypot(x + .5 - t.x, y + .5 - t.y) < t.r - d;
       // The top of it: of a walk, or of the stones where it broke off.
-      if (!cliff && up.every(Boolean) && Math.max(...here) - Math.min(...here) > .05) climb(k, x, y, here, towers, L.wall, L.way);
+      if (!cliff && up.every(Boolean) && Math.max(...here) - Math.min(...here) > .05) climb(k, x, y, here, towers, L.wall, L.way, white ? 0 : undefined);
       else if (!cliff || (w && !w.o && up.some(Boolean))) ground(k, cliff && !up.every(Boolean) ? L.wall : L.way, at.map(([a, b], i) => [a, cliff && w ? Math.min(here[i], w.r.top) : here[i], b]));
-      if (w && w.o) {
+      const arch = white && w?.r.arch, ours = arch && !(w.r === fort.rings[0] && fort.gate.ruined) && Math.abs((x + .5 - arch.x) * arch.dy) + Math.abs((y + .5 - arch.y) * arch.dx) < 2.5 && Math.abs((x + .5 - arch.x) * arch.dx + (y + .5 - arch.y) * arch.dy) < 2; // the stones of the gate stand there
+      if (w && w.o && !ours) {
         const g = w.o, outer = w.r === fort.rings[0], P = (s, up, o) => w.at(w.s + s, up, g * o), high = [0, 1].map(s => { const [a, , b] = P(s, 0, .5), i = at.findIndex(p => p[0] === Math.round(a) && p[1] === Math.round(b)); return lies[i].layer === 'road' || up[i] ? w.r.top : Math.min(here[i], w.r.top); }), whole = high.every(v => v === w.r.top);
         if (Math.max(...high) === w.r.top) {
           const base = outer && g > 0 ? fort.floor : 0, lean = g > 0 ? .2 : .06, foot = base + (g > 0 ? 1.3 : .5), box = (mat, s, up, o, l, h, d) => { const [X, , Z] = P(s, 0, o); k.box(...mat, X, up, Z, w.axis ? l : d, h, w.axis ? d : l); };
-          both(k, L.wall, P(0, high[0], .5), P(1, high[1], .5), P(1, high[1], 1), P(0, high[0], 1));
+          const rest = s => 1 + (white && g > 0 ? sag(Math.max(base, high[s]), base, w.r.top) : 0);
+          both(k, L.wall, P(0, high[0], .5), P(1, high[1], .5), P(1, high[1], rest(1)), P(0, high[0], rest(0)));
+          if (white && g > 0) for (let i = 0, n = k.low ? 2 : 4; i < n; i++) { const p = (s, j) => { const up = Math.min(base + (w.r.top - base) * j / n, Math.max(base, high[s])); return P(s, up, 1 + sag(up, base, w.r.top)); }; both(k, L.wall, p(0, i), p(1, i), p(1, i + 1), p(0, i + 1)); }
+          else {
           both(k, L.wall, P(0, foot, 1), P(1, foot, 1), P(1, Math.max(foot, high[1]), 1), P(0, Math.max(foot, high[0]), 1));
           both(k, L.wall, P(0, base, 1 + lean), P(1, base, 1 + lean), P(1, foot, 1), P(0, foot, 1)); // it is thicker at the foot
-          if (towers.some(t => Math.hypot(x + .5 - t.x, y + .5 - t.y) < t.r - .1)) return true; // inside a tower
-          if (whole && g > 0) { // a breast wall with one merlon to a square, on a row of corbels
+          }
+          for (const s of [0, 1]) if (high[s] < w.r.top) both(k, L.wall, P(s, base, .5), P(s, base, white && g > 0 ? 1 + sag(base, base, w.r.top) : 1 + lean), P(s, white && g > 0 ? high[s] : Math.max(foot, high[s]), white ? rest(s) : 1), P(s, high[s], .5)); // where it broke off one looks at its end
+          if (towers.some(t => within(t, .1))) return true; // inside a tower
+          if (white && whole && g > 0) { // a low white wall under tiles, with loopholes
+            const H = w.r.top; box(CEDAR, .5, H, .86, 1, .14, .17); box(WHITE, .5, H + .12, .86, 1, .36, .13); for (const s of [-1, 1]) both(k, KAWARA, P(0, H + .44, .86 + s * .2), P(1, H + .44, .86 + s * .2), P(1, H + .6, .86), P(0, H + .6, .86)); k.tube(...RIDGE, P(0, H + .61, .86), P(1, H + .61, .86), .045, .045);
+            box(DARK, .5, H + .2, .86, w.s % 2 ? .14 : .08, w.s % 2 ? .14 : .22, .14); if (!k.low && w.s % 2) box(LACQUER, 1, H, .72, .07, .42, .2);
+          } else if (whole && g > 0) { // a breast wall with one merlon to a square, on a row of corbels
             box(L.trim, .5, w.r.top - .1, 1.03, 1, .1, .2); box(L.wall, .5, w.r.top, .97, 1, .36, .26); box(L.wall, .5, w.r.top + .36, .97, .56, .42, .26); box(L.trim, .5, w.r.top + .78, .97, .62, .06, .32);
             if (!k.low) { for (const s of [.25, .75]) box(L.trim, s, w.r.top - .28, 1.05, .16, .18, .14); for (const s of [.11, .89]) box(L.trim, s, w.r.top + .36, .97, .22, .04, .3); }
             if (w.s % 3 === 0) { box(DARK, .5, w.r.top * .42, 1, .09, .62, .03); if (!k.low) { box(L.trim, .5, w.r.top * .42 + .62, 1.01, .3, .09, .06); box(DARK, .5, w.r.top * .42 + .25, 1, .26, .08, .03); } }
-          } else if (whole) box(L.trim, .5, w.r.top - .08, .95, 1, .2, .16);
+          } else if (whole) box(white ? L.wall : L.trim, .5, w.r.top - .08, .95, 1, white ? .1 : .2, .16);
         }
       }
-      if (cliff) for (const t of towers) { const part = clip(round(t), x, y); if (part.length > 2) level(k, L.way, part, t.top); } // the floor of a tower, up to its rim
+      if (cliff) for (const t of towers) { const part = clip(t.box ? boxed(t) : round(t), x, y); if (part.length > 2) level(k, L.way, part, t.top); } // the floor of a tower, up to its rim
       return true;
     }
 
@@ -470,6 +483,7 @@ const forts = (() => {
 
     // The great tower: a square block of several floors with turrets at its corners. Its door is where the rules have it.
     function keep(k, geo, town, b, index, bendy) {
+      if (town.fort.kind === 'shiro') return tenshu(k, geo, town, b, index, bendy);
       const L = skin(town), { x, y, w, h, floors, door } = b, X = x + w / 2, Z = y + h / 2, F = 1.8, H = floors * F + .3, side = door[1] === y + h - 1 ? 0 : door[0] === x ? 1 : door[1] === y ? 2 : 3, big = w > 5 && h > 5, tw = big ? 1.5 : 1.15;
       k.warp = bendy ? wonky.warpFor(town, b, index, H) : null;
       k.box(...L.wall, X, 0, Z, w - .3, H, h - .3); k.box(...L.wall, X, 0, Z, w - .02, .7, h - .02); k.box(...L.trim, X, .7, Z, w - .14, .08, h - .14);
@@ -612,10 +626,26 @@ const forts = (() => {
       if (roofs) { shakes(k, X, Z, U + .42, U + .42, F + 1.45, 1.35); k.tube(...log(3), [X, F + 2.7, Z], [X, F + 3.1, Z], .07, .05); }
     }
 
+    // Two leaves of heavy planks, which open inwards.
+    function leaves(k, block, gate, tall, tint) {
+      for (const s of [-1, 1]) {
+        const open = gate.open, leaf = (mat, a, up, w, h, d) => open ? block(mat, s * (1.5 - d / 2), up, -.05 - a, d, h, w) : block(mat, s * (1.47 - a), up, -d / 2, w, h, d);
+        for (let i = 0; i < 5; i++) { const a = .15 + i * .29; leaf(['planks', tint || { isColor: true, r: .5 + .06 * (i % 2), g: .44 + .05 * (i % 2), b: .46 }], a, .05, .28, tall + .05 * (i % 2), .1); }
+        for (const y of [.3, tall - .3]) { leaf(BEAM, .73, y, 1.42, .16, .16); leaf(IRON, .55, y + .04, 1, .06, .18); }
+      }
+      if (!gate.open) block(BEAM, 0, tall * .5 - .09, -.16, 3, .18, .16); // the bar
+    }
+    // A bridge that goes up with the gate, on two ropes.
+    function span(k, P, block, { gate, bridge, turn }, V, F) {
+      const long = turn % 2 ? bridge.w : bridge.h;
+      if (!gate.open) { block(['planks', '#a07c58'], 0, .05, V + .1, 3, long, .12); for (let y = .2; y < long; y += .5) block(BEAM, 0, y, V + .19, 3, .1, .06); }
+      for (const s of [-1, 1]) k.tube('paint', '#cbb88c', P(s * 1.35, F - .2, V), gate.open ? P(s * 1.38, .04, 1.4 + long) : P(s * 1.38, long, V + .18), .03, .03);
+    }
+
     // The gate: two leaves of heavy planks between walls of logs, and a blockhouse over them that the walk goes through. Over a moat there is a
     // bridge that goes up with the gate.
     function gateway(k, geo, town, r, roofs) {
-      const { fort } = town, { gate, bridge } = fort, { x: gx, y: gz, dx: ox, dy: oz } = r.arch, F = r.top + r.lift, long = bridge ? ox ? bridge.w : bridge.h : 0;
+      const { fort } = town, { gate, bridge } = fort, { x: gx, y: gz, dx: ox, dy: oz } = r.arch, F = r.top + r.lift;
       const P = (u, up, v) => [gx - oz * u + ox * v, up, gz + ox * u + oz * v], block = (mat, u, up, v, w, h, d) => { const [X, , Z] = P(u, 0, v); k.box(...mat, X, up, Z, ox ? d : w, h, ox ? w : d); }, U = 2.5, V = 1.5;
       if (gate.ruined) {
         for (const s of [-1, 1]) { for (const v of [-.95, 1.1]) k.tube(...BURNT, P(s * 1.78, fort.floor, v), P(s * 1.78, [.7, 1.5, .4, 1.1][(s > 0 ? 2 : 0) + (v > 0 ? 1 : 0)], v), .19, .17); const [a, , b] = P(s * 1.9, 0, .1); heap(k, a, b, .5, 6, a * 3 + b, .1); }
@@ -626,17 +656,9 @@ const forts = (() => {
       // The blockhouse: a doorway at each end, on the walk.
       const [X, , Z] = P(0, 0, 0); crib(k, X, Z, ox ? V : U, ox ? U : V, F, roofs ? F + 1.5 : F + .5, { loop: F + .67, gaps: ox ? [1, 0, 1, 0] : [0, 1, 0, 1], door: F + 1.2 });
       if (roofs) shakes(k, X, Z, (ox ? V : U) + .42, (ox ? U : V) + .42, F + 1.45, 1.35);
-      const tall = F - .4;
-      for (const s of [-1, 1]) {
-        const open = gate.open, leaf = (mat, a, up, w, h, d) => open ? block(mat, s * (1.5 - d / 2), up, -.05 - a, d, h, w) : block(mat, s * (1.47 - a), up, -d / 2, w, h, d);
-        for (let i = 0; i < 5; i++) { const a = .15 + i * .29; leaf(['planks', { isColor: true, r: .5 + .06 * (i % 2), g: .44 + .05 * (i % 2), b: .46 }], a, .05, .28, tall + .05 * (i % 2), .1); }
-        for (const y of [.3, tall - .3]) { leaf(BEAM, .73, y, 1.42, .16, .16); leaf(IRON, .55, y + .04, 1, .06, .18); }
-      }
-      if (!gate.open) k.tube(...log(4), P(-1.5, tall * .5, -.16), P(1.5, tall * .5, -.16), .09, .09); // the bar
+      leaves(k, block, gate, F - .4);
       for (const s of [-1, 1]) block(['lamp', '#ffdf9c'], s * 2.02, 1.1, V, .13, .24, .13);
-      if (!bridge) return;
-      if (!gate.open) { block(['planks', '#a07c58'], 0, .05, V + .1, 3, long, .12); for (let y = .2; y < long; y += .5) block(BEAM, 0, y, V + .19, 3, .1, .06); }
-      for (const s of [-1, 1]) k.tube('paint', '#cbb88c', P(s * 1.35, F - .2, V), gate.open ? P(s * 1.38, .04, 1.4 + long) : P(s * 1.38, long, V + .18), .03, .03);
+      if (bridge) span(k, P, block, fort, V, F);
     }
 
     // The flag on the parade ground: thirteen stripes and a ring of stars in the eras that had it, and a pennon in the others.
@@ -648,14 +670,117 @@ const forts = (() => {
       if (!k.low) for (let i = 0; i < 13; i++) { const a = i * 6.283 / 13, u = 1.5 + Math.cos(a) * .85, v = H - .43 + Math.sin(a) * .22; for (const o of [-.012, .012]) both(k, ['paint', '#f4eede'], P(u - .07, v - .022, o), P(u + .07, v - .022, o), P(u + .07, v + .022, o), P(u - .07, v + .022, o)); }
     }
 
+    // ---- Japanese castles ----
+    // Fitted stone that leans back in a curve, white plaster under tiles on top of it, square turrets of two tiers, and a room over the gate.
+    const WHITE = ['plaster', '#f8f5ee'], LACQUER = ['paint', '#2e2a2a'], CEDAR = ['boards', '#6a5444'], KAWARA = ['slate', { isColor: true, r: .62, g: .68, b: .8 }], RIDGE = ['paint', '#4a515d'];
+    const sag = (up, from, to) => .16 * (to - from) * (1 - (up - from) / (to - from)) ** 2; // how far the foot of a wall stands out
+    const facing = (X, Z, hx, hz, n) => { const [nx, nz] = [[0, 1], [-1, 0], [0, -1], [1, 0]][n], out = nx ? hx : hz, at = (u, up, v = 0) => [X + nx * (out + v) + nz * u, up, Z + nz * (out + v) - nx * u]; return { half: nx ? hz : hx, at, block: (k, mat, u, up, v, w, h, d) => { const [a, , b] = at(u, 0, v); if (w > .01 && h > .01) k.box(...mat, a, up, b, nx ? d : w, h, nx ? w : d); } }; };
+    function stones(k, mat, X, Z, hx, hz, from, to, wide = 1) {
+      const n = k.low ? 2 : 4, ring = i => { const y = from + (to - from) * i / n, o = wide * sag(y, from, to); return [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [X + a * (hx + o), y, Z + b * (hz + o)]); };
+      for (let i = 0; i < n; i++) { const lo = ring(i), hi = ring(i + 1); for (let j = 0; j < 4; j++) k.quad(...mat, lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j]); }
+    }
+    // The four walls of a room that one can stand in, with barred windows, and a doorway on the sides in gaps.
+    function room(k, X, Z, hx, hz, from, to, gaps = []) {
+      const sill = from + .36, head = from + .98, door = from + 1.2;
+      for (let n = 0; n < 4; n++) {
+        const { half, block } = facing(X, Z, hx, hz, n), put = (...p) => block(k, ...p), stretch = (a, b) => {
+          const l = b - a, m = (a + b) / 2, count = to > head ? Math.max(1, Math.round(l / 1.3)) : 0; put(CEDAR, m, from, 0, l, .28, .17); put(WHITE, m, from + .26, 0, l, (count ? sill : to) - from - .26, .14);
+          if (!count) return; put(WHITE, m, head, 0, l, to - head, .14);
+          for (let i = 0; i < count; i++) {
+            const step = l / count, wide = Math.min(.74, step * .62), pier = (step - wide) / 2, c = a + step * (i + .5); for (const s of [-1, 1]) put(WHITE, c + s * (wide + pier) / 2, sill, 0, pier, head - sill, .14);
+            put(LACQUER, c, sill - .05, 0, wide + .12, .05, .22); put(LACQUER, c, head, 0, wide + .12, .05, .22); for (const u of k.low ? [0] : [-.33, 0, .33]) put(LACQUER, c + u * wide, sill, 0, .045, head - sill, .06);
+          }
+        };
+        if (gaps[n]) { stretch(-half, -.6); stretch(.6, half); put(WHITE, 0, door, 0, 1.2, to - door, .14); for (const s of [-.6, .6]) put(LACQUER, s, from, 0, .09, Math.min(door, to) - from + .05, .22); if (to > door) put(LACQUER, 0, door, 0, 1.3, .07, .22); } else stretch(-half, half);
+        put(LACQUER, 0, to - .06, 0, 2 * half + .2, .08, .2);
+      }
+    }
+    // An upper tier, which one only sees from outside. bare(n, u) leaves a window out.
+    function tier(k, X, Z, hx, hz, from, to, bare = () => false) {
+      k.box(...WHITE, X, from, Z, 2 * hx, to - from, 2 * hz); k.box(...CEDAR, X, from, Z, 2 * hx + .05, Math.min(.3, (to - from) * .3), 2 * hz + .05); k.box(...LACQUER, X, to - .08, Z, 2 * hx + .07, .08, 2 * hz + .07);
+      const low = from + (to - from) * .42, tall = (to - from) * .36;
+      for (let n = 0; n < 4; n++) { const { half, block } = facing(X, Z, hx, hz, n), count = Math.max(1, Math.round(half * 2 / 1.25)); for (let i = 0; i < count; i++) { const u = ((i + .5) / count - .5) * 2 * half, wide = Math.min(.62, half); if (bare(n, u)) continue; block(k, DARK, u, low, .01, wide, tall, .05); block(k, LACQUER, u, low - .05, .03, wide + .1, .05, .1); if (!k.low) for (const s of [-.3, 0, .3]) block(k, WHITE, u + s * wide, low, .03, .05, tall, .06); } }
+    }
+    // Tiles that sweep up to their corners: a skirt from hx by hz at its eaves to ix by iz at its top.
+    function skirt(k, X, Z, hx, hz, y, ix, iz, rise) {
+      const lift = .1 + .05 * Math.min(hx, hz), at = (j, s, d) => { const w = hx + (ix - hx) * d, e = hz + (iz - hz) * d, [a, b] = [[s * w, e], [-w, s * e], [-s * w, -e], [w, -s * e]][j]; return [X + a, y + rise * d ** 1.45 + lift * Math.abs(s) ** 3 * (1 - d) ** 2, Z + b]; };
+      const along = k.low ? [-1, 0, 1] : [-1, -.72, 0, .72, 1], deep = k.low ? [0, 1] : [0, .5, 1];
+      for (let j = 0; j < 4; j++) {
+        for (let a = 1; a < along.length; a++) for (let b = 1; b < deep.length; b++) { const p = [at(j, along[a - 1], deep[b - 1]), at(j, along[a], deep[b - 1]), at(j, along[a], deep[b]), at(j, along[a - 1], deep[b])]; k.quad(...KAWARA, ...p); k.quad('plaster', '#d8d0c0', ...[p[0], p[3], p[2], p[1]].map(([a, y, b]) => [a, y - .06, b])); }
+        for (let b = 1; b < deep.length; b++) k.tube(...RIDGE, at(j, 1, deep[b - 1]), at(j, 1, deep[b]), .07, .06);
+        if (!k.low) for (let a = 1; a < along.length; a++) k.tube(...RIDGE, at(j, along[a - 1], 0), at(j, along[a], 0), .045, .045);
+      }
+    }
+    // The roof on top: a skirt below and a gable above it. gold: with a pair of golden fish on its ridge.
+    function crown(k, geo, X, Z, hx, hz, y, rise, gold) {
+      const ew = hx >= hz, long = ew ? hx : hz, deep = ew ? hz : hx, il = long - deep * .45, id = deep * .52, mid = y + rise * .4, top = y + rise, P = (u, up, v) => ew ? [X + u, up, Z + v] : [X - v, up, Z + u];
+      skirt(k, X, Z, hx, hz, y, ew ? il : id, ew ? id : il, rise * .4);
+      for (const s of [-1, 1]) {
+        both(k, KAWARA, P(-il - .08, mid - .05, s * (id + .1)), P(il + .08, mid - .05, s * (id + .1)), P(il + .08, top, 0), P(-il - .08, top, 0));
+        const u = s * (il - .1); both(k, WHITE, P(u, mid - .02, -id), P(u, mid - .02, id), P(u, top - .04, 0), P(u, top - .04, 0)); for (const v of [-1, 1]) k.tube(...RIDGE, P(s * (il + .08), mid - .05, v * (id + .1)), P(s * (il + .08), top, 0), .05, .05);
+        if (!k.low) k.shape(...(gold ? GOLD : LACQUER), geo.leaves, ...P(s * (il - .06), mid + (top - mid) * .5, 0), .16, .2, .16);
+        if (gold) { const e = s * (il - .02); k.tube(...GOLD, P(e, top, 0), P(e + s * .1, top + .24, 0), .13, .1); k.tube(...GOLD, P(e + s * .1, top + .24, 0), P(e - s * .08, top + .56, 0), .1, .015); k.tube(...GOLD, P(e + s * .05, top + .2, 0), P(e - s * .16, top + .24, 0), .05, .01); } else k.shape(...RIDGE, geo.leaves, ...P(s * (il + .04), top + .08, 0), .2, .26, .2);
+      }
+      k.tube(...RIDGE, P(-il - .1, top + .03, 0), P(il + .1, top + .03, 0), .09, .09);
+    }
+    // A gable that stands on a skirt, on side n.
+    function gable(k, X, Z, hx, hz, n, y, half, rise, back) {
+      const { at } = facing(X, Z, hx, hz, n); both(k, WHITE, at(-half, y, -.14), at(half, y, -.14), at(0, y + rise - .04, -.14), at(0, y + rise - .04, -.14));
+      for (const s of [-1, 1]) { both(k, KAWARA, at(s * (half + .16), y - .1, 0), at(0, y + rise, 0), at(0, y + rise, -back), at(s * (half + .16), y - .1, -back)); k.tube(...RIDGE, at(s * (half + .16), y - .1, 0), at(0, y + rise, 0), .05, .05); } k.tube(...RIDGE, at(0, y + rise + .02, .04), at(0, y + rise + .02, -back), .06, .06);
+    }
+    // What is left of it all: stones, tiles, plaster and beams.
+    const spill = (k, L, X, Z, far, n, seed, base = 0) => { for (let i = 0; i < n; i++) { const a = chance(seed + i) * 6.28, d = far * Math.sqrt(chance(seed + i * 1.7)), c = chance(seed + i * 2.9), x = X + d * Math.cos(a), z = Z + d * Math.sin(a); if (i % 5 === 4) k.tube(...BEAM, [x - .5 * Math.cos(c * 6), base + .05, z - .5 * Math.sin(c * 6)], [x + .5 * Math.cos(c * 6), base + .2 + .5 * c, z + .5 * Math.sin(c * 6)], .08, .07); else k.box(...[L.wall, KAWARA, WHITE, L.wall][i % 5], x, base - .05, z, .3 + .4 * c, .16 + .24 * chance(seed + i * 4.1), .3 + .35 * chance(seed + i * 5.3)); } };
+
+    function turret(k, geo, town, r, t, roofs) {
+      const { fort } = town, L = skin(town), { x: X, y: Z, top: F } = t, base = r === fort.rings[0] ? fort.floor : 0, U = t.r - .14, V = U * .6;
+      if (t.fallen) { stones(k, L.wall, X, Z, t.r, t.r, base, .4, .7); level(k, L.wall, boxed(t), .4); spill(k, L, X, Z, t.r - .2, k.low ? 12 : 26, X * 3 + Z, .4); return; }
+      stones(k, L.wall, X, Z, t.r, t.r, base, F - .01);
+      room(k, X, Z, U, U, F, roofs ? F + 1.5 : F + .5, [[0, 1], [-1, 0], [0, -1], [1, 0]].map(([a, b]) => Math.abs(off(r, X + a * t.r, Z + b * t.r)) < .5)); if (!roofs) return;
+      k.box(...DECK, X, F + 1.46, Z, 2 * U, .04, 2 * U); skirt(k, X, Z, U + .6, U + .6, F + 1.42, V, V, .55); tier(k, X, Z, V, V, F + 1.8, F + 2.75); crown(k, geo, X, Z, V + .55 + .25 * (Math.abs(t.dy) > .5), V + .55 + .25 * (Math.abs(t.dy) <= .5), F + 2.68, 1);
+    }
+
+    // The gate: heavy doors between two blocks of stone, and a long white room over them that the walk goes through.
+    function gatehall(k, geo, town, r, roofs) {
+      const { fort } = town, { gate, bridge } = fort, main = r === fort.rings[0], L = skin(town), { x: gx, y: gz, dx: ox, dy: oz } = r.arch, F = r.top + .5, base = main ? fort.floor : 0, U = 2.5, V = 1.5, tall = Math.min(2.3, F - .5);
+      const P = (u, up, v) => [gx - oz * u + ox * v, up, gz + ox * u + oz * v], block = (mat, u, up, v, w, h, d) => { const [X, , Z] = P(u, 0, v); k.box(...mat, X, up, Z, ox ? d : w, h, ox ? w : d); }, [X, , Z] = P(0, 0, 0);
+      const blocks = h => { for (const s of [-1, 1]) { const [a, , b] = P(s * 2.03, 0, 0); stones(k, L.wall, a, b, ox ? V : .5, ox ? .5 : V, base, h, .2); level(k, L.wall, [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([i, j]) => [a + i * (ox ? V : .5), b + j * (ox ? .5 : V)]), h); } };
+      if (main && gate.ruined) { blocks(1.1); for (const s of [-1, 1]) { const [a, , b] = P(s * 2, 0, .1); spill(k, L, a, b, .75, 9, a * 3 + b, 1.05); const [c, , d] = P(s * .9, 0, .5); spill(k, L, c, d, .8, 7, c + d * 3, .05); } return; }
+      blocks(F - .12);
+      for (const v of [-1.3, 0, 1.3]) { block(BEAM, 0, tall + .04, v, 3.2, .24, .26); for (const s of [-1, 1]) block(BEAM, s * 1.46, 0, v, .2, tall + .1, .24); } for (const v of [-1.3, 1.3]) block(WHITE, 0, tall + .26, v, 3.1, F - tall - .36, .14);
+      block(DECK, 0, F - .1, 0, 2 * U, .09, 2 * V);
+      room(k, X, Z, ox ? V - .05 : U, ox ? U : V - .05, F, roofs ? F + 1.5 : F + .5, ox ? [1, 0, 1, 0] : [0, 1, 0, 1]);
+      if (roofs) { block(DECK, 0, F + 1.46, 0, 2 * U, .04, 2 * V); crown(k, geo, X, Z, (ox ? V : U) + .62, (ox ? U : V) + .62, F + 1.42, 1.5); }
+      for (const s of [-1, 1]) block(['lamp', '#ffdf9c'], s * 2.02, 1.25, V + .12, .15, .26, .15);
+      if (!main) return;
+      leaves(k, block, gate, tall, { isColor: true, r: .34, g: .3, b: .32 }); if (bridge) span(k, P, block, fort, V, F);
+    }
+
+    // The main tower: tiers of white walls and tiled roofs, each smaller than the one below, on a base of stone that holds the door.
+    function tenshu(k, geo, town, b, index, bendy) {
+      const L = skin(town), { x, y, w, h, floors, door } = b, X = x + w / 2, Z = y + h / 2, S = 1.45, side = door[1] === y + h - 1 ? 0 : door[0] === x ? 1 : door[1] === y ? 2 : 3, size = i => [w, h].map(n => (n / 2 - .62) * (1 - .18 * i)), up = i => S + i * 1.72 - .06 * i * i;
+      k.warp = bendy ? wonky.warpFor(town, b, index, up(floors)) : null;
+      stones(k, L.wall, X, Z, w / 2 - .32, h / 2 - .32, 0, S, .9); k.box(...L.way.slice(0, 2), X, S - .04, Z, w - .66, .05, h - .66);
+      for (let i = 0; i < floors; i++) {
+        const [hx, hz] = size(i), [nx, nz] = size(i + 1), from = up(i), to = from + 1.4 - .06 * i, last = i === floors - 1;
+        tier(k, X, Z, hx, hz, from, to); if (last) { for (let n = 0; n < 4; n++) { const { half, block } = facing(X, Z, hx, hz, n); block(k, LACQUER, 0, from + .3, .2, 2 * half + .44, .05, .05); for (let q = 0, m = Math.round(half * 4); q <= m; q++) block(k, LACQUER, (q / m - .5) * (2 * half + .4), from, .2, .045, .32, .045); } crown(k, geo, X, Z, hx + .68, hz + .68, to - .06, 1.1 + .3 * Math.min(hx, hz), true); continue; }
+        skirt(k, X, Z, hx + .6, hz + .6, to - .06, nx - .02, nz - .02, up(i + 1) - to + .12);
+        for (const n of i % 2 ? [1, 3] : [0, 2]) { const wide = (n % 2 ? hz : hx) * (i % 2 ? .42 : .5); gable(k, X, Z, hx + .42, hz + .42, n, to + .06, wide, Math.min(1.15, wide * .8), hx + .42 - nx + .1); }
+      }
+      // Its door, and a banner on either side.
+      const { at, block } = facing(X, Z, w / 2 - .32, h / 2 - .32, side), u = [door[0] + .5 - X, door[1] + .5 - Z, X - door[0] - .5, Z - door[1] - .5][side], put = (...p) => block(k, ...p);
+      put(LACQUER, u, 0, .12, 1.3, 1.24, .3); put(WOOD, u, 0, .26, 1, 1.05, .06); put(DARK, u, .02, .285, .035, 1, .03); for (const q of [.28, .8]) put(IRON, u, q, .28, 1, .06, .05); put(KAWARA, u, 1.24, .22, 1.6, .08, .62);
+      for (const s of [-1, 1]) { const v = u + s * 1.15; k.tube(...LACQUER, at(v, 0, .3), at(v, 2.7, .3), .035, .03); both(k, RED, at(v + s * .05, .9, .3), at(v + s * .42, .9, .3), at(v + s * .42, 2.62, .3), at(v + s * .05, 2.62, .3)); for (const q of [-.02, .02]) both(k, GOLD, at(v + s * .13, 2.1, .3 + q), at(v + s * .34, 2.1, .3 + q), at(v + s * .34, 2.32, .3 + q), at(v + s * .13, 2.32, .3 + q)); }
+      k.warp = null;
+    }
+
     function draw(k, geo, town, roofs) {
-      const part = (x, y) => k.part(Math.floor(x), Math.floor(y)), wood = town.fort.kind === 'stockade';
-      for (const r of town.fort.rings) { for (const t of r.towers) if (part(t.x, t.y)) (wood ? blockhouse : tower)(k, geo, town, r, t, roofs); if (part(r.arch.x, r.arch.y)) (wood ? gateway : gatehouse)(k, geo, town, r, roofs); }
+      const part = (x, y) => k.part(Math.floor(x), Math.floor(y)), [post, door] = { castle: [tower, gatehouse], stockade: [blockhouse, gateway], shiro: [turret, gatehall] }[town.fort.kind];
+      for (const r of town.fort.rings) { for (const t of r.towers) if (part(t.x, t.y)) post(k, geo, town, r, t, roofs); if (part(r.arch.x, r.arch.y)) door(k, geo, town, r, roofs); }
     }
 
     // On the flat map: the walls as bands with a light walk, and the towers as rounds.
     function map(g, town) {
-      const wood = town.fort.kind === 'stockade', { fort, tiles, openland: { heights: h } } = town, L = skin(town), fill = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, disc = (c, x, y, r) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+      const wood = town.fort.kind === 'stockade', white = town.fort.kind === 'shiro', { fort, tiles, openland: { heights: h } } = town, L = skin(town), fill = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, disc = (c, x, y, r) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
       tiles.forEach((row, y) => row.forEach((t, x) => {
         const at = corners(x, y), lies = at.map(p => fortAt(fort, ...p)), up = at.map((p, i) => stands(town, p, lies[i])), mid = fortAt(fort, x + .5, y + .5), wall = id(x, y) in fort.walls, w = mid.part === 'stair' ? null : band(fort, x + .5, y + .5);
         if (inside(fort.road, x, y)) return fill(fort.bridge && inside(fort.bridge, x, y) ? t === T.ROAD ? '#a07c58' : fort.wet ? '#3f7fa8' : L.ditch[2] : t === T.DOOR ? '#e2b060' : wood ? TRACK[2] : COBBLE[2], x, y, 1, 1);
@@ -663,15 +788,15 @@ const forts = (() => {
         if (mid.part === 'stair' && up.every(Boolean)) { fill(L.steps, x, y, 1, 1); const s = fort.rings.flatMap(r => r.stairs).find(s => inside({ x: s.x - .5, y: s.y - .5, w: s.w, h: s.h }, x, y) || inside(s, x, y)); for (const i of [.1, .4, .7]) s?.dx ? fill('rgba(40,30,20,.45)', x + i, y, .08, 1) : fill('rgba(40,30,20,.45)', x, y + i, 1, .08); return; }
         if (!w || !up.some(Boolean)) return;
         const [a, , b] = w.at(w.s + .5, 0, w.o * (w.o ? .75 : 1)), long = .5, wide = w.o ? .25 : .5, [hx, hy] = w.axis ? [long, wide] : [wide, long];
-        fill(up.every(Boolean) || w.o ? w.o ? w.o > 0 ? wood ? '#5a4230' : '#4d463e' : wood ? '#8d7350' : '#7d7466' : L.map : '#8d8271', a - hx, b - hy, 2 * hx, 2 * hy);
+        fill(up.every(Boolean) || w.o ? w.o ? w.o > 0 ? wood ? '#5a4230' : white ? '#f4f0e6' : '#4d463e' : wood ? '#8d7350' : '#7d7466' : L.map : '#8d8271', a - hx, b - hy, 2 * hx, 2 * hy);
       }));
       for (const r of fort.rings) for (const t of r.towers) {
         if (t.fallen) { for (let i = 0; i < 22; i++) { const a = i * 2.4, d = t.r * Math.sqrt(i / 22); fill(i % 2 ? '#8d8271' : '#6b6255', t.x + d * Math.cos(a) - .2, t.y + d * Math.sin(a) - .15, .42, .32); } continue; }
-        if (t.box) { const q = t.r + .28, c = [[-q, -q], [q, -q], [q, q], [-q, q]]; fill('#5a4230', t.x - q, t.y - q, 2 * q, 2 * q); c.forEach(([a, b], i) => { const [e, f] = c[(i + 1) % 4]; g.fillStyle = ['#a58a66', '#8f7552', '#7d6446', '#96805c'][i]; g.beginPath(); g.moveTo(t.x + a * .86, t.y + b * .86); g.lineTo(t.x + e * .86, t.y + f * .86); g.lineTo(t.x, t.y); g.fill(); }); continue; }
+        if (t.box) { const q = t.r + .28, c = [[-q, -q], [q, -q], [q, q], [-q, q]]; fill(white ? '#f4f0e6' : '#5a4230', t.x - q, t.y - q, 2 * q, 2 * q); c.forEach(([a, b], i) => { const [e, f] = c[(i + 1) % 4]; g.fillStyle = (white ? ['#7c8596', '#5d6573', '#4f5663', '#6b7382'] : ['#a58a66', '#8f7552', '#7d6446', '#96805c'])[i]; g.beginPath(); g.moveTo(t.x + a * .86, t.y + b * .86); g.lineTo(t.x + e * .86, t.y + f * .86); g.lineTo(t.x, t.y); g.fill(); }); continue; }
         disc('#4d463e', t.x, t.y, t.r); disc(t.gate ? '#5f6e84' : L.map, t.x, t.y, t.r - .32); if (t.gate) disc('#8795aa', t.x - t.r * .18, t.y - t.r * .18, t.r * .36);
       }
       for (const r of fort.rings) { const { x, y, dx } = r.arch; if (r !== fort.rings[0]) fill('rgba(60,50,40,.55)', x - (dx ? 1 : 1.5), y - (dx ? 1.5 : 1), dx ? 2 : 3, dx ? 3 : 2); }
-      const k = town.buildings.find(b => b.name === 'Keep' && !b.gone && !b.ruined); if (k) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) fill('#4d463e', k.x + i * (k.w - 1.3), k.y + j * (k.h - 1.3), 1.3, 1.3);
+      const k = town.buildings.find(b => b.name === 'Keep' && !b.gone && !b.ruined); if (k && white) for (const [i, c] of ['#5d6573', '#f4f0e6', '#6b7382', '#f4f0e6', '#4f5663'].entries()) { const e = i * Math.min(k.w, k.h) * .1; fill(c, k.x + e, k.y + e, k.w - 2 * e, k.h - 2 * e); } else if (k) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) fill('#4d463e', k.x + i * (k.w - 1.3), k.y + j * (k.h - 1.3), 1.3, 1.3);
       if (fort.well) { disc('#8a8274', fort.well[0] + .5, fort.well[1] + .5, .48); disc('#1f3c4a', fort.well[0] + .5, fort.well[1] + .5, .3); }
       if (fort.flag) { disc('#efe6d2', fort.flag[0] + .5, fort.flag[1] + .5, .42); disc('#b03a30', fort.flag[0] + .5, fort.flag[1] + .5, .28); }
       if (!fort.gate.ruined) fill(fort.gate.open ? '#e2b060' : '#3a2a20', fort.gate.x, fort.gate.y, fort.gate.w, fort.gate.h);

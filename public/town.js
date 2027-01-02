@@ -2013,7 +2013,7 @@ function update(town, x, y, { stage, team, open, style, kind } = {}) {
 // Raised ground behind steep walls, with a ditch round it, in open country. The outline is kept with fractions: the rules go by whole
 // squares, and the 3D view cuts the walls along the true line. Heights are in squares. A soldier's eye is .72 above the ground.
 // What a fort map has: the kind of fort. It is a star unless one asks, so that a saved map stays what it was. auto goes by the era.
-const FORTS = { auto: era => /^(comic)?(medieval|castle)$/.test(era) ? 'castle' : /^(comic)?(american|west|colonial)$/.test(era) ? 'stockade' : 'star', star: 1, castle: 1, stockade: 1 };
+const FORTS = { auto: era => /^(comic)?(medieval|castle)$/.test(era) ? 'castle' : /^(comic)?(american|west|colonial)$/.test(era) ? 'stockade' : /^(comic)?japan$/.test(era) ? 'shiro' : 'star', star: 1, castle: 1, stockade: 1, shiro: 1 };
 const FORT_SIDES = { siege: { small: [4, 4], standard: [5, 5], large: [5, 6], huge: [5, 6], massive: [6, 7] }, fortress: { small: [4, 4], standard: [5, 6], large: [6, 6], huge: [6, 7], massive: [7, 8] } }; // bastions: fewest and most
 const PARAPET = .5; // the low wall on top, which a soldier behind it looks over
 
@@ -2075,6 +2075,7 @@ function breach(town, x, y, blast) {
 // A curtain wall with a walk on top, round towers, and in a large one a second, higher ring inside the first. Each ring is a rectangle through the
 // middle of its wall, which is two squares thick, so that one square in three is the walk and the two beside it stop everybody.
 // A stockade is a castle of logs in these rules: lower, without a second ring, and with square blockhouses for towers. They hold up a floor and a roof.
+// A shiro, a Japanese castle, has the ditch and the rings of a castle, and the square towers and the room over the gate of a stockade.
 
 // How far a point is from a tower, negative inside. box: it is square.
 const fromTower = (t, x, y) => (t.box ? Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) : Math.hypot(x - t.x, y - t.y)) - t.r;
@@ -2182,14 +2183,14 @@ function undermine(town, x, y, blast) {
 // whole numbers, which are the middles of squares on the map.
 function castlePlan(town, rand, int, kind) {
   const { width: W, height: H, size } = town, siege = town.setting === 'siege', small = size === 'small', close = siege && size === 'standard', wet = town.water !== 'none', EDGE = 3;
-  // A stockade has no ditch, unless there is water for one, and no towers beside its gate.
-  const wood = kind === 'stockade', box = wood && { box: true }, top = wood ? small ? 1.3 : 1.5 : small ? 2.4 : 3, floor = wood ? wet ? -1 : 0 : small ? -.9 : close ? -1 : -1.3, flat = wood || small ? 1.2 : close ? 1.5 : 2.2, slope = 1, ditch = Math.round((flat - floor / slope) * 100) / 100;
-  const R = wood ? 1.9 : small ? 2.6 : 3.2, MID = wood ? 1.9 : 2.6, [gu, GR] = wood ? [3, 0] : small ? [3, 1.7] : [4, 2.6], LIFT = .5, FRONT = wood ? 1.5 : 2.5;
+  // A stockade has no ditch, unless there is water for one. It and a shiro have no towers beside the gate: the walk goes through a room over it.
+  const wood = kind === 'stockade', square = wood || kind === 'shiro', box = square && { box: true }, top = wood ? small ? 1.3 : 1.5 : small ? 2.4 : square ? 2.8 : 3, floor = wood ? wet ? -1 : 0 : small ? -.9 : close ? -1 : -1.3, flat = wood || small ? 1.2 : close ? 1.5 : 2.2, slope = 1, ditch = Math.round((flat - floor / slope) * 100) / 100;
+  const R = wood || (square && small) ? 1.9 : square || small ? 2.6 : 3.2, MID = square ? 1.9 : 2.6, [gu, GR] = square ? [3, 0] : small ? [3, 1.7] : [4, 2.6], LIFT = .5, FRONT = square ? 1.5 : 2.5;
   const turn = siege ? rand() < .5 ? 1 : 3 : rand() < .5 ? 0 : 2, world = (u, v) => [[u, v], [-v, u], [-u, -v], [v, -u]][turn], across = turn % 2 ? H : W, along = turn % 2 ? W : H;
   // A ring from -a to b and from -c to d, with towers at its corners, along its sides and beside its gate at u g. Twelve squares from tower to tower
   // is the least that leaves room for stairs.
   const ring = (a, b, c, d, g, top, r, mid, near, nearR) => {
-    const towers = [[-a, d], [b, d], [b, -c], [-a, -c]].map(([u, v]) => ({ u, v, r, top: top + LIFT, ...box, out: [Math.sign(u - g) || 1, Math.sign(v + c - 1)] })), rows = (from, to, put) => { const n = Math.max(0, (wood ? Math.round((to - from) / 17) : Math.floor((to - from) / 12)) - 1); for (let i = 1; i <= n; i++) put(Math.round(from + (to - from) * i / (n + 1))); };
+    const towers = [[-a, d], [b, d], [b, -c], [-a, -c]].map(([u, v]) => ({ u, v, r, top: top + LIFT, ...box, out: [Math.sign(u - g) || 1, Math.sign(v + c - 1)] })), rows = (from, to, put) => { const n = Math.max(0, (square ? Math.round((to - from) / 17) : Math.floor((to - from) / 12)) - 1); for (let i = 1; i <= n; i++) put(Math.round(from + (to - from) * i / (n + 1))); };
     if (mid) {
       rows(-a, b, u => towers.push({ u, v: -c, r: mid, top: top + LIFT, ...box, out: [0, -1] }));
       for (const [from, to] of [[-a, g - near], [g + near, b]]) rows(from, to, u => towers.push({ u, v: d, r: mid, top: top + LIFT, ...box, out: [0, 1] }));
@@ -2201,14 +2202,14 @@ function castlePlan(town, rand, int, kind) {
   const outer = (wide, deep, off) => { const a = Math.round(wide / 2 + off), c = Math.ceil(deep / 2); return ring(a, wide - a, c, deep - c, 0, top, R, small ? 0 : MID, gu, GR); };
   const span = 2 * (R + ditch), widest = across - 2 * EDGE - 1 - Math.ceil(span), deepest = along - 2 * EDGE - 1 - Math.ceil(span), least = Math.ceil(2 * (gu + GR + R) + 1);
   // How many squares it takes, with its ditch.
-  const takes = r => { let n = 0; const far = Math.ceil(R + ditch); for (let u = -r.a - far; u <= r.b + far; u++) for (let v = -r.c - far; v <= r.d + far; v++) { const x = Math.max(-r.a - u, u - r.b), y = Math.max(-r.c - v, v - r.d); if ((x > 0 && y > 0 ? Math.hypot(x, y) : Math.max(x, y)) - 1 <= ditch + .3 || r.towers.some(t => (wood ? Math.max(Math.abs(u - t.u), Math.abs(v - t.v)) : Math.hypot(u - t.u, v - t.v)) - t.r <= ditch + .3)) n++; } return n; };
+  const takes = r => { let n = 0; const far = Math.ceil(R + ditch); for (let u = -r.a - far; u <= r.b + far; u++) for (let v = -r.c - far; v <= r.d + far; v++) { const x = Math.max(-r.a - u, u - r.b), y = Math.max(-r.c - v, v - r.d); if ((x > 0 && y > 0 ? Math.hypot(x, y) : Math.max(x, y)) - 1 <= ditch + .3 || r.towers.some(t => (square ? Math.max(Math.abs(u - t.u), Math.abs(v - t.v)) : Math.hypot(u - t.u, v - t.v)) - t.r <= ditch + .3)) n++; } return n; };
   let wide = widest, deep = deepest;
   if (siege) { const shape = .9 + rand() * .35; deep = Math.ceil(least / 1.25); for (let n = deep; n <= deepest; n++) { const w = Math.max(least, Math.min(widest, Math.round(n * shape))); if (takes(outer(w, n, 0)) > .32 * W * H) break; [wide, deep] = [w, n]; } }
   const spare = Math.max(0, Math.floor(wide / 2 - least / 2)), plan = [outer(wide, deep, siege || spare < 3 ? int(-Math.min(spare, 2), Math.min(spare, 2)) : int(-4, 4))], [o] = plan;
   // A second ring, where there is room for it: at the back, and its gate not in line with the first.
   if (!wood && wide >= 36 && deep >= 30) {
     const w = Math.max(20, Math.min(40, Math.round(wide * .46))), d = Math.max(16, Math.min(34, deep - 17, Math.round(deep * .6))), at = int(-o.a + 8, o.b - 8 - w), c = o.c - 7;
-    plan.push(ring(-at, at + w, c, d - c, Math.round(at + w / 2 + (rand() < .5 ? -1 : 1) * Math.max(0, w / 2 - 10)), top + 1, MID, 0, 3, 1.7));
+    plan.push(ring(-at, at + w, c, d - c, Math.round(at + w / 2 + (rand() < .5 ? -1 : 1) * Math.max(0, w / 2 - 10)), top + 1, MID, 0, 3, square ? 0 : 1.7));
   }
   // The great tower stands at the back of the last ring, in the middle or to one side.
   const last = plan.at(-1), room = last.a + last.b - 3, kw = wood ? Math.max(5, Math.min(8, Math.round(room * .3))) : Math.max(5, Math.min(10, Math.round(room * .38))), kd = wood ? small ? 3 : 4 : Math.max(5, Math.min(9, Math.round((last.c + last.d - 3) * .36))), side = Math.max(0, Math.floor((room - kw) / 2) - (wood || small ? 2 : 3)), middle = (last.b - last.a) / 2;
@@ -2235,9 +2236,9 @@ function castlePlan(town, rand, int, kind) {
   const spot = (u, v) => { const [x, y] = world(u, v); return [cx + x, cy + y]; }, way = (u, v) => world(u, v).map(n => n + 0), rect = (u0, v0, u1, v1) => { const [a, b] = spot(u0, v0), [c, d] = spot(u1, v1); return { x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(c - a), h: Math.abs(d - b) }; };
   const rings = plan.map(r => {
     const { x, y, w, h } = rect(-r.a, -r.c, r.b, r.d), [fx, fy] = way(0, 1);
-    return { x0: x, y0: y, x1: x + w, y1: y + h, top: r.top, road: rect(r.g - 1.5, r.d - 2.5, r.g + 1.5, r.d + 2.5), arch: { x: spot(r.g, r.d)[0], y: spot(r.g, r.d)[1], dx: fx, dy: fy, near: r === o ? gu : 3 }, ...(wood && { lift: LIFT }),
+    return { x0: x, y0: y, x1: x + w, y1: y + h, top: r.top, road: rect(r.g - 1.5, r.d - 2.5, r.g + 1.5, r.d + 2.5), arch: { x: spot(r.g, r.d)[0], y: spot(r.g, r.d)[1], dx: fx, dy: fy, near: r === o ? gu : 3 }, ...(square && { lift: LIFT }),
       // The floor over the gate: the way from side to side, and the room in front of it and behind. Below it is the road.
-      over: { top: r.top + (wood ? LIFT : 0), floors: [rect(r.g - 2.5, r.d - .5, r.g + 2.5, r.d + .5), wood ? rect(r.g - 2.5, r.d - 1.2, r.g + 2.5, r.d + 1.2) : rect(r.g - 1.1, r.d - 1.2, r.g + 1.1, r.d + (r === o ? 2.1 : 1.1))] },
+      over: { top: r.top + (square ? LIFT : 0), floors: [rect(r.g - 2.5, r.d - .5, r.g + 2.5, r.d + .5), square ? rect(r.g - 2.5, r.d - 1.2, r.g + 2.5, r.d + 1.2) : rect(r.g - 1.1, r.d - 1.2, r.g + 1.1, r.d + (r === o ? 2.1 : 1.1))] },
       towers: r.towers.map(t => { const [x, y] = spot(t.u, t.v), [dx, dy] = way(...t.out); return { x, y, r: t.r, top: t.top, dx, dy, ...(t.gate && { gate: true }), ...(t.box && box) }; }),
       stairs: r.stairs.map(s => { const a = s.at[0], b = s.at[1], [dx, dy] = way(...s.dir), [ox, oy] = way(...s.out); return { ...rect(a[0], a[1], b[0], b[1]), foot: spot(...a), dx, dy, ox, oy, n: s.n }; }) };
   });
@@ -2248,7 +2249,7 @@ function castlePlan(town, rand, int, kind) {
 
 // What stands inside a castle: the great tower with a court in front of it, the way there, and the rest with their backs to the walls.
 function castleYard(town, int, { spot, rect, plan, keep, court: [cu, cv], top }, { outside, level }) {
-  const { width: W, height: H, tiles: g, buildings, density, fort, size } = town, small = size === 'small', wood = fort.kind === 'stockade', yard = (x, y) => g[y]?.[x] === T.GRASS && outside(x, y) < 0 && level(x, y, 0);
+  const { width: W, height: H, tiles: g, buildings, density, fort, size } = town, small = size === 'small', wood = fort.kind === 'stockade', shiro = fort.kind === 'shiro', yard = (x, y) => g[y]?.[x] === T.GRASS && outside(x, y) < 0 && level(x, y, 0);
   const square = (u, v) => spot(u, v).map(Math.floor), each = (r, put) => { for (let y = Math.round(r.y); y < Math.round(r.y + r.h); y++) for (let x = Math.round(r.x); x < Math.round(r.x + r.w); x++) put(x, y); };
   const raise = (name, r, floors, door) => { each(r, (x, y) => { g[y][x] = x > r.x && y > r.y && x < r.x + r.w - 1 && y < r.y + r.h - 1 ? T.FLOOR : T.WALL; }); g[door[1]][door[0]] = T.DOOR; buildings.push({ name, landmark: true, x: r.x, y: r.y, w: r.w, h: r.h, floors, door }); };
   const o = plan[0], r = plan.at(-1), lay = (u0, v0, u1, v1, t) => each(rect(Math.min(u0, u1) - 1.5, Math.min(v0, v1) - 1.5, Math.max(u0, u1) + 1.5, Math.max(v0, v1) + 1.5), (x, y) => { if (yard(x, y)) g[y][x] = t; });
@@ -2279,11 +2280,11 @@ function castleYard(town, int, { spot, rect, plan, keep, court: [cu, cv], top },
   const room = g.reduce((n, row, y) => n + row.filter((_, x) => yard(x, y)).length, 0), full = { low: .34, medium: .48, high: .62 }[density] * (wood ? .75 : 1) * room;
   const far = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => outside(x, y) < 0 && level(x, y, 0) ? 99 : 0)), sweep = (ys, xs, a) => { for (const y of ys) for (const x of xs) far[y][x] = Math.min(far[y][x], (far[y + a]?.[x] ?? 0) + 1, (far[y][x + a] ?? 0) + 1); }, up = n => [...Array(n).keys()], down = n => up(n).reverse();
   sweep(up(H), up(W), -1); sweep(down(H), down(W), 1); // steps to the nearest wall
-  const names = wood ? ['Barracks', 'Trading Post', 'Stables', 'Smithy', 'Officers', 'Storehouse', 'Cabin', 'Powder House', 'Bakehouse', 'Barracks'] : ['Great Hall', 'Chapel', 'Stables', 'Smithy', 'Barracks', 'Kitchen', 'Granary', 'Armory', 'Bakehouse', 'Storehouse'];
+  const names = wood ? ['Barracks', 'Trading Post', 'Stables', 'Smithy', 'Officers', 'Storehouse', 'Cabin', 'Powder House', 'Bakehouse', 'Barracks'] : shiro ? ['Palace', 'Guard House', 'Stables', 'Smithy', 'Barracks', 'Kitchen', 'Rice Store', 'Armory', 'Teahouse', 'Storehouse'] : ['Great Hall', 'Chapel', 'Stables', 'Smithy', 'Barracks', 'Kitchen', 'Granary', 'Armory', 'Bakehouse', 'Storehouse'];
   const lesser = wood ? ['Cabin', 'Barracks', 'Cabin', 'Workshop', 'Storehouse'] : ['Barracks', 'Stables', 'Quarters', 'Workshop', 'Storehouse'], [hx, hy] = spot(cu, cv + 2);
   const sums = test => { const s = new Int32Array((W + 1) * (H + 1)); for (let y = 0; y < H; y++) for (let x = 0, n = 0; x < W; x++) { n += test(x, y) ? 0 : 1; s[(y + 1) * (W + 1) + x + 1] = s[y * (W + 1) + x + 1] + n; } return (x, y, w, h) => x >= 0 && y >= 0 && x + w <= W && y + h <= H && s[(y + h) * (W + 1) + x + w] - s[y * (W + 1) + x + w] - s[(y + h) * (W + 1) + x] + s[y * (W + 1) + x] === 0; };
   for (let n = 0, used = 0, cut = 0; used < full && n < 90 && cut < 3; n++) {
-    const name = names[n] || lesser[n % 5], long = Math.max(3, (name === 'Great Hall' ? small ? 6 : 8 : name === 'Barracks' ? int(6, 7) : int(4, 6)) - 2 * cut), deep = cut || small ? 3 : name === 'Great Hall' ? 5 : 4;
+    const name = names[n] || lesser[n % 5], grand = name === 'Great Hall' || name === 'Palace', long = Math.max(3, (grand ? small ? 6 : 8 : name === 'Barracks' ? int(6, 7) : int(4, 6)) - 2 * cut), deep = cut || small ? 3 : grand ? 5 : 4;
     const bare = sums(yard), open = sums((x, y) => [T.GRASS, T.PLAZA, T.ROAD, T.PATH].includes(g[y][x]) && level(x, y, 0)), twist = int(0, 99); let best, least = Infinity;
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (g[y][x] === T.GRASS && far[y][x]) for (const [w, h] of [[long, deep], [deep, long]]) {
       if (!bare(x, y, w, h) || !open(x - 1, y - 1, w + 2, h + 2)) continue;
@@ -2294,7 +2295,7 @@ function castleYard(town, int, { spot, rect, plan, keep, court: [cu, cv], top },
       }
     }
     if (!best) { if (n >= names.length) cut++; continue; }
-    raise(name, best.r, name === 'Great Hall' || (name === 'Barracks' && !small && !wood) ? 2 : 1, best.door);
+    raise(name, best.r, grand || (name === 'Barracks' && !small && !wood) ? 2 : 1, best.door);
     for (let s = 1; s < 5 && yard(best.door[0] + best.step[0] * s, best.door[1] + best.step[1] * s); s++) g[best.door[1] + best.step[1] * s][best.door[0] + best.step[0] * s] = T.PATH;
     used += long * deep;
   }

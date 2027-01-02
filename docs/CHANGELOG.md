@@ -4,6 +4,16 @@ Newest first. **Same seed** says whether a map you already use looks different a
 
 ## 2 January 2027
 
+### Japanese castles
+
+The two fort settings have a fourth kind, `fort: 'shiro'`, a Japanese castle. On the page, set **Fort** to it, or leave it on By era with Feudal Japan.
+
+- Leaning walls of fitted stone with a low white wall under tiles on top, square turrets with curved roofs and cannons at their windows, and a great tower of three or four tiers. Large castles have a second ring of walls.
+- One walks all the way round, through the turrets and the long room over the gate. Gate, drawbridge and breaches work as in a stone castle.
+- Battered stone castles no longer show a gap at the broken end of a wall.
+
+**Same seed:** every map without the option is the same. `fort: 'auto'`, which the page writes in its links, had a star fort in `japan` and `comicjapan` and now has a Japanese castle. Write `fort: 'star'` to keep the old map.
+
 ### Castles and frontier forts
 
 The two fort settings, `fortress` and `siege`, can now have a stone castle, `fort: 'castle'`, or a fort of logs, `fort: 'stockade'`. On the page, set **Fort**, or leave it on By era: a castle for Medieval and Castle, logs for the American village, American West and Colonial port, and a star fort for the others.

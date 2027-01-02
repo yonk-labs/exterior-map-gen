@@ -1405,14 +1405,14 @@ for (const era of ['modern', 'west', 'medieval']) {
 {
   const walker = require('./public/walk.js'), { fortAt, groundHeight, isConnected, canBuild, build, placedAt, update, destroy, record, replay, FORTS } = require('./public/town.js');
   for (const setting of ['siege', 'fortress']) for (const era of ['medieval', 'renaissance']) assert.equal(JSON.stringify(generate({ setting, era, seed: 3 })), JSON.stringify(generate({ setting, era, seed: 3, fort: 'star' })));
-  for (const [era, kind] of [['medieval', 'castle'], ['castle', 'castle'], ['comicmedieval', 'castle'], ['renaissance', 'star'], ['modern', 'star'], ['american', 'stockade'], ['west', 'stockade'], ['colonial', 'stockade'], ['comicamerican', 'stockade'], ['country', 'star']]) assert.equal(generate({ setting: 'siege', era, fort: 'auto' }).fort.kind, kind, era);
-  assert.throws(() => generate({ setting: 'siege', fort: 'sand' }), /fort/); assert.deepStrictEqual(Object.keys(FORTS), ['auto', 'star', 'castle', 'stockade']);
+  for (const [era, kind] of [['medieval', 'castle'], ['castle', 'castle'], ['comicmedieval', 'castle'], ['renaissance', 'star'], ['modern', 'star'], ['american', 'stockade'], ['west', 'stockade'], ['colonial', 'stockade'], ['comicamerican', 'stockade'], ['japan', 'shiro'], ['comicjapan', 'shiro'], ['country', 'star']]) assert.equal(generate({ setting: 'siege', era, fort: 'auto' }).fort.kind, kind, era);
+  assert.throws(() => generate({ setting: 'siege', fort: 'sand' }), /fort/); assert.deepStrictEqual(Object.keys(FORTS), ['auto', 'star', 'castle', 'stockade', 'shiro']);
   const { ballistas } = Function(require('fs').readFileSync('public/fort.js', 'utf8') + '\nreturn forts')(); // cannons on the towers of every era after gunpowder
   assert.deepStrictEqual(Object.keys(ERAS).filter(era => ballistas({ era, fort: { kind: 'castle' } })), ['medieval', 'castle', 'japan', 'comicmedieval', 'comicjapan']); assert(!ballistas({ era: 'medieval', fort: { kind: 'stockade' } }));
   let steps = 0, wards = 0, felled = 0, rounds = 0;
-  for (const fort of ['castle', 'stockade']) for (const setting of ['siege', 'fortress']) for (const size of Object.keys(SIZE_AREA)) for (const water of ['none', 'moat']) for (const seed of [1, 2, 3]) {
+  for (const fort of ['castle', 'stockade', 'shiro']) for (const setting of ['siege', 'fortress']) for (const size of Object.keys(SIZE_AREA)) for (const water of ['none', 'moat']) for (const seed of [1, 2, 3]) {
     const options = { setting, size, water, seed, fort, density: ['low', 'medium', 'high'][seed - 1], terrain: ['woodland', 'desert', 'jungle'][seed - 1] }, id = JSON.stringify(options);
-    const town = generate(options), { tiles: g, fort: f, width: W, height: H, players, spawns, openland: { heights: h } } = town, { gate, bridge, rings } = f, wood = fort === 'stockade', part = (x, y) => fortAt(f, x + .5, y + .5).part;
+    const town = generate(options), { tiles: g, fort: f, width: W, height: H, players, spawns, openland: { heights: h } } = town, { gate, bridge, rings } = f, wood = fort === 'stockade', square = fort !== 'castle', part = (x, y) => fortAt(f, x + .5, y + .5).part;
     assert.equal(JSON.stringify(generate(options)), JSON.stringify(town), id); assert.equal(JSON.stringify(generate({ ...options, era: 'future' }).tiles), JSON.stringify(g), `${id}: the era only changes the look`);
     const reach = t => { const seen = new Uint8Array(W * H), todo = [players[0]]; seen[players[0][1] * W + players[0][0]] = 1; for (const [x, y] of todo) for (const [i, j] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (WALKABLE.has(t.tiles[j]?.[i]) && !seen[j * W + i]) { seen[j * W + i] = 1; todo.push([i, j]); } return (x, y) => !!seen[y * W + x]; };
     const seen = reach(town); let built = 0, high = 0;
@@ -1454,7 +1454,7 @@ for (const era of ['modern', 'west', 'medieval']) {
     const tower = rings[0].towers[seed - 1], [tx, ty] = [Math.floor(tower.x), Math.floor(tower.y)], spot = g.flatMap((row, y) => row.map((_, x) => [x, y])).find(([x, y]) => Math.hypot(x - tx, y - ty) < tower.r + 1 && h[y][x] === tower.top && canBuild(town, x, y, 'sandbags'));
     if (spot) record(town, log, 'build', ...spot, 'sandbags', {});
     if (seed < 3) {
-      const face = Object.keys(f.walls).map(k => k.split(',').map(Number)).find(([x, y]) => (wood ? Math.max(Math.abs(x + .5 - tower.x), Math.abs(y + .5 - tower.y)) < tower.r + .2 : Math.hypot(x + .5 - tower.x, y + .5 - tower.y) < tower.r - .3));
+      const face = Object.keys(f.walls).map(k => k.split(',').map(Number)).find(([x, y]) => (square ? Math.max(Math.abs(x + .5 - tower.x), Math.abs(y + .5 - tower.y)) <= tower.r + .5 : Math.hypot(x + .5 - tower.x, y + .5 - tower.y) < tower.r - .3));
       assert(record(town, log, 'destroy', ...face, 'blast').length > 9 && tower.fallen, `${id}: the tower stands`); assert(!WALKABLE.has(g[ty][tx]) || h[ty][tx] < 1); felled++;
       if (spot) assert(!placedAt(town, ...spot), `${id}: what stood on the tower is still there`);
     } else {
@@ -1465,7 +1465,7 @@ for (const era of ['modern', 'west', 'medieval']) {
     record(town, log, 'destroy', gate.x, gate.y, 'blast'); assert(gate.ruined && gate.open && WALKABLE.has(g[gate.y][gate.x]) && (!bridge || g[bridge.y][bridge.x] === T.ROAD) && !rings[0].over); all(); assert.deepStrictEqual(update(town, gate.x, gate.y, { open: false }), []);
     const again = generate(options); replay(again, JSON.parse(JSON.stringify(log))); assert.equal(JSON.stringify(again), JSON.stringify(town), `${id}: a saved game differs`);
   }
-  assert(steps > 2e5 && wards >= 18 && felled === 80 && rounds >= 40, `${steps} steps, ${wards} with a second ring, ${felled} towers, ${rounds} rounds`);
+  assert(steps > 2e5 && wards >= 36 && felled === 120 && rounds >= 60, `${steps} steps, ${wards} with a second ring, ${felled} towers, ${rounds} rounds`);
 
   // From the walk one sees the field a little way out, and the field sees nothing of the yard. A hit on a shut bridge opens the way as well.
   const town = generate({ setting: 'siege', seed: 1, fort: 'castle' }), { fort: f, tiles: g, openland: { heights: h } } = town, count = { field: [0, 0], yard: [0, 0] }, squares = g.flatMap((row, y) => row.map((_, x) => [x, y, fortAt(f, x + .5, y + .5)]));

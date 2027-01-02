@@ -36,7 +36,7 @@
   <label id="basesBox" hidden>Start areas <select id="bases"><option value="normal">Normal</option><option value="large">Large</option></select></label>
   <label id="terrainBox" hidden>Terrain <select id="terrain"></select></label>
   <label id="waterBox">Water <select id="water"></select></label>
-  <label id="fortKindBox" hidden>Fort <select id="fortKind"><option value="auto">By era</option><option value="star">Star fort</option><option value="castle">Castle</option><option value="stockade">Frontier fort (logs)</option></select></label>
+  <label id="fortKindBox" hidden>Fort <select id="fortKind"><option value="auto">By era</option><option value="star">Star fort</option><option value="castle">Castle</option><option value="stockade">Frontier fort (logs)</option><option value="shiro">Japanese castle</option></select></label>
   <label id="floodingBox" hidden>Trenches <select id="flooding"><option value="dry">Dry</option><option value="mixed">South flooded</option><option value="wet">Both flooded</option></select></label>
   <label>Size <select id="size"></select></label>
   <label id="outskirtsBox">Open country <select id="outskirts"><option value="none">None</option><option value="narrow">Narrow</option><option value="medium">Medium</option><option value="wide">Wide</option></select></label>
@@ -375,7 +375,7 @@ flashes.onchange = syncStorm;
 reducedMotion.addEventListener('change',syncStorm);
 document.addEventListener('visibilitychange',syncStorm);
 
-const mapCount = () => town.fort?.kind === 'stockade' ? `${town.width} × ${town.height} squares · ${town.fort.rings[0].towers.length} blockhouses · ${town.fort.guns.length} cannons` : town.fort?.kind === 'castle' ? `${town.width} × ${town.height} squares · ${town.fort.rings.reduce((n, r) => n + r.towers.length, 0)} towers · ${town.fort.guns.length} ${forts.ballistas(town) ? 'ballistas' : 'cannons'}` : town.fort ? `${town.width} × ${town.height} squares · ${town.fort.inner.length} bastions · ${town.fort.guns.length} guns` : town.openland ? `${town.width} × ${town.height} squares · ${town.players.length} starts` : town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox' && !b.ruined && !b.gone).length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
+const mapCount = () => town.fort?.kind === 'shiro' ? `${town.width} × ${town.height} squares · ${town.fort.rings.reduce((n, r) => n + r.towers.length, 0)} turrets · ${town.fort.guns.length} cannons` : town.fort?.kind === 'stockade' ? `${town.width} × ${town.height} squares · ${town.fort.rings[0].towers.length} blockhouses · ${town.fort.guns.length} cannons` : town.fort?.kind === 'castle' ? `${town.width} × ${town.height} squares · ${town.fort.rings.reduce((n, r) => n + r.towers.length, 0)} towers · ${town.fort.guns.length} ${forts.ballistas(town) ? 'ballistas' : 'cannons'}` : town.fort ? `${town.width} × ${town.height} squares · ${town.fort.inner.length} bastions · ${town.fort.guns.length} guns` : town.openland ? `${town.width} × ${town.height} squares · ${town.players.length} starts` : town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox' && !b.ruined && !b.gone).length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
 let renderId = 0;
 async function render() {
   const id = ++renderId;

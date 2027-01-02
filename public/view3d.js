@@ -1189,7 +1189,7 @@ function drawMap(k, town, geo, { roofsOn, bendy, starts, traffic, parked, parkBo
   if (roofsOn && (!land || town.fort)) town.buildings.forEach((b, i) => {
     if (b.hall || b.gone || !k.part(b.x, b.y)) return;
     if (b.ruined) return ruin(k, town, b, i);
-    if (town.fort?.kind === 'castle' && b.name === 'Keep') return forts.keep(k, geo, town, b, i, bendy);
+    if (/castle|shiro/.test(town.fort?.kind) && b.name === 'Keep') return forts.keep(k, geo, town, b, i, bendy);
     if (b.kind === 'factory') return industry.factory(k,geo,town,b,i,bendy);
     if (b.kind === 'warehouse' && !(port && TEMPLATES[town.era]?.quay)) return dockyard.warehouse(k,town,b,i,bendy);
     if (fort) return military.building(k, town, b, i, bendy);
