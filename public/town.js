@@ -206,7 +206,8 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   if (S.fort) {
     const town = { seed, era, density, type: 'village', setting, water: water === 'none' ? 'none' : 'moat', size, condition: condition === 'wartorn' ? condition : 'intact',
       terrain: LANDSCAPES.includes(terrain) ? terrain : 'woodland', width: W, height: H, lot: null, tiles: g, buildings: [] };
-    fortMap(town, rand, int, kind === 'auto' ? FORTS.auto(era) : kind);
+    const reach = setting === 'fortress' ? OUTSKIRTS[outskirts] : 0; if (reach) town.outskirts = outskirts;
+    fortMap(town, rand, int, kind === 'auto' ? FORTS.auto(era) : kind, reach);
     return town;
   }
 
@@ -903,6 +904,13 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   return town;
 }
 
+// Everything in v that has a place moves by dx and dy, once, also where two lists share it. Masts and holds count from the stern of their ship.
+function shift(v, dx, dy, done = new Set()) {
+  if (done.has(v)) return; if (v && typeof v === 'object') done.add(v);
+  if (Array.isArray(v)) { if (v.length === 2 && v.every(Number.isFinite)) { v[0] += dx; v[1] += dy; } else v.forEach(q => shift(q, dx, dy, done)); }
+  else if (v && typeof v === 'object') { if ('x' in v) v.x += dx; if ('y' in v) v.y += dy; for (const k in v) if (k !== 'masts' && k !== 'hold') shift(v[k], dx, dy, done); }
+}
+
 // Open country round a town, a harbor, a plant, a camp or a base, for whoever marches on it. What is in the middle stays square for square as it is
 // without, except that the trees along its edge, or all round the walls of a base, are thinned out. Its roads and rivers run on to the new edge of the
 // map. On a coast the sea stays where it is: in the south, and for a camp or a base in the north.
@@ -982,11 +990,8 @@ function surround(town, reach, rim, [mx, my], grid, rand, int) {
     near(int(2, W - 3), int(2, H - 3), 3, (i, j, d) => { if (far(i, j) > 0 && Math.hypot(i - gate[0], j - gate[1]) > 5 && [T.GRASS, T.ROAD, T.FIELD, T.FENCE, T.TREE].includes(g[j][i])) { if (d <= r) g[j][i] = T.CRATER; else if (d <= r + 1.2 && rand() < 0.18) g[j][i] = T.RUBBLE; } });
   }
 
-  // Everything that has a place moves along with the town. Masts and holds count from the stern of their ship.
-  const move = v => {
-    if (Array.isArray(v)) { if (v.length === 2 && v.every(Number.isFinite)) { v[0] += R; v[1] += up; } else v.forEach(move); }
-    else if (v && typeof v === 'object') { if ('x' in v) v.x += R; if ('y' in v) v.y += up; for (const k in v) if (k !== 'masts' && k !== 'hold') move(v[k]); }
-  };
+  // Everything that has a place moves along with the town.
+  const move = v => shift(v, R, up);
   for (const k of ['lot', 'buildings', 'parks', 'well', 'churchyard', 'wharf', 'spawns', 'military', 'harbor', 'industrial']) move(town[k]);
   if (fort) { fort.x0 += R; fort.x1 += R; fort.y0 += up; fort.y1 += up; }
   if (harbor) { harbor.shore += up; harbor.road += up; }
@@ -2302,10 +2307,50 @@ function castleYard(town, int, { spot, rect, plan, keep, court: [cu, cv], top },
 }
 
 // siege: the fort has at most a third of the map, at one end of it. fortress: it has all of the map.
-function fortMap(town, rand, int, kind) {
+function fortMap(town, rand, int, kind, reach) {
   const castle = kind !== 'star', plan = (castle ? castlePlan : starPlan)(town, rand, int, kind), land = fortLand(town, rand, plan);
   (castle ? castleYard : starYard)(town, int, plan, land);
   fortField(town, rand, int, plan, land);
+  if (reach) fortCountry(town, reach, rand, int, plan, land);
+}
+
+// Open country round a fort that has the map to itself, for the armies that march on it. What is in the middle stays square for square as it is without, and so
+// does its ground. The land begins level with it and rolls further out, with woods, rocks and level places for camps, and the road goes on to the new edge.
+function fortCountry(town, R, rand, int, { ditch }, { gx, gy, outside }) {
+  const { tiles: old, width: w, height: h, fort, openland: land, density, terrain, size } = town, W = w + 2 * R, H = h + 2 * R, drift = drifting(W, H, rand);
+  const far = (x, y) => Math.max(R - x, x - R - w + 1, R - y, y - R - h + 1), edge = (x, y) => Math.max(R - x, x - R - w, R - y, y - R - h); // how far out a square is, and a corner. 0 or less in the middle
+  const g = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => old[y - R]?.[x - R] ?? T.GRASS)), broad = drift(19), fine = drift(9);
+  const heights = Array.from({ length: H + 1 }, (_, y) => Array.from({ length: W + 1 }, (_, x) => land.heights[y - R]?.[x - R] ?? Math.max(0, 3.6 * broad(x, y) + fine(x, y) - 1.1) * Math.min(1, Math.max(0, edge(x, y) - 3) / 9)));
+  // The road winds on from where it left the map, and the first camp lies on it, near the edge.
+  const turnOff = rand() * 6.3, bend = k => k < 7 ? 0 : Math.round(3 * (Math.sin(k / 9 + turnOff) - Math.sin(7 / 9 + turnOff))), x0 = Math.floor(fort.x) + R, y0 = Math.floor(fort.y) + R, camps = [];
+  for (let n = 0, k = 0, v = 0; k < R; n++) {
+    if (far(x0 + gx * n, y0 + gy * n) < 1) continue;
+    if (++k < R - 12) v += Math.sign(bend(k) - v); // straight again where the camp is
+    for (const s of [-1, 0, 1]) g[y0 + gy * n + gx * (s + v)][x0 + gx * n + gy * (s + v)] = T.ROAD;
+    if (k === R - 6) camps.push([x0 + gx * n + gy * v, y0 + gy * n + gx * v]);
+  }
+  pitch(camps, heights.flatMap((row, y) => row.flatMap((_, x) => x > 5 && y > 5 && x < W - 6 && y < H - 6 && edge(x, y) > 8 ? [[x, y]] : [])), { small: 4, standard: 5, large: 6, huge: 7 }[size] || 8, 20);
+  flatten(heights, camps, (x, y) => edge(x, y) > 0, (x, y) => .35 * (edge(x, y) - 8), 7); // low enough for the slope to end before the middle
+  heights.forEach(row => row.forEach((v, x) => { row[x] = Math.round(v * 100) / 100; }));
+
+  // Woods and rocks, half as many as in the field of a siege. What grows on the old edge of the map goes on a little.
+  const grove = drift(6), cover = { low: .06, medium: .11, high: .17 }[density] * ({ jungle: 1.3, desert: .4, alien: .7 }[terrain] || 1), clamp = (v, most) => Math.max(0, Math.min(most - 1, v - R));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = far(x, y), dice = rand(); if (k < 1 || g[y][x] !== T.GRASS || camps.some(([i, j]) => Math.hypot(x - i, y - j) < 8)) continue;
+    if (k < 5 ? old[clamp(y, h)][clamp(x, w)] === T.TREE && dice < .8 - .15 * k : grove(x, y) > 1 - cover * 1.9 && dice < .7) g[y][x] = T.TREE; else if (dice > .993) g[y][x] = T.RAMPART;
+  }
+  if (town.condition === 'wartorn') for (let n = 22 * (W * H - w * h) / 3744; n > 0; n--) { const x = int(1, W - 2), y = int(1, H - 2); for (const [i, j] of [[x, y], [x + 1, y], [x, y + 1]]) if (far(i, j) > 0 && [T.GRASS, T.TREE].includes(g[j][i])) g[j][i] = T.CRATER; }
+  // What nobody can get to grows over.
+  const seen = new Uint8Array(W * H), list = [camps[0]]; seen[camps[0][1] * W + camps[0][0]] = 1;
+  for (const [x, y] of list) for (const [i, j] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (WALKABLE.has(g[j]?.[i]) && !seen[j * W + i]) { seen[j * W + i] = 1; list.push([i, j]); }
+  g.forEach((row, y) => row.forEach((t, x) => { if (far(x, y) > 0 && WALKABLE.has(t) && !seen[y * W + x]) row[x] = T.TREE; }));
+
+  const { walls, rings = [] } = fort; delete fort.walls; shift(fort, R, R); shift(town.buildings, R, R);
+  for (const r of rings) { r.x0 += R; r.x1 += R; r.y0 += R; r.y1 += R; }
+  fort.walls = Object.fromEntries(Object.entries(walls).map(([id, top]) => [id.split(',').map(v => +v + R).join(), top]));
+  Object.assign(town, { width: W, height: H, tiles: g, core: { x: R, y: R, w, h }, openland: { heights, wet: g.flatMap((row, y) => row.map((_, x) => far(x, y) > 0 ? 0 : land.wet[(y - R) * w + x - R])) } });
+  const out = (x, y) => far(x, y) > 0 ? Infinity : outside(x - R, y - R);
+  fortStarts(town, out, camps.filter(([x, y]) => seen[y * W + x]), camps[0], (x, y) => out(x, y) < ditch + 2);
 }
 
 // Where the walls of a star fort run.
@@ -2351,16 +2396,28 @@ function starPlan(town, rand, int) {
   return { world, rect, cx, cy, turn, far, top, walk, ditch, lane: far - foot - 3 };
 }
 
+// Smooth noise from 0 to 1 for a map of W by H: drifting(W, H, rand)(scale) is a function of x and y.
+const drifting = (W, H, rand) => scale => {
+  const cols = Math.ceil(W / scale) + 2, at = Array.from({ length: cols * (Math.ceil(H / scale) + 2) }, rand), ease = t => t * t * (3 - 2 * t);
+  return (x, y) => { const i = Math.floor(x / scale), j = Math.floor(y / scale), u = ease(x / scale - i), v = ease(y / scale - j), n = j * cols + i; return (at[n] * (1 - u) + at[n + 1] * u) * (1 - v) + (at[n + cols] * (1 - u) + at[n + cols + 1] * u) * v; };
+};
+// More camps, as far from the first and from each other as the field allows, and the ground under them, level, with a slope round it.
+function pitch(camps, field, many, gap = 13) {
+  const away = p => Math.min(...camps.map(c => Math.hypot(p[0] - c[0], p[1] - c[1])));
+  while (camps.length < many) { const next = field.reduce((best, p) => away(p) > away(best) ? p : best); if (away(next) < gap) break; camps.push(next); }
+}
+function flatten(heights, camps, may, most = () => Infinity, flat = 5.5) {
+  const seats = camps.map(([x, y]) => [x, y, Math.min(most(x, y), heights[y][x])]);
+  heights.forEach((row, y) => row.forEach((h, x) => { if (may(x, y)) for (const [i, j, level] of seats) { const reach = .4 * Math.max(0, Math.hypot(x - i - .5, y - j - .5) - flat); row[x] = Math.max(level - reach, Math.min(level + reach, row[x])); } }));
+}
+
 // The ground, the camps of the attackers, the walls and the road with its gate.
 // plan: world turns a place as seen from the middle of the fort, with the gate at the far end of v, into steps on the map. rect gives the squares of a box
 // on that plan. far is how far out the wall with the gate stands, and lane where the road begins.
 function fortLand(town, rand, { world, rect, cx, cy, turn, far, top, ditch, lane }) {
   const { width: W, height: H, tiles: g, size, fort } = town, siege = town.setting === 'siege', { wet } = fort, castle = !!fort.rings;
   // The ground, by corner. Out in the field it rolls.
-  const drift = scale => { // smooth noise from 0 to 1
-    const cols = Math.ceil(W / scale) + 2, at = Array.from({ length: cols * (Math.ceil(H / scale) + 2) }, rand), ease = t => t * t * (3 - 2 * t);
-    return (x, y) => { const i = Math.floor(x / scale), j = Math.floor(y / scale), u = ease(x / scale - i), v = ease(y / scale - j), n = j * cols + i; return (at[n] * (1 - u) + at[n + 1] * u) * (1 - v) + (at[n + cols] * (1 - u) + at[n + cols + 1] * u) * v; };
-  };
+  const drift = drifting(W, H, rand);
   const broad = drift(19), fine = drift(9), lie = Array.from({ length: H + 1 }, (_, y) => Array.from({ length: W + 1 }, (_, x) => fortAt(fort, x, y)));
   const heights = lie.map((row, y) => row.map(({ layer, out, rampart, ditch: low }, x) => layer === 'road' ? 0 : layer === 'rampart' ? rampart : out < ditch ? low : siege ? Math.max(0, 3.6 * broad(x, y) + fine(x, y) - 1.1) * Math.min(1, Math.max(0, out - ditch - 3) / 9) : 0));
   const key = (x, y) => `${x},${y}`, [gx, gy] = world(0, 1), outside = (x, y) => lie[y][x].out; // gx, gy: one step out of the gate
@@ -2370,13 +2427,8 @@ function fortLand(town, rand, { world, rect, cx, cy, turn, far, top, ditch, lane
     for (let y = 6; y < H - 6; y++) for (let x = 6; x < W - 6; x++) if (outside(x, y) > ditch + 7) field.push([x, y]);
     const aim = Math.floor(cy); // the road runs straight out
     camps.push(field.reduce((best, p) => Math.abs(p[1] - aim) < 1 && (!best || (p[0] - best[0]) * gx > 0) ? p : best, null) || field[0]);
-    while (camps.length < ({ small: 2, standard: 3, large: 4, huge: 5 }[size] || 6)) {
-      const away = p => Math.min(...camps.map(c => Math.hypot(p[0] - c[0], p[1] - c[1]))), next = field.reduce((best, p) => away(p) > away(best) ? p : best);
-      if (away(next) < 13) break;
-      camps.push(next);
-    }
-    const seats = camps.map(([x, y]) => [x, y, heights[y][x]]);
-    heights.forEach((row, y) => row.forEach((h, x) => { if (outside(x, y) > ditch) for (const [i, j, level] of seats) { const reach = .4 * Math.max(0, Math.hypot(x - i - .5, y - j - .5) - 5.5); row[x] = Math.max(level - reach, Math.min(level + reach, row[x])); } }));
+    pitch(camps, field, { small: 2, standard: 3, large: 4, huge: 5 }[size] || 6);
+    flatten(heights, camps, (x, y) => outside(x, y) > ditch);
   }
   heights.forEach(row => row.forEach((h, x) => { row[x] = Math.round(h * 100) / 100; }));
   const around = (x, y) => [heights[y][x], heights[y + 1][x], heights[y + 1][x + 1], heights[y][x + 1]], level = (x, y, h) => around(x, y).every(c => c === h);
@@ -2485,15 +2537,21 @@ function fortField(town, rand, int, { cx, cy, far, top, ditch }, { drift, lie, h
     for (let n = 22 * W * H / 3744; n > 0; n--) { const x = int(1, W - 2), y = int(1, H - 2); for (const [i, j] of [[x, y], [x + 1, y], [x, y + 1]]) if ([T.GRASS, T.PLAZA, T.TREE].includes(g[j][i]) && (outside(i, j) > 0 || level(i, j, 0))) g[j][i] = T.CRATER; }
     delete town.before; // this is how the map begins
   }
-  const keep = buildings[0]?.door || [mx, my], team = ([x, y]) => [[x, y], [x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].filter(([i, j]) => WALKABLE.has(g[j]?.[i]) && g[j][i] !== T.DOOR && g[j][i] !== T.FLOOR);
   const first = camps[0] || [0, 1, 2, 3].map(n => [mx + gx * (far + Math.ceil(ditch) + 3 - n), my + gy * (far + Math.ceil(ditch) + 3 - n)]).find(([x, y]) => WALKABLE.has(g[y]?.[x]));
+  fortStarts(town, outside, camps, first, (x, y) => siege ? outside(x, y) < ditch + 2 : outside(x, y) < ditch + 1 && !level(x, y, 0));
+}
+
+// Where everybody starts: A, who attacks, at first, B in the fort, and the others in the camps and wherever shut does not forbid it.
+function fortStarts(town, outside, camps, first, shut) {
+  const { width: W, tiles: g, buildings, fort, openland: { heights: h } } = town, level = (x, y) => !h[y][x] && !h[y + 1][x] && !h[y + 1][x + 1] && !h[y][x + 1];
+  const keep = buildings[0]?.door || [Math.floor(fort.x), Math.floor(fort.y)], team = ([x, y]) => [[x, y], [x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].filter(([i, j]) => WALKABLE.has(g[j]?.[i]) && g[j][i] !== T.DOOR && g[j][i] !== T.FLOOR);
   // The defender starts as near the governor's door as one can without being seen from where the attacker starts, down the road and through the gate.
-  const eyes = team(first), places = g.flatMap((row, y) => row.map((t, x) => [x, y])).filter(([x, y]) => outside(x, y) < -1 && level(x, y, 0) && WALKABLE.has(g[y][x]) && ![T.DOOR, T.FLOOR].includes(g[y][x]) && ![-1, 0, 1].some(j => [-1, 0, 1].some(i => g[y + j][x + i] === T.COVER)));
+  const eyes = team(first), places = g.flatMap((row, y) => row.map((t, x) => [x, y])).filter(([x, y]) => outside(x, y) < -1 && level(x, y) && WALKABLE.has(g[y][x]) && ![T.DOOR, T.FLOOR].includes(g[y][x]) && ![-1, 0, 1].some(j => [-1, 0, 1].some(i => g[y + j][x + i] === T.COVER)));
   places.sort((p, q) => Math.hypot(p[0] - keep[0], p[1] - keep[1]) - Math.hypot(q[0] - keep[0], q[1] - keep[1]));
   const hidden = room => places.find(p => team(p).length >= room && eyes.every(e => team(p).every(q => !lineOfSight(town, ...e, ...q)))), home = hidden(4) || hidden(1) || team(keep)[0];
   town.spawns = { A: eyes, B: team(home) }; // A attacks, B holds the fort
-  const shut = new Set(lie.slice(0, H).flatMap((row, y) => row.slice(0, W).flatMap(({ out }, x) => siege ? out < ditch + 2 : out < ditch + 1 && !level(x, y, 0)).map((no, x) => no ? y * W + x : -1)));
-  const more = spread(g, first, 24, shut).filter(p => [first, home, ...camps].every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) >= 4));
+  const taken = new Set(g.flatMap((row, y) => row.flatMap((_, x) => shut(x, y) ? y * W + x : [])));
+  const more = spread(g, first, 24, taken).filter(p => [first, home, ...camps].every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) >= 4));
   town.players = [first, home, ...camps.slice(1), ...more].slice(0, 16);
 }
 

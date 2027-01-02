@@ -1479,7 +1479,7 @@ for (const era of ['modern', 'west', 'medieval']) {
 
 // Open country round a town, a base, a plant or a harbor: what is in the middle is as it is without, all of the country can be walked, and the attackers start at its edge, out of sight.
 {
-  const { OUTSKIRTS, canBuild, build, destroy } = require('./public/town.js');
+  const { OUTSKIRTS, canBuild, build, destroy, fortAt, record, replay } = require('./public/town.js');
   let maps = 0;
   for (const era of ['medieval', 'renaissance', 'colonial', 'newyork', 'nineties']) for (const setting of ['rural', 'town', 'downtown', 'city']) for (const water of WATERS) for (const [outskirts, size, type, condition] of [['narrow', 'small', 'walled', 'intact'], ['medium', 'standard', 'village', 'wartorn'], ['wide', 'large', 'crossroads', 'intact']]) {
     const options = { era, setting, water, size, type, condition, seed: 5, civic: 'auto', stations: 'kerb' }, id = JSON.stringify({ ...options, outskirts }), R = OUTSKIRTS[outskirts], plain = generate(options), town = generate({ ...options, outskirts });
@@ -1510,6 +1510,31 @@ for (const era of ['modern', 'west', 'medieval']) {
   }
   assert.throws(() => generate({ outskirts: 'huge' }), /outskirts huge/);
   for (const setting of ['street', 'factory', 'battlefield', 'openland', 'siege']) assert.equal(JSON.stringify(generate({ setting, outskirts: 'wide' })), JSON.stringify(generate({ setting })), `${setting} has no open country round it`);
+
+  // Round a fort that has the map to itself: the same fort, square for square and height for height, with level places for camps and a road to the edge.
+  let forts = 0, room = 0, places = 0;
+  for (const fort of ['star', 'castle', 'stockade', 'shiro']) for (const [outskirts, size, water, condition, density, terrain, seed] of [['narrow', 'small', 'moat', 'wartorn', 'high', 'jungle', 1], ['narrow', 'large', 'none', 'intact', 'medium', 'woodland', 2], ['medium', 'standard', 'moat', 'intact', 'low', 'desert', 3], ['medium', 'huge', 'none', 'wartorn', 'medium', 'alien', 4], ['wide', 'standard', 'none', 'intact', 'high', 'woodland', 5], ['wide', 'massive', 'moat', 'intact', 'medium', 'jungle', 6]]) {
+    const options = { setting: 'fortress', fort, size, water, condition, density, terrain, seed }, id = JSON.stringify({ ...options, outskirts }), R = OUTSKIRTS[outskirts], plain = generate(options), town = generate({ ...options, outskirts });
+    const { tiles: g, width: W, height: H, core, spawns, players, openland: land } = town, out = (x, y) => x < core.x || y < core.y || x >= core.x + core.w || y >= core.y + core.h;
+    assert(!('core' in plain) && JSON.stringify(generate({ ...options, outskirts: 'none' })) === JSON.stringify(plain), `${id}: nothing changes without it`);
+    assert.deepEqual([W, H, core, land.heights.length, land.wet.length], [plain.width + 2 * R, plain.height + 2 * R, { x: R, y: R, w: plain.width, h: plain.height }, H + 1, W * H], id);
+    plain.tiles.forEach((row, y) => assert.deepStrictEqual(g[y + R].slice(R, R + plain.width), row, `${id}: row ${y} of the fort differs`));
+    plain.openland.heights.forEach((row, y) => assert.deepStrictEqual(land.heights[y + R].slice(R, R + plain.width + 1), row, `${id}: the ground of row ${y} differs`));
+    assert.deepStrictEqual(Object.entries(town.fort.walls).map(([k, v]) => [k.split(',').map(n => n - R).join(), v]), Object.entries(plain.fort.walls), `${id}: the walls`);
+    for (let y = .5; y < plain.height; y += 2) for (let x = .5; x < plain.width; x += 2) { const a = fortAt(plain.fort, x, y), b = fortAt(town.fort, x + R, y + R); assert(Math.abs(a.out - b.out) < 1e-9 && a.part === b.part && a.rampart === b.rampart && a.ditch === b.ditch, `${id}: the fort lies elsewhere at ${x},${y}`); }
+    plain.fort.guns.forEach((gun, i) => assert.deepEqual([town.fort.guns[i].x, town.fort.guns[i].y], [gun.x + R, gun.y + R], id)); plain.buildings.forEach((b, i) => assert.deepEqual(town.buildings[i].door, b.door.map(v => v + R), id));
+    const seen = new Uint8Array(W * H), todo = [spawns.A[0]]; seen[todo[0][1] * W + todo[0][0]] = 1; let wide = 0, open = 0;
+    for (const [x, y] of todo) for (const [i, j] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (WALKABLE.has(g[j]?.[i]) && !seen[j * W + i]) { seen[j * W + i] = 1; todo.push([i, j]); }
+    g.forEach((row, y) => row.forEach((t, x) => { if (!out(x, y)) return; wide++; const q = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => land.heights[y + j][x + i]); assert(Math.max(...q) - Math.min(...q) < .9, `${id}: too steep at ${x},${y}`); if (WALKABLE.has(t)) { open++; assert(seen[y * W + x], `${id}: ${x},${y} is cut off`); } }));
+    assert(open / wide > (density === 'high' ? .45 : .6), `${id}: only ${open / wide} is open`);
+    assert([g[0], g[H - 1], g.map(r => r[0]), g.map(r => r[W - 1])].some(line => line.filter(t => t === T.ROAD).length === 3), `${id}: the road stops`);
+    assert(spawns.A.length > 3 && spawns.B.length > 3 && spawns.A.every(p => out(...p)) && spawns.B.every(p => !out(...p)) && !spawns.A.some(a => spawns.B.some(b => lineOfSight(town, ...a, ...b))), `${id}: the teams`);
+    assert(players.length === 16 && players.every(([x, y]) => seen[y * W + x]), `${id}: the starts`);
+    for (const [x, y] of [players[0], ...players.slice(2, { small: 5, standard: 6, large: 7, huge: 8 }[size] || 9)]) { places++; room += Array.from({ length: 121 }, (_, n) => [x - 6 + n % 11, y - 6 + Math.floor(n / 11)]).some(([i, j]) => [0, 1].some(turn => canBuild(town, i, j, 'barracks', turn))); }
+    const log = [], { gate } = town.fort, hit = Object.keys(town.fort.walls)[40].split(',').map(Number); record(town, log, 'update', gate.x, gate.y, { open: false }); assert(record(town, log, 'destroy', ...hit, 'blast').length, `${id}: nothing fell`);
+    const copy = generate({ ...options, outskirts }); replay(copy, JSON.parse(JSON.stringify(log))); assert.equal(JSON.stringify(copy), JSON.stringify(town), `${id}: a saved game`); forts++;
+  }
+  assert(forts === 24 && room === places, `${room} of ${places} camps have room for barracks`);
 
   // The same round camps, bases, plants and harbors. All that has a place in them moves along, and a camp or a base is attacked from the south, where its gate is.
   const moved = (v, dx, dy) => JSON.stringify(v, (key, n) => key === 'masts' || key === 'hold' ? n : Array.isArray(n) && n.length === 2 && n.every(Number.isFinite) ? `${n[0] + dx},${n[1] + dy}`

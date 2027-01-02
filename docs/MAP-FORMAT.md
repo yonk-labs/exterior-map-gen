@@ -129,7 +129,7 @@ All three huts and two caves have open DOOR tiles. The `kind` field is `hut` or 
 
 ## Open country round a town
 
-`outskirts: 'narrow'`, `'medium'` or `'wide'` puts 16, 30 or 48 squares of open country on every side of a `rural`, `town`, `downtown`, `city`, `harbor`, `industrial`, `camp` or `base` map. `'none'` is the default, and other settings ignore it. `OUTSKIRTS` has the numbers.
+`outskirts: 'narrow'`, `'medium'` or `'wide'` puts 16, 30 or 48 squares of open country on every side of a `rural`, `town`, `downtown`, `city`, `harbor`, `industrial`, `camp`, `base` or `fortress` map. `'none'` is the default, and other settings ignore it. `OUTSKIRTS` has the numbers.
 
 - `width` and `height` grow by twice that much. With `water: 'coast'`, and for a `harbor`, the sea stays at the south edge, so `height` grows by it once. The sea of a `camp` or a `base` is at the north edge, and there `core.y` is 0.
 - The town is the one you get without the option, moved by `core.x` and `core.y`. Only trees within 3 squares of its old edge may be gone, and for a `camp` or a `base` any tree outside the walls. What `harbor`, `industrial` and `military` hold is moved along, `shore`, `road`, `x0`, `x1`, `y0` and `y1` included.
@@ -137,6 +137,7 @@ All three huts and two caves have open DOOR tiles. The `kind` field is `hut` or 
 - All of the country can be reached on foot, and at least 85% of its land is walkable, or 80% in a jungle. Fields are `FIELD`, some inside a `FENCE` with gaps, copses are `TREE`, and boulders, hay and trunks are `COVER`.
 - `spawns.A` are the attackers on the road at the west edge, or for a `camp` or a `base` on the road at the south edge. `spawns.B` are the defenders near the middle of the town, where nobody of A sees them.
 - `players` takes turns: the 1st, 3rd, 5th and so on start in the country near the edge of the map, the 2nd, 4th, 6th in the town. The first is the attacker and the second the defender.
+- Round a `fortress` the land rolls, like the field of a `siege`, and has woods (`TREE`) and rocks (`RAMPART`) instead of fields. `openland.heights` covers all of it and is 0 where the land meets the map of the fort, which stays the same square for square, trees included. About half of it is walkable in a dense jungle and 80% or more elsewhere. `players` are the attacker on the road, the defender, 3 to 7 more level places with room for camps, and then others out in the land. All of `town.fort` is moved along, `walls` too.
 
 ## Forts
 

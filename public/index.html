@@ -454,7 +454,7 @@ function rebuild() {
   waterBox.hidden = !!town.wilderness || factory || !!(town.harbor || town.industrial);
   fleetLabel.textContent = town.harbor ? 'Vessels' : 'Vehicles';
   hoodsBox.hidden = civicBox.hidden = special || factory || woods;
-  outskirtsBox.hidden = field || factory || woods || !!SETTINGS[town.setting].strip;
+  outskirtsBox.hidden = field || factory || (woods && town.setting !== 'fortress') || !!SETTINGS[town.setting].strip;
   next.textContent = factory ? 'New factory' : town.industrial ? 'New complex' : keep ? 'New fort' : open ? 'New land' : special || woods ? 'New ' + town.setting : 'New town';
   // On Auto the boxes show what this town got.
   civicBoxes.forEach(c => {

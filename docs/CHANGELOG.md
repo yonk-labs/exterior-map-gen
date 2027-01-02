@@ -4,6 +4,12 @@ Newest first. **Same seed** says whether a map you already use looks different a
 
 ## 2 January 2027
 
+### Open land round a fort or castle
+
+`outskirts`, **Open country** on the page, now works for `setting: 'fortress'` too, for all four kinds of fort. The same seed keeps the same fort, square for square, and gets 16, 30 or 48 squares of land on every side: hills, woods, rocks, a road to the gate, and level places for the camps of the attackers, who start out there.
+
+**Same seed:** yes, without the option. A `fortress` map that was made with `outskirts` set ignored it until now, and gets its land.
+
 ### Japanese castles
 
 The two fort settings have a fourth kind, `fort: 'shiro'`, a Japanese castle. On the page, set **Fort** to it, or leave it on By era with Feudal Japan.

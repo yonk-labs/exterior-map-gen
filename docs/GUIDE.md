@@ -32,7 +32,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Trenches | Dry, South flooded, Both flooded | Choose shallow water in the battlefield trenches independently of rivers and lakes |
 | Tree density | Low, Medium, High | Changes how thickly trees grow in Forest, Jungle and Open land |
 | Size | Small (50%), Standard, Large (150%), Huge (200%), Massive (300%), and on open land Giant (144 x 104) and Vast (204 x 147) | Map area. Standard is 72 x 52 tiles |
-| Open country | None, Narrow, Medium, Wide | 16, 30 or 48 squares of fields and open ground on every side of a village, town, city, harbor, industrial complex, camp or base. See [Open country round a town](#open-country-round-a-town) |
+| Open country | None, Narrow, Medium, Wide | 16, 30 or 48 squares of fields and open ground on every side of a village, town, city, harbor, industrial complex, camp, base, or a fort or castle that fills the map. See [Open country round a town](#open-country-round-a-town) |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
 | Era | Medieval, Renaissance village (1600), Country village (1800s), American village (1800s), Colonial port (1700s), Old New York (1900), Castle, Feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1990s, Modern, Comic (1970s city), Comic (medieval), Comic (Renaissance village), Comic (country village), Comic (American village), Comic (colonial port), Comic (Old New York), Comic (feudal Japan), Comic (future), Toon (modern city), Cel (1980s city), Future | Buildings, names, vehicles, fields and ground |
 | Population | Low, Medium, High | How many buildings; High adds a floor |
@@ -144,7 +144,7 @@ A blank natural map for a strategy, survival or city-building game: no buildings
 
 For a squad or an army that marches on a village, town or city, a harbor, an industrial complex, or a military camp or base. Try [a walled town](http://localhost:8077/?era=medieval&setting=town&type=walled&outskirts=medium&seed=5&view=3d&walk=1) or [a military base](http://localhost:8077/?era=modern&setting=base&outskirts=medium&seed=3&view=3d&walk=1).
 
-- **Open country** sets how much there is on each side: Narrow is 16 squares, Medium 30 and Wide 48. The town in the middle is the same one as without.
+- **Open country** sets how much there is on each side: Narrow is 16 squares, Medium 30 and Wide 48. The town or castle in the middle is the same one as without.
 - The ground is flat, with fields, copses, and boulders, hay and fallen trunks as low cover. Roads and rivers run through it to the edge of the map. War-torn adds craters.
 - Walk starts where the attackers do, on the road at the west edge, looking at the town. The defenders are in the middle of the town, where the attackers cannot see them yet.
 - With **Players**, odd numbers start out in the country and even numbers in the town.
@@ -182,6 +182,16 @@ The wooden forts of the American Revolution and of the West. A wall of pointed l
 - [Frontier fort (whole map)](http://localhost:8077/?era=colonial&setting=fortress&fort=stockade&view=3d)
 
 The walls are half as high as those of a castle. One walks all the way round them too, through the blockhouses, where the cannons stand behind loopholes. Uncheck **Roofs** to look into them. A blast leaves a heap of broken logs.
+
+### Open land round a fort
+
+![A castle with two rings of walls in open country](images/fort-country.jpg)
+
+With **Fort or castle (whole map)**, **Open country** keeps the same fort for the same seed and lays 16, 30 or 48 squares of land on every side of it: hills, woods, rocks, a road up to the gate, and level places where the attackers can build their camps. They start out there, out of sight of the defenders.
+
+- [Castle with land all round](http://localhost:8077/?era=medieval&setting=fortress&fort=castle&outskirts=medium&seed=2&view=3d)
+- [The same castle without](http://localhost:8077/?era=medieval&setting=fortress&fort=castle&seed=2&view=3d)
+- [The attackers' view](http://localhost:8077/?era=medieval&setting=fortress&fort=castle&outskirts=medium&seed=2&view=3d&walk=1)
 
 ### Japanese castles
 
@@ -427,7 +437,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `fort` | `star castle stockade shiro auto`, for `fortress siege`. `auto` goes by the era. A link without it has a star fort |
 | `flooding` | `dry mixed wet` (battlefield only) |
 | `size` | `small standard large huge massive`, and `giant vast` on open land |
-| `outskirts` | `none narrow medium wide`, for `rural town downtown city harbor industrial camp base` |
+| `outskirts` | `none narrow medium wide`, for `rural town downtown city harbor industrial camp base fortress` |
 | `density` | `low medium high` |
 | `type` | `village crossroads walled` |
 | `condition` | `intact wartorn` |

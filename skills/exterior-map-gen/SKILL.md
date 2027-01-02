@@ -31,7 +31,7 @@ The same options give the same map, so save the options, not the tiles. **Export
 | `bases` | `normal large`: room to build around each start (openland) |
 | `flooding` | `dry mixed wet` (battlefield trench water) |
 | `water` | `none river canals lake coast`; `none moat` for forts |
-| `outskirts` | `none narrow medium wide`: 0, 16, 30 or 48 squares of open country on each side of a `rural town downtown city harbor industrial camp base` map, for an army that marches on it. `town.core` is the rectangle of the town or the base |
+| `outskirts` | `none narrow medium wide`: 0, 16, 30 or 48 squares of open country on each side of a `rural town downtown city harbor industrial camp base fortress` map, for an army that marches on it. `town.core` is the rectangle of the town or the base |
 | `size`, `density`, `condition` | `small standard large huge massive` (50, 100, 150, 200 and 300% of the area; openland also `giant vast`), `low medium high`, `intact wartorn` |
 
 Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=1&players=8&quality=low&grid=hex`.
