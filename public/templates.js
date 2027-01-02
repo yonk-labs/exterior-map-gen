@@ -171,6 +171,153 @@ TEMPLATES.comic = {
   window: [0.75, 0.7], glass: ['#8fd0e0', '#f6d878'], waterTowers: 0.5,
   ground: { road: white('c_asphalt'), paved: white('c_pave'), path: ['c_pave', '#e8d4b8'] },
 };
+// Renaissance: villages around 1600. Limewash and bare fieldstone, oak left to go grey, old straw, one slate church and one tiled manor.
+// `period` adds what period.js draws: thick thatch, framing, sheds. `landmarks` are styles by name.
+HOUSES.renaissance = [
+  { name: 'framed cottage', max: 1, roof: 'gable', pitch: 1.12, shed: true },
+  { name: 'fieldstone cottage', max: 1, roof: 'gable', pitch: 1.05, shed: true, gable: 'boards', walls: [['rubble', '#ffffff'], ['rubble', '#e4e8f0']], beams: false },
+  { name: 'limewashed longhouse', max: 1, roof: 'gable', pitch: 1, shed: true, walls: [['plaster', '#e9dfc8'], ['plaster', '#ddd0b2']], beams: false },
+  { name: 'framed town house', max: 99, roof: 'gable', pitch: 1.1, roofs: [['tile', '#c0c4b8'], ['slate', '#c8c8c0']], dormers: true, min: 2 },
+];
+// The timber texture is dark orange, so this tint goes above 1 to make it oak gone grey. It has no seams, unlike planks, and suits a single beam.
+const GREY_OAK = { isColor: true, r: 2, g: 4, b: 11 };
+TEMPLATES.renaissance = {
+  period: true, mud: true,
+  walls: [['plaster', '#e6d9bc'], ['plaster', '#dccba6'], ['plaster', '#ebe2cf']], landmarkWall: ['plaster', '#e6d9bc'],
+  roof: 'gable', roofs: [['thatch', '#b5a27c'], ['thatch', '#a39272'], ['thatch', '#c0ab80']], pitch: 1.1,
+  beams: true, shutters: ['#a8a0b0', '#8c9488'], trim: ['timber', GREY_OAK], leaf: ['planks', '#96909c'], ridge: ['stone', '#c8ccd0'], chimney: ['rubble', '#ffffff'],
+  window: [0.52, 0.5], floor: 1.42, signOut: 0.5,
+  landmarks: {
+    Alehouse: { roof: 'gable', pitch: 1.1, shed: true },
+    Church: { roof: 'gable', pitch: 1.15, church: true, beams: false, landmarkWall: ['rubble', '#ffffff'], roofs: [['slate', '#d0d4d4']], chimney: null, window: [0.34, 1.15], floor: 2.3, trim: ['stone', '#d8d4c8'] },
+    Smithy: { roof: 'gable', pitch: 1, beams: false, gable: 'boards', landmarkWall: ['rubble', '#f0f0f0'] },
+    'Tithe Barn': { roof: 'gable', pitch: 1.2, beams: false, gable: 'boards', landmarkWall: ['planks', '#9ea0c0'], chimney: null, floor: 1.6, window: [0.3, 0.3] },
+    'Manor House': { roof: 'gable', pitch: 1.05, roofs: [['tile', '#c0c8bc']], dormers: true, chimney: ['brick', '#b07a66'], window: [0.66, 0.66] },
+  },
+  ground: { road: ['dirt', '#b8986e'], paved: ['cobble', '#d8d0c0'], path: ['dirt', '#c0a680'] },
+};
+// Country: the village two and three centuries later. Flaking plaster over fieldstone with dressed corners, slate and orange tile, brick
+// stacks with pots, tin on the sheds. quoins, peel, lucarnes (dormers with a gable), stacks, tin, pales and windlass are drawn by period.js.
+// The textures are dark or warm, so these pull them to pale limestone, greyer fieldstone and brown-orange brick.
+const LIMESTONE = { isColor: true, r: 1.85, g: 1.85, b: 1.75 }, STOCK_BRICK = { isColor: true, r: 0.9, g: 1.3, b: 1.4 }, OLD_TILE = { isColor: true, r: 0.85, g: 1, b: 0.85 }, DARK_TILE = { isColor: true, r: 0.62, g: 0.8, b: 0.72 };
+const BLUE_SLATE = { isColor: true, r: 1.05, g: 1.2, b: 1.45 }, OLD_SLATE = { isColor: true, r: 1.2, g: 1.2, b: 1.25 };
+const STRAW_ROOFS = TEMPLATES.renaissance.roofs, FIELDSTONE = [['rubble', { isColor: true, r: 1.1, g: 1.35, b: 1.8 }], ['rubble', { isColor: true, r: 0.9, g: 1.1, b: 1.4 }]];
+HOUSES.country = [
+  { name: 'plastered cottage', max: 1, roof: 'gable', pitch: 0.98, shed: true, lucarnes: true },
+  { name: 'tiled cottage', max: 1, roof: 'gable', pitch: 0.85, shed: true, roofs: [['tile', OLD_TILE], ['tile', DARK_TILE]] },
+  { name: 'thatched cottage', max: 1, roof: 'gable', pitch: 1.05, shed: true, roofs: STRAW_ROOFS },
+  { name: 'stone house', max: 99, roof: 'gable', pitch: 0.9, walls: FIELDSTONE, shed: true },
+  { name: 'plastered house', max: 99, min: 2, roof: 'gable', pitch: 0.85, roofs: [['slate', BLUE_SLATE], ['tile', OLD_TILE]], lucarnes: true },
+];
+TEMPLATES.country = {
+  period: true, mud: true, quoins: ['ashlar', LIMESTONE], peel: true, gable: 'plain', tin: ['#c08a68', '#a8a09a', '#b0745a'], pales: true, windlass: true,
+  walls: [['plaster', '#f0deb8'], ['plaster', '#e6cf9e'], ['plaster', '#dccfb8']], landmarkWall: ['plaster', '#efdfbc'],
+  roof: 'gable', roofs: [['slate', BLUE_SLATE], ['slate', OLD_SLATE]], pitch: 0.95, ridge: ['tile', OLD_TILE],
+  shutters: ['#8c7c70', '#6f8078', '#9a8a78'], trim: ['paint', '#a89e86'], sills: ['ashlar', LIMESTONE], rail: ['timber', GREY_OAK], leaf: ['planks', '#8a7468'], stacks: [['redbrick', STOCK_BRICK], ['redbrick', STOCK_BRICK], ['ashlar', LIMESTONE]],
+  window: [0.56, 0.68], floor: 1.5, signOut: 0.42,
+  landmarks: {
+    Inn: { roof: 'gable', pitch: 0.9, lucarnes: true },
+    Church: { roof: 'gable', pitch: 1.1, church: 'tower', stacks: null, signOut: 0.5, window: [0.36, 1.25], floor: 2.3 },
+    Smithy: { roof: 'gable', pitch: 0.85, landmarkWall: FIELDSTONE[0], roofs: [['tile', DARK_TILE]] },
+    'Hay Barn': { roof: 'gable', pitch: 1, landmarkWall: ['planks', '#9a9ab4'], quoins: null, sills: null, stacks: null, roofs: STRAW_ROOFS, trim: ['timber', GREY_OAK], window: [0.3, 0.3], floor: 1.7, shed: true },
+    Bakery: { roof: 'gable', pitch: 0.9, landmarkWall: FIELDSTONE[0], shed: true },
+  },
+  ground: { road: ['dirt', '#b0967a'], paved: ['cobble', '#d0ccc4'], path: ['dirt', '#b8a088'] },
+};
+// American: log and clapboard in the woods. Split shingles and patched tin, false fronts, deep porches, brick or fieldstone chimneys.
+// logs, facade (a false front), veranda, rails, pump and pines belong to it. Roofs of boards get shingles, corrugated ones patches.
+const SHAKES = [[2, 3.5, 7.5], [1.6, 2.9, 6.5], [2.5, 4.5, 10.5], [1.4, 2.4, 5]].map(([r, g, b]) => ({ isColor: true, r, g, b }));
+const LOGS = [[2.5, 3.9, 8.4], [2.1, 3.2, 6.6], [2.9, 4.7, 10.5]].map(([r, g, b]) => ({ isColor: true, r, g, b }));
+const [BARE_BOARD, CREAM_BOARD, GREY_BOARD, RED_BOARD] = [[0.68, 0.68, 0.98], [1.04, 1.09, 1.55], [0.8, 0.86, 1.35], [0.5, 0.27, 0.34]].map(([r, g, b]) => ['planks', { isColor: true, r, g, b }]);
+const SHINGLED = [['boards', { isColor: true, r: 1.7, g: 1.8, b: 1.9 }]], TINNED = [['corrugated', '#8c8078']], CHINKED = ['plaster', '#a89a84'];
+HOUSES.american = [
+  { name: 'log cabin', max: 1, roof: 'gable', pitch: 0.85, logs: LOGS, walls: [CHINKED], chimney: ['rubble', FIELDSTONE[0][1]], shutters: null, veranda: true, shed: true },
+  { name: 'clapboard cottage', max: 1, roof: 'gable', pitch: 0.8, veranda: 'wide', shed: true },
+  { name: 'tin-roofed cottage', max: 1, roof: 'gable', pitch: 0.6, roofs: TINNED, veranda: 'wide', shed: true },
+  { name: 'frame farmhouse', max: 99, min: 2, roof: 'gable', pitch: 0.8, walls: [CREAM_BOARD, RED_BOARD, GREY_BOARD], veranda: 'wide' },
+  { name: 'shop with rooms above', max: 99, min: 2, roof: 'gable', pitch: 0.6, roofs: TINNED, facade: true, veranda: 'wide' },
+];
+TEMPLATES.american = {
+  period: true, mud: true, gable: 'plain', tin: [[0.6, 0.56, 0.51], [0.66, 0.27, 0.14], [0.44, 0.2, 0.12], [0.72, 0.68, 0.62], [0.56, 0.33, 0.2]].map(([r, g, b]) => ({ isColor: true, r, g, b })), rails: true, pump: true, pines: true, lift: 2.8,
+  walls: [BARE_BOARD, CREAM_BOARD, GREY_BOARD], landmarkWall: BARE_BOARD,
+  roof: 'gable', roofs: SHINGLED, pitch: 0.8, ridge: ['timber', SHAKES[1]],
+  shutters: ['#5f6f62', '#7c6c60'], trim: ['paint', '#a49a84'], rail: ['timber', GREY_OAK], leaf: ['planks', '#7c6a62'], chimney: ['redbrick', STOCK_BRICK],
+  window: [0.5, 0.74], floor: 1.64, signOut: 0.42,
+  landmarks: {
+    'General Store': { roof: 'gable', pitch: 0.7, facade: true, veranda: 'wide', landmarkWall: CREAM_BOARD },
+    Church: { roof: 'gable', pitch: 1.05, church: 'chapel', chimney: null, landmarkWall: CREAM_BOARD, window: [0.36, 1.15], floor: 2.1 },
+    Blacksmith: { roof: 'gable', pitch: 0.75, logs: LOGS, landmarkWall: CHINKED, chimney: ['rubble', FIELDSTONE[0][1]] },
+    'Feed Store': { roof: 'gable', pitch: 0.55, roofs: TINNED, facade: true, veranda: 'wide', shed: true },
+    'Post Office': { roof: 'gable', pitch: 0.6, roofs: TINNED, facade: true, veranda: 'wide', landmarkWall: GREY_BOARD },
+  },
+  ground: { road: ['dirt', '#b8986e'], paved: ['dirt', '#b8986e'], path: ['dirt', '#c0a680'] },
+};
+// Colonial New York. jetty (upper floors that stand out), awning, attic (a window in the gable), rear (the chimney at the back when a gable
+// faces the street), cobbles, boardwalk and quay (its own buildings in a harbor) belong to it.
+const OLD_BRICK = { isColor: true, r: 0.98, g: 1.3, b: 1.2 }, ROSE_BRICK = { isColor: true, r: 1.16, g: 1.6, b: 1.5 };
+const [TAN_BOARD, OCHRE_BOARD] = [[0.78, 0.7, 0.82], [1.06, 0.92, 0.9]].map(([r, g, b]) => ['planks', { isColor: true, r, g, b }]);
+const BRICKS = [['redbrick', OLD_BRICK], ['redbrick', ROSE_BRICK]], SASH = ['paint', '#cfc5ac'], SILLS = ['ashlar', LIMESTONE];
+HOUSES.colonial = [
+  { name: 'framed house with an overhang', max: 99, min: 2, roof: 'gable', pitch: 1.05, jetty: true, beams: true, trim: ['timber', GREY_OAK], walls: [['plaster', '#eadfc6'], ['plaster', '#dccdae']] },
+  { name: 'clapboard house with an overhang', max: 99, min: 2, roof: 'gable', pitch: 0.9, jetty: true, walls: [BARE_BOARD, TAN_BOARD] },
+  { name: 'brick house', max: 99, min: 2, roof: 'gable', pitch: 0.9, walls: BRICKS, sills: SILLS, lucarnes: true, roofs: [['slate', OLD_SLATE], ['slate', BLUE_SLATE]], shutters: ['#4c6a52', '#4a5c6a'] },
+  { name: 'brick shop with an awning', max: 99, min: 2, roof: 'gable', pitch: 0.95, walls: BRICKS, sills: SILLS, awning: true },
+  { name: 'painted clapboard house', max: 99, min: 2, roof: 'gable', pitch: 0.95, walls: [OCHRE_BOARD, GREY_BOARD, TAN_BOARD], lucarnes: true, shutters: ['#4c6a52', '#6a5040'] },
+];
+TEMPLATES.colonial = {
+  period: true, mud: true, cobbles: { isColor: true, r: 1.15, g: 0.98, b: 0.8 }, boardwalk: true, gable: 'plain', attic: true, rear: true, pales: true, pump: true, quay: true, lift: 2.4,
+  walls: BRICKS, landmarkWall: BRICKS[0],
+  roof: 'gable', roofs: SHINGLED, pitch: 0.95, ridge: ['timber', SHAKES[1]],
+  shutters: null, trim: SASH, rail: ['timber', GREY_OAK], leaf: ['planks', '#7a6250'], stacks: [['redbrick', OLD_BRICK], ['redbrick', STOCK_BRICK]],
+  window: [0.52, 0.78], floor: 1.62, signOut: 0.36,
+  landmarks: {
+    Tavern: { roof: 'gable', pitch: 1.1, jetty: true, beams: true, trim: ['timber', GREY_OAK], landmarkWall: ['plaster', '#eadfc6'] },
+    Church: { roof: 'gable', pitch: 1, church: 'steeple', stacks: null, attic: false, landmarkWall: ['paint', '#d9d4c6'], trim: ['paint', '#ece7da'], roofs: [['slate', OLD_SLATE]], window: [0.4, 1.3], floor: 2.3 },
+    Cooper: { roof: 'gable', pitch: 0.9, awning: true, sills: SILLS },
+    'Dry Goods': { roof: 'gable', pitch: 0.9, awning: true, landmarkWall: TAN_BOARD },
+    'Ship Chandler': { roof: 'gable', pitch: 0.95, sills: SILLS, lucarnes: true, roofs: [['slate', OLD_SLATE]], shutters: ['#4c6a52'], landmarkWall: ['redbrick', ROSE_BRICK] },
+    Warehouse: { roof: 'gable', pitch: 0.95, sills: SILLS, stacks: null, hoist: true },
+    Customs: { roof: 'gable', pitch: 0.8, sills: SILLS, lucarnes: true, roofs: [['slate', BLUE_SLATE]], landmarkWall: ['redbrick', ROSE_BRICK] },
+    'Harbor office': { roof: 'gable', pitch: 0.8, lucarnes: true, landmarkWall: OCHRE_BOARD },
+    Sailmaker: { roof: 'gable', pitch: 0.8, landmarkWall: BARE_BOARD, hoist: true },
+  },
+  ground: { road: ['cobble', '#b8ac9c'], paved: ['cobble', '#c4b8a8'], path: ['planks', '#9c8c84'] },
+};
+// New York around 1900. tenement: flat-roofed houses side by side, whose street fronts and roofs are drawn in period.js. cornices and paintwork (of a shop)
+// are lists to pick from, arched windows are round at the top, belts are bands of stone between the floors. gaslight and hoarding (board fences) are for the streets.
+const BROWNSTONE = { isColor: true, r: 1.5, g: 1.12, b: 0.98 }, RED_BRICK = { isColor: true, r: 0.78, g: 0.43, b: 0.48 }, SOOT_BRICK = { isColor: true, r: 0.66, g: 0.4, b: 0.46 }, WARM_BRICK = { isColor: true, r: 0.94, g: 0.57, b: 0.62 }, BUFF_BRICK = { isColor: true, r: 1, g: 1.06, b: 1.2 }, GREY_STONE = { isColor: true, r: 1.5, g: 1.5, b: 1.5 };
+const SHOP_PAINT = ['#2f4438', '#4a2c24', '#5a3a28', '#26343c', '#6a2e26'];
+HOUSES.newyork = [
+  { name: 'brick tenement', max: 30, roof: 'flat', walls: [['brick', RED_BRICK], ['brick', SOOT_BRICK]], sills: ['ashlar', LIMESTONE] },
+  { name: 'red tenement with brownstone trim', max: 30, roof: 'flat', walls: [['brick', WARM_BRICK], ['brick', RED_BRICK]], sills: ['ashlar', BROWNSTONE], belts: true },
+  { name: 'buff tenement with round windows', max: 30, roof: 'flat', walls: [['brick', BUFF_BRICK]], sills: ['ashlar', LIMESTONE], arched: true, belts: true },
+  { name: 'brownstone front', max: 30, roof: 'flat', walls: [['ashlar', BROWNSTONE]], sills: ['ashlar', BROWNSTONE], belts: true },
+  { name: 'grey stone front', max: 30, roof: 'flat', walls: [['ashlar', GREY_STONE]], sills: ['ashlar', LIMESTONE] },
+];
+TEMPLATES.newyork = {
+  period: true, tenement: true, clearRoof: true, gaslight: true, hoarding: true, lift: 1.4,
+  walls: [['brick', RED_BRICK]], landmarkWall: ['brick', RED_BRICK],
+  roof: 'flat', roofs: [['asphalt', '#8c8680'], ['asphalt', '#a09488']],
+  cornices: ['#3c4c42', '#4e3c32', '#5c5a54', '#6a4436', '#8a7c64'], paintwork: SHOP_PAINT,
+  shutters: null, trim: ['paint', '#4a463c'], sills: ['ashlar', LIMESTONE], rail: ['timber', GREY_OAK], leaf: ['planks', '#6a4a3c'],
+  window: [0.5, 0.9], floor: 1.6,
+  landmarks: {
+    Saloon: { roof: 'flat', paintwork: ['#5a3424'], arched: true, sills: ['ashlar', BROWNSTONE] },
+    Delicatessen: { roof: 'flat', paintwork: ['#6a2e26'] },
+    Tailor: { roof: 'flat', paintwork: ['#2f4438'], landmarkWall: ['brick', WARM_BRICK], belts: true, sills: ['ashlar', BROWNSTONE] },
+    'Dry Goods': { roof: 'flat', paintwork: ['#4c4a3c'], landmarkWall: ['ashlar', GREY_STONE] },
+    Pharmacy: { roof: 'flat', paintwork: ['#24463c'], landmarkWall: ['brick', BUFF_BRICK], arched: true, belts: true },
+    Church: { tenement: false, roof: 'gable', pitch: 1.1, landmarkWall: ['ashlar', BROWNSTONE], roofs: [['slate', OLD_SLATE]], window: [0.5, 1.2], floor: 1.8, max: 2 },
+    Cathedral: { tenement: false, roof: 'gable', pitch: 1.1, landmarkWall: ['ashlar', GREY_STONE], roofs: [['slate', BLUE_SLATE]], window: [0.5, 1.2], floor: 1.8 },
+    Courthouse: { tenement: false, roof: 'flat', landmarkWall: ['ashlar', LIMESTONE], trim: ['ashlar', LIMESTONE] },
+    Police: { tenement: false, roof: 'flat', landmarkWall: ['brick', BUFF_BRICK], trim: ['ashlar', LIMESTONE] },
+    'Fire Station': { tenement: false, roof: 'flat', landmarkWall: ['brick', WARM_BRICK], trim: ['ashlar', LIMESTONE] },
+  },
+  ground: { road: ['cobble', '#b4a594'], paved: ['paving', '#cfc4b4'], path: ['paving', '#c0b4a4'] },
+};
 // Share of buildings that carry an advertising wrap.
 const ADS = { fifties: 0.18, nineties: 0.35, comic: 0.25, toon: 0.2, cel: 0.25 };
 const AWNINGS = ['#a83c32', '#2f6b4f', '#2d4f86', '#c58a2a', '#6a3f72'];
+
+// The comic versions of these eras are built the same. Only their tiles are drawn: SWAPS in view3d.js.
+for (const era of Object.keys(TEMPLATES)) if (TEMPLATES[era].period) [TEMPLATES['comic' + era], HOUSES['comic' + era]] = [TEMPLATES[era], HOUSES[era]];

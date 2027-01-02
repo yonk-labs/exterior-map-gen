@@ -22,10 +22,10 @@ if (only) {
     cargo: '// Cargo rectangles', harbor: '// Piers and doors', military: '// Military settings replace', civic: '// Civic buildings: every one', auto: '// On auto, places differ', noir: '// Noir uses three', drawn: '// ...and on every kind', streets: '// Street and alley: teams' };
   const cuts = Object.entries(CUTS).map(([name, text]) => [name, at(text)]).sort((a, b) => a[1] - b[1]), part = {};
   cuts.forEach(([name, a], n) => part[name] = lines.slice(a, cuts[n + 1]?.[1]).join('\n') + '\n');
-  // The loop over all towns in six, by condition and water. Each keeps its sums, and the checks on the totals come at the end.
+  // The loop over all towns in ten, by condition and water. Each keeps its sums, and the checks on the totals come at the end.
   const cut = part.main.indexOf('assert(mean.low'), loop = part.main.slice(0, cut);
-  for (const condition of ['intact', 'wartorn']) for (const k of [0, 1, 2]) {
-    const mine = loop.replace("of ['intact', 'wartorn']) for (const water of WATERS)", `of ['${condition}']) for (const water of WATERS.filter((_, i) => i % 3 === ${k}))`);
+  for (const condition of ['intact', 'wartorn']) for (const k of [0, 1, 2, 3, 4]) {
+    const mine = loop.replace("of ['intact', 'wartorn']) for (const water of WATERS)", `of ['${condition}']) for (const water of WATERS.filter((_, i) => i % 5 === ${k}))`);
     if (mine === loop || cut < 0) throw new Error('the loop over all towns in test.js looks different now');
     add(`towns-${condition}-${k}`, `${head}${mine}\nrequire('fs').writeFileSync(__filename + 'on', JSON.stringify({ mean, floors, runs }));`);
   }
@@ -55,7 +55,7 @@ const run = ({ name, file }) => new Promise(done => {
 });
 (async () => {
   const queue = [...jobs], count = queue.length;
-  await Promise.all(Array.from({ length: Math.max(2, Math.min(8, os.cpus().length >> 1)) }, async () => { while (queue.length) await run(queue.shift()); }));
+  await Promise.all(Array.from({ length: Math.max(2, Math.min(12, os.cpus().length >> 1)) }, async () => { while (queue.length) await run(queue.shift()); }));
   if (jobs.totals && !failed.length) await run(jobs.totals());
   console.log(`${count - failed.length} of ${count} parts pass, ${((Date.now() - began) / 1000).toFixed(0)}s${failed.length ? '. Failed: ' + failed.join(', ') : ''}`);
   process.exit(failed.length ? 1 : 0);

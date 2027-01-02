@@ -21,7 +21,8 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/battlefield.js` | Contours, trenches, water, towers, sandbags, pillboxes and ruins |
 | `public/wilderness.js` | Trees, rock outcrops, open huts and caves on the shared terrain mesh |
 | `public/openland.js` | Open land: colors of each landscape, its map, and its ground, cliffs, water, alien plants and planet in 3D |
-| `public/buildings.js` | Buildings a game places: how each kind looks in three styles, half finished and wrecked, and on the 2D map |
+| `public/fort.js` | Forts: walls, guns, gatehouse, breaches and their flat map. The layout is `fortMap()` in `town.js`. `SKINS` has the materials of each era. Loaded after `openland.js`, which calls it |
+| `public/buildings.js` | Buildings a game places: how each kind looks in seven styles, half finished and wrecked, and on the 2D map |
 | `public/buildings.html` | Preview of one such building, for work on `buildings.js` |
 | `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |
 | `public/sports.js` | Shared court and diamond surfaces, hoops and backstops |
@@ -34,6 +35,7 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/ink.js` | WebGL finishing pass for drawn art styles and Noir |
 | `public/noir.js` | Shared ink colors and 2D map printing |
 | `public/storm.js` | Cloud texture, lightning and scene lighting during a storm |
+| `public/period.js` | Village eras: thatch, mud lanes, wattle, sheds, well, church and graves |
 | `public/wonky.js` | Exaggerated buildings |
 | `test.js` | All tests |
 | `tools/test_fast.js` | The same tests, several at a time |
@@ -149,15 +151,23 @@ How a game uses them is in the [building book](BUILDING-BOOK.md) and, for coding
 `build()` in `town.js` holds the data, `public/buildings.js` the drawing. The [format](MAP-FORMAT.md#placing-buildings) describes the calls.
 
 - Placed buildings are in `town.placed` and not in `town.buildings`, so they never change how the houses of a map look.
+- The kinds in `SORT` are built by `house()` of `view3d.js`, like the houses of the town: `hall()` picks a template of the era from `TEMPLATES` and hands it over with its doors, gaps and name. Around that each kind adds its forge, chimney, sheds and goods. `HOMES` lists the eras where a style is at home. There it takes the walls and roofs of the map, elsewhere it brings those of its own era.
 - `drawMap` first draws the map as if nothing stood there, then each building on top. Only `build` levels ground: `town.pads` holds the floor height of its tiles, and `groundHeight` reads it.
 - Placing one redraws its block like a blast does: usually 5 to 15 ms at Medium, on a Vast map as well. The first few on a map can take up to 0.2 s, while their textures load.
 
 To add a kind:
 
 1. Add its plan to `BUILDABLE` in `town.js`: `#` is solid, `.` can be walked on, `D` is the door and the last row is the front.
-2. Add a function with the same name to `KINDS` in `buildings.js`. It draws the building facing south. Turning, slopes, the building site and the wreck come by themselves.
+2. Add a function with the same name to `KINDS` in `buildings.js`. It draws the building facing south. With `hall()` and an entry in `SORT`, which says what sort of house it is, it follows the era of the map. Turning, slopes, the building site and the wreck come by themselves.
 3. If its name is more than one word, add it to `NAMES` in `buildings.js`. The menus on both pages fill themselves.
-4. Look at it in `buildings.html` and run `node test.js`. The test draws every kind in every style and direction. It fails if something sticks out of its tiles or stands in the way on a tile that can be walked on.
+4. Look at it in `buildings.html`, in several eras, and next to real houses on a map. Then run `node test.js`. The test draws every kind in every era, style and direction. It fails if something sticks out of its tiles or stands in the way on a tile that can be walked on, if the name is not over the door, or if two eras build alike.
+
+To add a style, which is a set of buildings:
+
+1. Add its name to `STYLES` in `town.js`. `styleOf` picks the style of an era, and saved games depend on it, so leave that alone.
+2. Add its materials to `LOOKS` in `buildings.js`, and the colors of its variations to `WALLS` and `ROOFS`. Add the eras it belongs to to `HOMES`, the one it brings along first. If it is older than 1900, add it to `NEW` as well: then `c.old` is true, and `SETS` draws its tower.
+3. Every function in `KINDS` and `SETS` picks its shapes by flags such as `c.mid`, `c.vic`, `c.junk` and `c.mod`, which are set in `draw`. `stack`, `barn` and the other parts above `KINDS` follow the style by themselves.
+4. Add it to the **Style** menu of both pages and, if a building has a name of its own in it, to `CALLED`. `buildings.html?kind=foundry&style=all` shows one kind in all of them, and `?kind=&era=japan` all kinds in one era.
 
 ### How `destroy` keeps the map in order
 
@@ -185,6 +195,24 @@ It does not test how anything looks.
 4. `view3d.js`: `VEHICLES`.
 5. `index.html`: `THEMES` (2D colours) and the display name.
 6. Run `node test.js`, then look at it.
+
+An era can build on an older one: name it in `BASE` in `town.js`, and whatever it does not set comes from there. These fields of its `ERAS` entry change the layout, and none of them touches the maps of other eras:
+
+| Field | Meaning |
+|---|---|
+| `village: true` | In Rural and Town: winding lanes, a green with a well, a church at the end of its own lane, and houses set back from the lane |
+| `house` | `[min width, max width, min height, max height]` of the ordinary houses |
+| `sizes` | The same for each landmark, by name |
+| `storeys` | Floors of a landmark, by name |
+| `tall` | Extra floors in a big city, in place of the one in `TALL` |
+| `port` | Houses side by side along the lane, a wharf on the coast, and narrow houses in a harbor. Its ships can be boarded: `fitOut` in `town.js` makes the deck plan, `board` puts it on the map after everything else, and `sailing` in `harbor.js` draws it |
+
+| `rows` | Houses wall to wall behind a pavement along every straight street: `tenements` in `town.js` lays them. Without `village` |
+| `plan` | By setting, what replaces the numbers in `SETTINGS`: the blocks, or the depth of the houses along an alley |
+
+In `TEMPLATES`, `period: true` adds the details of `period.js`, `mud: true` draws the lanes as worn earth, and `landmarks` styles each landmark by name. The optional details are `quoins`, `peel`, `lucarnes`, `stacks`, `tin`, `pales`, `windlass`, `shed` and `church` (`true` for a bell gable, `'tower'` for a tower). `TEMPLATES.country` uses all of them. `TEMPLATES.american` adds `logs`, `facade`, `veranda`, `rails`, `pump`, `pines` and a `church` that is a `'chapel'`. `TEMPLATES.colonial` adds `jetty` (the ground floor is set back, so that the upper floors stand out), `awning`, `hoist`, `attic`, `rear`, `cobbles`, `boardwalk`, a `church` that is a `'steeple'`, and `quay`, which makes harbors use the era's own buildings. `TEMPLATES.newyork` adds `tenement` (flat roofs, and a street front that `period.js` draws as a whole), `cornices`, `paintwork`, `arched`, `belts`, `gaslight` and `hoarding`. `lift` is the height above the walls that the exaggerated look allows for.
+
+The wall of a walled town comes from `TOWN_WALLS` in `scenery.js`: `wall` draws one square of it, `post` a corner or a side of a gate, and `map` is its colour on the flat map. An era without an entry uses that of its base era, and without that the stone wall in `view3d.js`.
 
 ## Add a vehicle
 
@@ -218,13 +246,15 @@ The 3D view fetches only the sets a map is drawn with (`dress` in `view3d.js`), 
 
 The 1970s Comic era is an ordinary era (`ERAS`, `HOUSES`, `TEMPLATES`). Comic medieval and future reuse their base era (`baseEra` in `town.js`). All three add two extras: `public/ink.js` redraws each finished 3D frame with outlines and halftone, and `SWAPS` in `view3d.js` swaps plain materials for drawn ones. Its tiles are `public/textures/c_*`; `tools/make_comic_tiles.py` cuts them from 2x2 atlases kept in `art-src/raw/comic/` (not in git).
 
+The comic versions of the newer eras share the styles, town walls and carts of the era they draw. Those eras tint one photo into many bricks and boards, and the other swaps drop the tint. So `PERIOD_INK` in `view3d.js` has `tones: true`: `inked` works out which colour the photo and its tint give together, from the averages in `MEAN`, then picks the nearest drawn tile and a tint that brings it close. A new photo or tile needs its average in `MEAN`.
+
 **Toon and cel** work the same way: `DRAWN` in `town.js` names each drawn era's texture prefix, `BASE` says which city it copies (toon: modern, cel: comic), `SWAPS` in `view3d.js` picks its tiles, and `LOOKS` in `ink.js` sets its outlines, tone steps, clouds and grain. A new style is an entry in each.
 
 **Main Street** keeps `fifties` as its base and uses the `c_` texture set. Its own entries in `ERAS`, `TEMPLATES` and `VEHICLES` supply landmark names, building details and civilian traffic. The flat map and 3D view share sign artwork from `shopart.js`. Add optional locations to `ERAS.mainstreet.destinations` and give each a matching design in `shopart.js`. The design selects a facade family in `templates.js` and `mainstreet.js`. The first five optional destinations have priority on smaller maps. The mesh builder's `panel` maps a canvas onto a facade and follows the building when exaggerated shapes are on.
 
 The `outdoor` template flag routes the lot to `outdoorLots.draw` before any walls or roof are built. Depth runs inward from the door. The wheel and screen keep their ground supports in exaggerated mode. Outdoor lots are excluded from alley wall decorations.
 
-On Large and Huge Modern and 1990s maps, `sportsParks` looks for open rectangles after placing player starts. It can clear scattered trees within the chosen rectangles. The tiles stay walkable grass. The 3D renderer adds collision boxes around hoop posts and backstops.
+On Large and larger Modern and 1990s maps, `sportsParks` looks for open rectangles after placing player starts. It can clear scattered trees within the chosen rectangles. The tiles stay walkable grass. The 3D renderer adds collision boxes around hoop posts and backstops.
 
 Main Street uses `mainStreet.carColor(seed, x, y)` on the map and on each civilian car instance in intact towns. The material uses the original paint hue to mask the bodywork. If you replace any of the three 1950s models, check the colour mask in `carMaterial` against both levels of detail. Emergency vehicles and war damage retain their original treatments.
 

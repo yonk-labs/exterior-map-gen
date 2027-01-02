@@ -17,6 +17,7 @@ Read this file first. It says how to use the maps in a game, and what to keep in
 ```ts
 type Square = [x: number, y: number]                 // column, row. Whole numbers, 0,0 is the top left
 type Kind = 'barracks' | 'tent' | 'command' | 'motorpool' | 'factory' | 'refinery' | 'lab' | 'power'
+          | 'warehouse' | 'foundry' | 'workshop' | 'armory' | 'house' | 'school' | 'clinic' | 'food'
           | 'turret' | 'tower' | 'keep' | 'gate' | 'wall' | 'fence' | 'sandbags' | 'road' | 'bridge'
 
 generate(options): Town                              // same options, same map
@@ -24,7 +25,7 @@ canBuild(town, x, y, kind: Kind, turn?): boolean     // for one of the kinds, wi
 canBuild(town, x, y, w?, h?): boolean                // for a building of your own
 buildSize(kind, turn?): [w, h]
 build(town, x, y, kind, { turn?, team?, seed?, style?, stage?, to? }): Square[]
-update(town, x, y, { stage?, team?, open? }): Square[]
+update(town, x, y, { stage?, team?, open?, style?, kind? }): Square[]
 destroy(town, x, y, 'blast' | 'bulldoze'): Square[]
 placedAt(town, x, y): Placed | undefined
 lineOfSight(town, ax, ay, bx, by, { over? }): boolean    // over: true looks over low buildings from high ground
@@ -40,9 +41,11 @@ world.squareAt(event): Square | null                 // under the pointer
 ```
 
 - `x, y` is the **top left** square of a building. `turn` is where its front faces: 0 south, 1 west, 2 north, 3 east. Width and height swap for 1 and 3.
-- `build`, `update` and `destroy` change `town` in place and return the squares that changed. **An empty list means that nothing happened**: it did not fit, or there was nothing there. They throw only for an unknown kind, style or way to destroy. `generate` throws for an unknown `setting`, `era`, `density` or `civic`.
-- `team` is 0 to 15 or `null`. `seed` 0 is the standard model. `stage` runs from 0 to 1. `style` is `old`, `modern` or `future`, and follows the era if left out. `to: [x, y]` draws a line of `wall`, `fence`, `sandbags` or `road`.
+- `build`, `update` and `destroy` change `town` in place and return the squares that changed. **An empty list means that nothing happened**: it did not fit, or there was nothing there. They throw only for an unknown kind, style or way to destroy. `generate` throws for an unknown `setting`, `era`, `density`, `outskirts` or `civic`.
+- `team` is 0 to 15 or `null`. `seed` 0 is the standard model. `stage` runs from 0 to 1. `style` is a set of buildings: `medieval`, `steam`, `victorian`, `salvaged`, `old`, `modern` or `future`. Left out, it is one of the last three, by era. In 3D the walls and roofs follow the `era` of the map as well, like the houses of its towns. `to: [x, y]` draws a line of `wall`, `fence`, `sandbags` or `road`.
+- **Upgrades:** `update` with a `style` turns a blacksmith (`foundry`, `medieval`) into an iron mill (`steam`), an iron foundry (`victorian`) or a steel mill (`modern`), where it stands. With a `kind` it becomes another building of the same size, or returns `[]`. `buildings.title(kind, style, era)` is its name.
 - A `bridge` starts from any square of the water and spans it by itself, from land to land, up to 12 squares: `turn` 0 north to south, 1 west to east. A hit takes all of it. Building it again repairs it.
+- In a fort (`setting: 'siege'` or `'fortress'`), `update` opens and shuts the gate, and `destroy` breaches the walls. A breach also returns squares whose ground dropped and whose tile is the same: see [Forts](docs/MAP-FORMAT.md#forts).
 - What was built is in `town.placed`, which is missing until the first `build`. `exit` is the square in front of a door.
 - `WALKABLE.has(town.tiles[y][x])` says whether a unit can stand there. It is right as soon as `build` returns.
 
@@ -104,6 +107,7 @@ Serve `public/` over HTTP. Opening the file from disk does not work. All the scr
 <script src="battlefield.js"></script>
 <script src="wilderness.js"></script>
 <script src="openland.js"></script>
+<script src="fort.js"></script>
 <script src="buildings.js"></script>
 <script src="sports.js"></script>
 <script src="outdoor.js"></script>
@@ -114,6 +118,7 @@ Serve `public/` over HTTP. Opening the file from disk does not work. All the scr
 <script src="alley.js"></script>
 <script src="wonky.js"></script>
 <script src="storm.js"></script>
+<script src="period.js"></script>
 <script src="view3d.js"></script>
 <script>
 (async () => {
@@ -137,7 +142,7 @@ Your own models go into `world.scene`, not into `world.group`, which is replaced
 The files share one scope, like scripts on a page. Join them in the order above, or give each file the names it uses.
 
 - **Copy `public/buildings.js` too.** `view3d.js` uses its `buildings`. A map with nothing built on it draws without it, so the first `build` is what fails.
-- `buildings.js` uses these names from `town.js`: `T WALKABLE DRAWN PLAYER_COLOURS BUILDABLE LINES placedAt groundHeight`. All of them are exported.
+- `buildings.js` uses these names from `town.js`: `T WALKABLE DRAWN PLAYER_COLOURS BUILDABLE LINES placedAt groundHeight`. All of them are exported. It builds with the town's own houses, so it also uses `baseEra` from there, `TEMPLATES` and `HOUSES` from `templates.js`, and `house` and `SWAPS` from `view3d.js`.
 - **Hand the view the same `town` object that you build on.** `placed`, `pads` and `before` are added to it later. If you must pass a copy, forward those three with getters.
 - If your map has a finer grid than the generator, copy the returned squares to it after every call.
 - Textures and models are found next to the page, in `textures/` and `models/`.

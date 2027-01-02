@@ -2,6 +2,105 @@
 
 Newest first. **Same seed** says whether a map you already use looks different after the update. Games that save only the seed should check that column.
 
+## 1 January 2027
+
+### Sets of buildings, and upgrades
+
+`build()` has eight new kinds and four new styles, and what it builds now looks like the town around it. [See them all](BUILDING-BOOK.md#what-you-can-build).
+
+- **Fitting in:** placed buildings have the walls, roofs, windows, doors and name signs of the houses of the map's era, in all eras: thatch in the Renaissance, logs in an American village, tenements in Old New York.
+- **New kinds:** `warehouse`, `foundry`, `workshop`, `armory`, `house`, `school`, `clinic` and `food`.
+- **New styles:** `medieval`, `steam`, `victorian` and `salvaged`, next to `old`, `modern` and `future`. All 25 kinds come in all seven.
+- **Upgrades:** `update(town, x, y, { style })` moves a building on to another set where it stands, such as a blacksmith to an iron mill, an iron foundry and a steel mill. `{ kind }` turns it into another building of the same size. On the page, set **Click** to **Upgrades a building**.
+- `buildings.title(kind, style, era)` gives the name of a kind in a style.
+- **With a bundler:** `buildings.js` now also uses `house` and `SWAPS` from `view3d.js`, `TEMPLATES` and `HOUSES` from `templates.js`, and `baseEra` from `town.js`.
+
+**Same seed:** the same maps, and the same data for what was built. But barracks, command posts, motor pools, factories, refineries, labs and power plants that stand in a saved game look different in 3D: they now follow the era. Sizes, doors and blocked squares stay. Tents, turrets, towers, keeps, gates, walls, fences, sandbags, roads and bridges look the same.
+
+### Open country round a town
+
+A new option, `outskirts`: `narrow`, `medium` or `wide` puts 16, 30 or 48 squares of open country on every side of a village, town, city, harbor, industrial complex, military camp or base, for a squad or an army that marches on it.
+
+- The town is the same one, square for square. Only the trees along its old edge are thinned out. On a coast the sea stays at the south edge.
+- Its roads and rivers run on to the new edge, with a footbridge halfway along each river. A town with a street grid gets a ring road instead, which bridges the water. Out there are fields, copses, and rocks and hay to hide behind, and at least 85% of it is open to walk.
+- The attackers start on the road in the west and the defenders in the middle of the town, out of their sight. A camp or a base is attacked from the south, where its gate is.
+- **Terrain** counts out there too: a desert has rocks and cactus and no fields, and a jungle has many more trees. The trees round the walls of a camp or a base are thinned out, so the last stretch to the gate is open.
+
+**Same seed:** yes. The option is off by default.
+
+### Star forts
+
+Two new settings. In `fortress` a star fort fills the map. In `siege` it takes at most a third of it, at one end, and the rest is open country for the armies that attack it.
+
+- Pointed bastions in brick, stone, adobe or concrete, by era. The guns stand behind a thick parapet and fire through ports, on the bastions and on the long walls between them. More gun ports or firing slits look out of the wall below.
+- A paved yard full of buildings round a parade ground: governor's house, barracks, magazine, chapel, stores and workshops. Stone steps lead up to the walls.
+- A dry ditch faced with masonry, or a moat (`water: 'moat'`), and a gatehouse with a bridge.
+- Soldiers climb those steps and shoot from the walls. The gate opens and shuts with `update`, and any piece of wall can be blown open with `destroy`, which leaves a slope of rubble that one can climb.
+- All eras: stone, brick, adobe, concrete, or white plates with a band of light.
+- New in the data: `town.fort`, and the function `fortAt`.
+
+Same seed: no change to any map.
+
+### Old New York
+
+A new era, `newyork`: New York around 1900. Tenements of four to six floors stand wall to wall behind a pavement: soot-red and buff brick, brownstone and grey stone, with heavy iron cornices, fire escapes, painted shopfronts under striped awnings, chimneys, stair heads and water tanks. Houses are 4 to 6 squares wide and 7 to 9 deep where there is room. Streets are cobbled, with gas lamps.
+
+- Town and Rural maps keep their straight streets, with rows of houses along them. Downtown, Big city and Alley have deeper lots than in other eras.
+- Its walled towns have a green hoarding with posters, between brick piers.
+
+Same seed: no change to any map.
+
+### Comic versions of the newer eras
+
+`comicrenaissance`, `comiccountry`, `comicamerican`, `comiccolonial` and `comicnewyork` draw the five newer eras in ink, in 3D and on the flat map. Each gives exactly the map of the era it draws.
+
+Same seed: no change to any map.
+
+### A 300% map size
+
+`size: 'massive'` has three times the area of a standard map: 125 x 90 squares, and a street or alley 194 squares long. It works in every setting.
+
+Same seed: no change to any map.
+
+### Colonial port
+
+A new era, `colonial`: New York between 1700 and 1800. Narrow houses stand side by side along the lane, most with a gable to it: timber frames and clapboard with upper floors that stand out over the street, brick with dormers and sash windows, canvas awnings, board walks, and a white church with a tall spire. Houses are 4 to 6 by 5 to 7 squares, with two or three floors.
+
+- With `water: 'coast'`, Rural and Town maps have a wharf with a ship beside it. It is in the new field [`wharf`](MAP-FORMAT.md), in this era only.
+- In the Harbor setting this era has its own row of houses on the quay, and ships of sail: the new kinds `brig`, with two masts, and `sloop`, with one.
+- These ships can be boarded. Each has a `gangway` to its pier, deck squares to walk on and a raised quarterdeck. `groundHeight` gives the height of the deck. Ships of the other eras are still scenery, so their harbors are unchanged.
+- Its walled towns have a wall of sawn planks with brick gatehouses.
+
+Same seed: no change to any map.
+
+### A town wall for each era
+
+The **Walled** layout had the same medieval stone wall in every era. Now each era has its own: fieldstone under tiles (Renaissance), a garden wall with stone balls (Country), a log stockade with blockhouses (American village), adobe (West), white plaster with turrets (Japan), brick with iron spikes (Victorian), pastel garden blocks (1950s), brick with barbed wire (1970s comic), concrete panels (1990s), white render and slats (Modern) and hull plates with a band of light (Future). Medieval and Castle keep the stone wall. The drawn eras follow the era they are based on. The flat map shows the wall in its own colour.
+
+Same seed: no change to any map. In 3D, walled towns and harbors of the other eras look different.
+
+### American village
+
+A new era, `american`: a settlement in the woods between 1800 and 1900, on the same kind of winding lane. Log cabins and weathered clapboard, split shingles and patched tin, false fronts with the name on them, deep porches, and a wooden church with a belfry. Houses are 5 to 8 by 4 to 5 squares, with one or two floors.
+
+Same seed: no change to any map.
+
+### Country village
+
+A new era, `country`: a European village between 1800 and 1900, on the same kind of winding lane. Plastered stone, slate and orange tile, dormers, and a church with a tower. Houses are 5 to 6 by 4 to 5 squares, with one or two floors.
+
+Same seed: no change to any map.
+
+### Renaissance village
+
+A new era, `renaissance`: small villages around 1600 with thatched cottages and a winding dirt lane. See the [guide](GUIDE.md#things-you-will-see).
+
+- Cottages are 4 to 5 squares each way and one floor high, smaller than in any other era.
+- The map has two new fields, `well` and `churchyard`, in this era only.
+- **Pages with their own list of scripts need `period.js`**, before `view3d.js`. Without it this era does not draw. The others do.
+
+Same seed: no change to any map.
+
 ## 31 December 2026
 
 ### Roads and bridges

@@ -147,15 +147,18 @@ const industry = (() => {
     }
   }
 
+  // The middle of the road through a plant.
+  const middle = ({core,height}) => core ? core.y+(core.h>>1)+.5 : (height>>1)+.5;
+
   // Off-map scenery for street level only. The orbit view keeps the exact map edges.
   function backdrop(k,geo,town) {
-    const {width:w,height:h,harbor,terrain}=town, land=harbor ? harbor.shore : h;
+    const {width:w,height:h,harbor,terrain,core}=town, land=harbor ? harbor.shore : h, out=core ? core.x : 0;
     const dry=terrain==='desert', ground=dry?'#cd9a61':'#6c914f';
     const modern=!!town.factory || (town.industrial || harbor).modern;
     k.box(dry?'dirt':'grass',ground,w/2,-.53,(land-240)/2,w+480,.5,land+240);
     if (harbor) k.box('water','#195178',w/2,-1,land+145,w+480,.46,290);
     else k.box(dry?'dirt':'grass',ground,w/2,-.53,h+120,w+480,.5,240);
-    const road=harbor ? harbor.road+1.5 : (h>>1)+.5;
+    const road=harbor ? harbor.road+1.5 : middle(town);
     const span=town.industrial && town.type==='crossroads'?5:3;
     for (const side of [-1,1]) {
       const edge=side<0?0:w;
@@ -166,11 +169,12 @@ const industry = (() => {
       for (const dz of [-1,1]) k.box('paint',navy,edge,0,road+dz*span/2,.19,.86,.19);
     }
     for (let i=0;i<48;i++) {
-      const a=i*Math.PI/24, x=w/2+Math.cos(a)*113, z=h/2+Math.sin(a)*113;
+      const a=i*Math.PI/24, x=w/2+Math.cos(a)*(113+out), z=h/2+Math.sin(a)*(113+out);
       if (harbor && z>land+20) continue;
       k.shape('paint',dry?'#b68862':'#426355',geo.leaves,x,-2,z,55,14+19*Math.sin(i*7)**2,42);
     }
-    for (let i=-3;i<10;i++) {
+    if (core) return; // more country, and no sheds
+    if (!/colonial$/.test(town.era)) for (let i=-3;i<10;i++) { // sheds, but not yet in the 1700s
       const x=i*14,z=-25+6*Math.cos(i);
       k.box('paint','#75818a',x,0,z,12,5+i%4,10);
       if (modern) k.tube('paint','#8a6254',[x,0,z],[x,12+i%5,z],1,.54);
@@ -185,7 +189,7 @@ const industry = (() => {
   function markings(k,town) {
     const {industrial,harbor}=town;
     if (industrial) {
-      const z=(town.height>>1)+.5;
+      const z=middle(town);
       for (let x=1;x<town.width;x+=3) k.box('paint',white,x,.017,z,1.6,.01,.085);
       for (const {x,y} of industrial.vehicles) {
         for (const d of [-1,1]) k.box('paint',white,x+.5+d,.025,y+1.5,.08,.01,3.7);

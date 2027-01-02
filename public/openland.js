@@ -27,7 +27,7 @@ const openland = (() => {
       const rise = h[y][x] - h[y + 1][x + 1], high = h[y][x]; // higher ground is lighter
       if (t === T.WATER) box(L.water, x, y);
       else if (t === T.FORD) box(L.shallow, x, y);
-      else if (t === T.CLIFF) { // lit from the north-west, with the lip a line of lighter stone
+      else if (t === T.CLIFF && !town.fort) { // lit from the north-west, with the lip a line of lighter stone
         box(L.cliff, x, y);
         if (rise > 0) box('rgba(255,240,210,.28)', x, y); else box('rgba(0,0,0,.3)', x, y);
         for (let i = 0; i < 3; i++) box(i % 2 ? 'rgba(0,0,0,.18)' : L.lip, x + chance(town, x, y, i) * .7, y + chance(town, x, y, i + 5) * .8, .3, .13);
@@ -38,10 +38,11 @@ const openland = (() => {
       }
     }));
     // A bright line where land meets water.
+    const held = (x, y) => town.fort && `${x},${y}` in town.fort.walls; // there the wall itself is the line
     g.strokeStyle = L.lip; g.lineWidth = .14; g.beginPath();
     tiles.forEach((row, y) => row.forEach((t, x) => {
-      if (x + 1 < W && wet(t) !== wet(row[x + 1])) { g.moveTo(x + 1, y); g.lineTo(x + 1, y + 1); }
-      if (y + 1 < H && wet(t) !== wet(tiles[y + 1][x])) { g.moveTo(x, y + 1); g.lineTo(x + 1, y + 1); }
+      if (x + 1 < W && wet(t) !== wet(row[x + 1]) && !held(x, y) && !held(x + 1, y)) { g.moveTo(x + 1, y); g.lineTo(x + 1, y + 1); }
+      if (y + 1 < H && wet(t) !== wet(tiles[y + 1][x]) && !held(x, y) && !held(x, y + 1)) { g.moveTo(x, y + 1); g.lineTo(x + 1, y + 1); }
     }));
     g.stroke();
     tiles.forEach((row, y) => row.forEach((t, x) => {
@@ -50,13 +51,14 @@ const openland = (() => {
         disc('rgba(0,0,0,.28)', X + .1, Y + .1, .53);
         if (town.terrain === 'desert' && chance(town, x, y, 2) < .75) { box(L.leaf[0], X - .12, Y - .44, .24, .88); box(L.leaf[1], X - .4, Y - .1, .8, .2); }
         else { disc(L.leaf[0], X, Y, .52); disc(L.leaf[1], X - .06, Y - .07, .38); disc(L.leaf[2], X - .14, Y - .15, .19); }
-      } else if (t === T.RAMPART) {
+      } else if (t === T.RAMPART && !(town.fort && atGate(town, x, y))) {
         disc('rgba(0,0,0,.3)', X + .1, Y + .12, .5);
         g.fillStyle = L.rock[0]; g.beginPath(); for (let i = 0; i < 7; i++) g.lineTo(X + Math.cos(i * .9) * (.4 + .14 * chance(town, x, y, i)), Y + Math.sin(i * .9) * (.4 + .14 * chance(town, x, y, i))); g.fill();
         disc(L.rock[1], X - .1, Y - .12, .24);
       } else litter(g, town, x, y);
     }));
     g.restore();
+    if (town.fort) forts.map(g, town, S);
   }
   // What a blast leaves on the map. Forests use it too, as they do wreck() below.
   function litter(g, town, x, y) {
@@ -74,21 +76,24 @@ const openland = (() => {
     const soil = [], sea = [], corner = (list, x, y) => list[(y - y0) * (x1 - x0 + 1) + x - x0];
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const rise = h[y][x] - h[Math.min(y + 1, H)][Math.min(x + 1, W)];
-      soil.push(h[y][x] < -.05 ? L.bed : hex(mix(...L.tint, militaryTerrain.shade(town.terrain, town.seed, x, y)).multiplyScalar(1 + .16 * Math.max(-2, Math.min(2, rise)) + .035 * h[y][x])));
+      soil.push(h[y][x] < -.05 && !(town.fort && !town.fort.wet) ? L.bed : hex(mix(...L.tint, militaryTerrain.shade(town.terrain, town.seed, x, y)).multiplyScalar(1 + .16 * Math.max(-2, Math.min(2, rise)) + .035 * h[y][x])));
       sea.push(hex(mix(L.shallow, L.water, (-.12 - h[y][x]) * 2.4)));
     }
     const sprouts = Math.min(1, 9000 / (W * H)); // a large map is seen from further away
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const placed = town.pads && `${x},${y}` in town.pads, floor = placed && tiles[y][x] !== T.FORD && town.pads[`${x},${y}`] != null; // a building brings its own floor, a wall stands on the ground and a bridge over the water
       const t = tiles[y][x], p = corners(h, x, y), around = list => [corner(list, x, y), corner(list, x, y + 1), corner(list, x + 1, y + 1), corner(list, x + 1, y)], rand = rng(x, y);
-      if (t === T.CLIFF) cliff(k, L, p, rand);
+      if (town.fort && `${x},${y}` in town.fort.walls) { forts.wall(k, geo, town, x, y, { mat: L.mat, tints: around(soil), sea: around(sea).map((c, i) => h[y + [0, 1, 1, 0][i]][x + [0, 0, 1, 1][i]] > 0 ? L.water : c) }); continue; }
+      const laid = town.fort && !floor && forts.lay(k, town, x, y, p, L.mat, around(soil));
+      if (laid); // stone, or the floor of the ditch
+      else if (t === T.CLIFF) cliff(k, L, p, rand);
       else if (t !== T.WATER && !floor) pave(k, t === T.FORD ? 'dirt' : L.mat, around(soil), p); // nobody sees the bed of deep water
-      if (p.some(v => v[1] < -.1)) pave(k, 'water', around(sea), p.map(v => [v[0], -.1, v[2]]));
+      if (p.some(v => v[1] < -.1) && !(town.fort && !town.fort.wet)) pave(k, 'water', around(sea), p.map(v => [v[0], -.1, v[2]]));
       if (t === T.FORD) for (let i = 0; i < 2; i++) stone(k, L.rock[1], x + rand(), -.3, y + rand(), .13 + rand() * .13, .26);
       if (t === T.CRATER || t === T.RUBBLE) wreck(k, town, x, y, t, rand);
       if (t === T.TREE) tree(k, geo, L, town, x, y, rand);
-      if (t === T.RAMPART) rock(k, geo, L, town, x, y, rand);
-      if (t === T.GRASS && !placed && rand() < sprouts) L.grass ? tufts(k, L.grass, rand, x, y) : sprout(k, L, x, y, rand);
+      if (t === T.RAMPART && !(town.fort && atGate(town, x, y))) rock(k, geo, L, town, x, y, rand);
+      if (t === T.GRASS && !placed && !laid && rand() < sprouts) L.grass ? tufts(k, L.grass, rand, x, y) : sprout(k, L, x, y, rand);
       // The cut edge of the map.
       for (const [on, a, b] of [[x === 0, 0, 1], [y === H - 1, 1, 2], [x === W - 1, 2, 3], [y === 0, 3, 0]]) if (on) {
         const low = v => [v[0], -2.2, v[2]], line = v => [v[0], -.1, v[2]];

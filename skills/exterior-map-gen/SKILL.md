@@ -21,24 +21,25 @@ The same options give the same map, so save the options, not the tiles. **Export
 
 | Option | Values |
 |---|---|
-| `era` | `medieval castle japan west victorian fifties nineties modern future` |
-| drawn eras | `comic` (1970s city), `comicmedieval comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning), `mainstreet` (1950s Maple Falls) |
-| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `battlefield` (trenches, towers, sandbags, ruins and open pillboxes), `forest jungle` (trails, huts, caves and outcrops), `openland` (blank natural map for strategy, survival and city building), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
+| `era` | `medieval castle japan west victorian fifties nineties modern future`, `renaissance country american` (small villages on a winding mud lane: 1600 thatch, 1800s slate and plaster, or 1800s logs and clapboard, best in `rural` and `town`), `colonial` (New York in the 1700s: gabled houses side by side; `water: 'coast'` adds a wharf with a ship, and ships can be boarded, also in `harbor`), `newyork` (1900: tenements with fire escapes, wall to wall, best in `city`, `downtown` and `street`) |
+| drawn eras | `comic` (1970s city), `comicmedieval comicrenaissance comiccountry comicamerican comiccolonial comicnewyork comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning), `mainstreet` (1950s Maple Falls) |
+| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `battlefield` (trenches, towers, sandbags, ruins and open pillboxes), `forest jungle` (trails, huts, caves and outcrops), `openland` (blank natural map for strategy, survival and city building), `fortress siege` (star fort on the whole map, or on at most a third with open country for the attackers; A attacks, B defends, walls can be breached), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
 | `type` | `village crossroads walled` (page label: Layout) |
 | `warehouses` | `true` to open industrial production halls and large warehouses, off by default. Use `warehouses=1` in a link |
 | `terrain` | `woodland desert jungle` (camp, base, battlefield, harbor, industrial and openland, which also has `alien`) |
 | `hills` | `plateaus rolling hilly` (openland) |
 | `bases` | `normal large`: room to build around each start (openland) |
 | `flooding` | `dry mixed wet` (battlefield trench water) |
-| `water` | `none river canals lake coast` |
-| `size`, `density`, `condition` | `small standard large huge` (openland also `giant vast`), `low medium high`, `intact wartorn` |
+| `water` | `none river canals lake coast`; `none moat` for forts |
+| `outskirts` | `none narrow medium wide`: 0, 16, 30 or 48 squares of open country on each side of a `rural town downtown city harbor industrial camp base` map, for an army that marches on it. `town.core` is the rectangle of the town or the base |
+| `size`, `density`, `condition` | `small standard large huge massive` (50, 100, 150, 200 and 300% of the area; openland also `giant vast`), `low medium high`, `intact wartorn` |
 
 Every option also works in a link: `?era=cel&setting=alley&view=3d&walk=1&wonky=1&players=8&quality=low&grid=hex`.
 `wonky=1` is the exaggerated cartoon buildings; it changes only the 3D drawing.
 
 To blow up or bulldoze anything: `destroy(town, x, y, 'blast' | 'bulldoze')` returns the changed squares. See "Destroying things" in `docs/MAP-FORMAT.md`. In 3D, `await world.redraw(squares)` redraws only the blocks that were hit, on every map; `world.redraw(squares, true)` also shows them falling apart. On the page, `hit=blast` or `hit=bulldoze` does it with a click.
 
-To place a building: `canBuild(town, x, y, kind, turn)`, then `build(town, x, y, kind, { turn, team, seed, style, stage })` and `world.redraw(squares)`. Kinds: `barracks tent command motorpool factory refinery lab power turret tower keep gate wall fence sandbags road bridge` (a `bridge` starts from any water square and spans it by itself; `tower` has cannons, `keep` is a castle; `style: 'old'` makes both stone in any era). `update(town, x, y, { stage, team, open })` changes one. Recipes for construction over time, damage, gates, a computer player's base and saved games are in `docs/BUILDING-BOOK.md`; the full contract and what goes wrong in `AGENTS.md`.
+To place a building: `canBuild(town, x, y, kind, turn)`, then `build(town, x, y, kind, { turn, team, seed, style, stage })` and `world.redraw(squares)`. Kinds: `barracks tent command motorpool factory refinery lab power warehouse foundry workshop armory house school clinic food turret tower keep gate wall fence sandbags road bridge` (a `bridge` starts from any water square and spans it by itself; `tower` has cannons, `keep` is a castle; `style: 'old'` makes both stone in any era). Buildings take the walls and roofs of the map's era. Styles are whole sets: `medieval steam victorian salvaged old modern future`. `update(town, x, y, { stage, team, open, style, kind })` changes one: a new `style` upgrades it where it stands (foundry: blacksmith, iron mill, iron foundry, steel mill), a new `kind` needs the same size. Recipes for construction over time, damage, gates, a computer player's base and saved games are in `docs/BUILDING-BOOK.md`; the full contract and what goes wrong in `AGENTS.md`.
 
 ## Change it
 
@@ -53,10 +54,13 @@ To place a building: `canBuild(town, x, y, kind, turn)`, then `build(town, x, y,
 | Harbor | `harborMap()` in `public/town.js` and `public/harbor.js` |
 | Forest and Jungle | `wildernessMap()` in `public/town.js` with `public/wilderness.js` |
 | Open land | `openMap()` in `public/town.js` with `public/openland.js` |
+| Star forts | `fortMap()`, `fortAt()` and `breach()` in `public/town.js` with `public/fort.js` |
 | Buildings a game places | `BUILDABLE` and `build()` in `public/town.js`, `KINDS` in `public/buildings.js`, preview in `public/buildings.html` |
 | Open battlefield | `battlefieldMap()` and `groundHeight()` in `public/town.js` with `public/battlefield.js` |
 | Military compounds | `militaryMap()` in `public/town.js` with `public/military.js` and `public/terrain.js` |
 | Alley props | `public/alley.js` |
+| Town wall of an era (`type: 'walled'`) | `TOWN_WALLS` in `public/scenery.js` |
+| Village eras | `village`, `house`, `sizes`, `storeys` in `ERAS` (`public/town.js`), `period` and `mud` in `TEMPLATES`, drawing in `public/period.js` |
 | Exaggeration | `public/wonky.js` |
 | Vehicles, vehicle era mix | `tools/`, then `PROPS` and `VEHICLES` in `view3d.js` |
 

@@ -13,7 +13,7 @@ const town = generate({ seed: 7, era: 'victorian', setting: 'town', civic: 'auto
 `stations` `'grass'` (where police cars and fire engines may wait: only beside grass, or with `'kerb'` also at a paved kerb, and never two corner to corner).
 Note that `civic` is empty by default here, while the web page defaults to `'auto'`. The page also always passes `stations: 'kerb'`, so pass it too if you want the page's map. The result then has `stations: 'kerb'`, except in the settings without police or fire stations (`harbor`, `industrial`, `factory`, `camp`, `base`, `battlefield`, `forest`, `jungle` and `openland`), where the option changes nothing.
 
-`era` also takes the drawn styles `comic comicmedieval comicjapan comicfuture toon cel mainstreet`. The comic variants use the layout of their named era. `cel` copies `comic` and `toon` copies `modern`.
+`era` also takes the drawn styles `comic comicmedieval comicrenaissance comiccountry comicamerican comiccolonial comicnewyork comicjapan comicfuture toon cel mainstreet`. The comic variants use the layout of their named era. `cel` copies `comic` and `toon` copies `modern`.
 
 `mainstreet` uses the same tiles, footprints, doors, and spawn points as `fifties` for the same options. The five primary landmarks are Rita's Diner, Bijou Theater, WFM Radio, Pharmacy and General Store. Available lots without fenced yards can become additional destinations, starting with the Library, Skyview Drive-In, Gus's Gas, Maple Falls High and Wonder Wheel, in that order. Each exports its sign name in `name` with `landmark: true`. The maximum is 1 extra in rural maps, 9 in towns, 16 downtown or in a city, 25 on a street and 5 in an alley. The available names are in `ERAS.mainstreet.destinations`. Skyview and Wonder Wheel keep the original building footprint and door as the fenced boundary and gate. Their outdoor scenery, cottage details and car paint are derived at render time and add no JSON fields.
 
@@ -29,13 +29,18 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `tileNames` | Names in id order (export only) |
 | `buildings` | List, below |
 | `spawns` | `{ A: [[x, y] x4], B: [[x, y] x4] }` |
-| `parks` | On Large and Huge Modern and 1990s maps outside Street, Alley, Harbor, Industrial complex, Indoor factory and military settings, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
+| `outskirts`, `core` | Only with open country round the town. `core` is the rectangle `{x,y,w,h}` of the town itself. See [Open country](#open-country-round-a-town) |
+| `parks` | On Large and larger Modern and 1990s maps outside Street, Alley, Harbor, Industrial complex, Indoor factory and military settings, an array of up to two `{kind, x, y, w, h}` rectangles on grass. Each `kind` is `basketball` or `baseball`. The array may be empty. |
+| `well` | `[x, y]` of the village well, a COVER tile. Only in Rural and Town maps of a village era: `renaissance`, `country`, `american` or `colonial` |
+| `churchyard` | `{x, y, w, h}` of the churchyard, its wall included. Only in those same maps, and missing where the church had to take an ordinary lot |
+| `wharf` | `{piers, ships}` with one pier and the ship beside it, in the form of the [harbor](#harbor-maps) fields. Only in Rural and Town maps of `colonial` with `water: 'coast'`. A ship cannot be destroyed. Its gangway can, and a `bridge` built on that square mends it |
 | `harbor` | Dockyard data for `setting: 'harbor'`, described below |
 | `factory` | Hall and catwalk data for `setting: 'factory'`, described below |
 | `industrial` | Factory district data for `setting: 'industrial'`, described below |
 | `terrain` | Military, battlefield, wilderness, harbor and industrial maps and open land. One of `woodland` (default), `desert`, `jungle`, and `alien` on open land |
 | `hills` | Open land only: `plateaus` (default), `rolling` or `hilly` |
-| `openland` | Ground elevations and water depths for `setting: 'openland'`, described below |
+| `openland` | Ground elevations and water depths for `setting: 'openland'`, described below. Forts have it too |
+| `fort` | The walls, gate and guns of a fort, for `setting: 'fortress'` and `'siege'`, described below |
 | `bases` | `'large'` when open land was made with that option, otherwise not there |
 | `placed`, `pads` | What a game has built and the floor level under it. Not there until something is built. See [Placing buildings](#placing-buildings) |
 | `wilderness` | Terrain elevations and outcrops for Forest and Jungle |
@@ -53,10 +58,23 @@ Note that `civic` is empty by default here, while the web page defaults to `'aut
 | `modern` | Whether to use steel cranes and shipping containers |
 | `piers` | Walkable BRIDGE rectangles `{x,y,w,h}` ordered west to east. The pier with the lighthouse widens by one tile on each side for the last five rows |
 | `lighthouse` | Top left tile `{x,y}` of the 2 × 2 RAMPART footprint |
-| `ships` | Each `{kind,x,y,w,h,color,pier}` gives a vessel's rectangle on WATER, palette index and zero-based berth index. Ships stay on unwalkable water and add no sight blockers |
+| `ships` | Each `{kind,x,y,w,h,color,pier}` gives a vessel's rectangle on WATER, palette index and zero-based berth index. `kind` is `freighter`, `tug`, `steamer` or `sailboat`, and `brig` or `sloop` in `colonial`. Ships add no sight blockers. They stay on unwalkable water, except those of `colonial`, [which can be boarded](#ships-to-board) |
 | `cranes` | Top left tiles `{x,y}` of 2 × 2 COVER footprints |
 | `cargo` | Each `{kind,x,y,w,h,stacked,color}` gives the full rectangle of a container (3 × 1 or 1 × 3), crate or barrel group (1 × 1). Stacked loads use RAMPART and single loads use COVER. Older exports without `h` have height 1 |
 | `gantries` | Each `{x,y,w}` spans one row with RAMPART supports at `x` and `x+w-1`. The beam is overhead |
+
+### Ships to board
+
+A `brig` or `sloop` of the `colonial` era has more fields. Its deck squares are BRIDGE, and COVER where a mast, a hatch, the wheel or the windlass stands. Water separates them from the pier, so the gangway is the only way on board.
+
+| Field | Contents |
+|---|---|
+| `gangway` | `[x, y]` of the BRIDGE square between pier and ship. It is missing where war damage has cut off the pier: then the ship is on water only |
+| `deck` | Height of the deck above the pier |
+| `aft` | How many rows at the stern, where `y` is smallest, are the raised quarterdeck. It is 0.5 higher, with steps on both sides in the next row. 0 for a sloop |
+| `masts`, `hold` | Rows of the masts, and first and last row of the hatch or cabin, counted from the stern. `hold` can be `null` |
+
+Put units at `groundHeight(town, x, z)`, as on hills: it is the height of the deck, of the steps and of the gangway.
 
 ## Indoor factory
 
@@ -108,6 +126,39 @@ All three huts and two caves have open DOOR tiles. The `kind` field is `hut` or 
 | `players` | 8 starts, 4 on `small`. Each is flat and clear, has at least 10 trees and 5 rocks within 10 tiles, and can reach all the others on foot. With `bases: 'large'` the clear ground reaches 9 tiles instead of 4, a little less where water takes the room, the trees and rocks lie within 15 tiles, and starts are at least 18 tiles apart. There are then 2 on `small`, up to 4 on `standard` and up to 8 on the rest |
 
 `canBuild(town, x, y, w = 1, h = 1)` is true if a building `w` by `h` tiles with its top left corner there stands on open and nearly level ground. `canBuild(town, x, y, 'barracks', turn)` asks it for a [building](#placing-buildings) by name. `groundHeight(town, x, y)` gives the height at any point.
+
+## Open country round a town
+
+`outskirts: 'narrow'`, `'medium'` or `'wide'` puts 16, 30 or 48 squares of open country on every side of a `rural`, `town`, `downtown`, `city`, `harbor`, `industrial`, `camp` or `base` map. `'none'` is the default, and other settings ignore it. `OUTSKIRTS` has the numbers.
+
+- `width` and `height` grow by twice that much. With `water: 'coast'`, and for a `harbor`, the sea stays at the south edge, so `height` grows by it once. The sea of a `camp` or a `base` is at the north edge, and there `core.y` is 0.
+- The town is the one you get without the option, moved by `core.x` and `core.y`. Only trees within 3 squares of its old edge may be gone, and for a `camp` or a `base` any tree outside the walls. What `harbor`, `industrial` and `military` hold is moved along, `shore`, `road`, `x0`, `x1`, `y0` and `y1` included.
+- Each river has a footbridge of `BRIDGE` squares halfway to the edge. Towns with a street grid have a ring road over the water instead.
+- All of the country can be reached on foot, and at least 85% of its land is walkable, or 80% in a jungle. Fields are `FIELD`, some inside a `FENCE` with gaps, copses are `TREE`, and boulders, hay and trunks are `COVER`.
+- `spawns.A` are the attackers on the road at the west edge, or for a `camp` or a `base` on the road at the south edge. `spawns.B` are the defenders near the middle of the town, where nobody of A sees them.
+- `players` takes turns: the 1st, 3rd, 5th and so on start in the country near the edge of the map, the 2nd, 4th, 6th in the town. The first is the attacker and the second the defender.
+
+## Forts
+
+`setting: 'siege'` puts a star fort on at most a third of the map and leaves the rest to the attackers. `setting: 'fortress'` gives it the whole map. Both take `seed`, `era` (which changes only the look), `size`, `terrain` (also `alien`), `density` for the trees and for how closely the yard is built up, `condition`, and `water`: `'none'` for a dry ditch, `'moat'` for a wet one. Any other water gives a moat as well.
+
+The ground is open land, so `openland.heights`, `groundHeight`, `lineOfSight`, `canBuild` and `isConnected` work as they do there. Place units with `groundHeight`: the wall walk is up to 2 squares above the yard, and the ditch 1.3 below it. Units must be able to climb as steeply as 1.45 in one square.
+
+| Field of `fort` | Meaning |
+|---|---|
+| `kind`, `x`, `y`, `turn` | `'star'`, the middle of the fort, and where its gate faces, as for a building |
+| `walls` | `{ 'x,y': height }` of every square of wall that still stands, up to the top of its parapet. The tile is `CLIFF` |
+| `gate` | `{ x, y, w, h, turn, open, ruined }`. Its squares are `DOOR` when open and `RAMPART` when shut |
+| `guns` | `[{ x, y, dx, dy }]`: a gun on a `COVER` tile, and where it points, square on to its wall. Gone from the map when the tile is something else |
+| `ditch` | How far the ditch reaches out from the wall |
+| `top`, `floor`, `wet` | The height of the wall walk, the depth of the ditch, and whether there is water in it |
+| `star`, `inner`, `solid`, `road` | The outline with fractions, its corners without the bastions, the outline less the way in, and the way in |
+
+- `update(town, x, y, { open: false })` on a square of the gate shuts it, and `{ open: true }` opens it. A gate that was blown up stays open.
+- `destroy` on a wall takes down that square and those around it, until there is a way through. It lowers the ground as well, so **the list it returns also has squares whose tile is the same and whose height is not**. Pass all of them to `world.redraw`, and check the height of units that stand there.
+- `fortAt(town.fort, x, y)` says where a point lies in the fort as it was built: `layer` is `'road'`, `'rampart'` or `'ditch'`, and `out` is the distance to the wall, negative inside.
+- The yard and the wall walk are drawn as paving, but what is free there is `GRASS` in the tiles, so a game can build on it.
+- `spawns.A` are the attackers and `spawns.B` the defenders, near the governor's door. They cannot see each other from there. In `players` the first is the attacker and the second the defender. The other 14 are camps in the field and places in the fort.
 
 ## Open battlefield
 
@@ -237,6 +288,9 @@ Pictures and code to copy: the [building book](BUILDING-BOOK.md).
 | `factory` | 8 x 6 | |
 | `refinery` | 9 x 7 | One can walk between the tanks |
 | `lab`, `power` | 6 x 6, 7 x 6 | |
+| `warehouse`, `foundry`, `workshop` | 8 x 6, 7 x 6, 7 x 6 | |
+| `armory`, `school`, `food` | 7 x 6, 7 x 6, 7 x 6 | |
+| `house`, `clinic` | 4 x 4, 6 x 5 | |
 | `turret` | 2 x 2 | A gun, or a cannon in the `old` style |
 | `tower` | 3 x 3 | A round tower with cannons to the front and both sides |
 | `keep` | 7 x 7 | A castle with cannons on its roof. The tallest of them, about three times a barracks |
@@ -252,11 +306,11 @@ Pictures and code to copy: the [building book](BUILDING-BOOK.md).
 | `turn` | Which way the front faces: 0 south, 1 west, 2 north, 3 east |
 | `team` | 0 to 15, a color. `null` for none |
 | `seed` | 0 is the standard model. Any other number is a variation, always the same one for the same number |
-| `style` | `old`, `modern` or `future`. Follows the era if left out |
+| `style` | `medieval`, `steam`, `victorian`, `salvaged`, `old`, `modern` or `future`. By era one of the last three if left out. In 3D the walls and roofs also follow the `era` of the map |
 | `stage` | 0 to 1, how much of it is finished. 1 if left out |
 | `to` | `[x, y]`, for `wall`, `fence`, `sandbags` and `road`: a line to there. Squares that are taken are skipped |
 
-- `update(town, x, y, { stage, team, open })` changes the building on that tile and returns its tiles for `world.redraw`. Use `stage` while it is being built, `team` when it is captured and `open` for a gate.
+- `update(town, x, y, { stage, team, open, style, kind })` changes the building on that tile and returns its tiles for `world.redraw`. Use `stage` while it is being built, `team` when it is captured, `open` for a gate, and `style` or `kind` for an upgrade. Another `kind` has to block the same tiles and needs a walkable tile in front of its door. If not, nothing changes and the list is empty.
 - `destroy(town, x, y, 'blast')` leaves a wreck, `'bulldoze'` takes the building or its wreck away and brings the old ground back.
 - `town.placed` lists what stands there: `{ kind, x, y, w, h, turn, style, seed, team, stage, door, exit, open, ruined }`. `exit` is the tile in front of the door, where units can come out. Nothing can be built on it while the building stands. Units are up to your game, so check that none stands on the tiles first.
 - A building half finished blocks the same tiles as a whole one. A gate opens, and a bridge can be crossed, once `stage` is 1.

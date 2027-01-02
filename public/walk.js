@@ -6,7 +6,7 @@
   // Roofed shells block entry. Furnished halls use their walls and equipment instead.
   function solid(town, x, y, roofs) {
     if (!G.WALKABLE.has(town.tiles[y]?.[x])) return true;
-    return roofs && !town.battlefield && !town.wilderness && !town.openland && town.buildings.some(b => !b.ruined && !b.gone && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+    return roofs && !town.battlefield && !town.wilderness && (!town.openland || town.fort) && town.buildings.some(b => !b.ruined && !b.gone && !b.hall && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
   }
   const blocked = (town, x, z, roofs) =>
     [-R, R].some(i => [-R, R].some(j => solid(town, Math.floor(x + i), Math.floor(z + j), roofs)));
@@ -26,7 +26,7 @@
       }
       // Keep the footprint on one side of a trench bank or tower edge.
       for (const dx of [-R,R]) for (const dz of [-R,R])
-        if (Math.abs(G.groundHeight(town,x+dx,z+dz)-height)>.32) return null;
+        if (Math.abs(G.groundHeight(town,x+dx,z+dz)-height)>(town.fort ? .6 : .32)) return null; // in a fort one climbs the slopes and the breaches
       return height;
     }
     const f = town.factory || (town.industrial?.warehouses && town.buildings.find(b =>
@@ -47,7 +47,7 @@
       }
     }
     // A body only stops you on the way in, so you can never get stuck inside one.
-    return blocked(town,x,z,roofs) || (bumps(town,x,z) && !bumps(town,at.x,at.z)) ? null : 0;
+    return blocked(town,x,z,roofs) || (bumps(town,x,z) && !bumps(town,at.x,at.z)) ? null : G.groundHeight(town,x,z); // only on a ship it is not 0
   }
   const free = (town, at, x, z, roofs) => nextHeight(town,at,x,z,roofs)!==null;
   function move(town,at,x,z,roofs) {
@@ -102,9 +102,9 @@
 
   // The street tile nearest the middle, facing the longest clear view.
   function entrance(town, roofs) {
-    if (town.openland) { // the first start, looking across the map
-      const [x, y] = town.players[0];
-      return { x: x + .5, z: y + .5, yaw: Math.atan2(town.width / 2 - x, town.height / 2 - y), height: G.groundHeight(town, x + .5, y + .5) };
+    if (town.openland || town.core) { // the first start, looking across the map, at the fort or at the town
+      const [x, y] = town.players[0], { x: to, y: down } = town.fort || { x: town.width / 2, y: town.height / 2 };
+      return { x: x + .5, z: y + .5, yaw: Math.atan2(to - x, down - y), height: G.groundHeight(town, x + .5, y + .5) };
     }
     if (town.wilderness) {
       const [x,y] = town.buildings[0].door, z=y+4.5;

@@ -15,7 +15,7 @@
 <nav>
   <label>Building <select id="kind"></select></label>
   <label>Style <select id="style"></select></label>
-  <label>Drawn as <select id="era"><option value="modern">Realistic</option><option value="comic">Comic</option><option value="toon">Toon</option><option value="cel">Cel</option></select></label>
+  <label>Era of the map <select id="era"></select></label>
   <label>Faces <select id="turn"><option value="0">South</option><option value="1">West</option><option value="2">North</option><option value="3">East</option></select></label>
   <label>Team <select id="team"><option value="">None</option></select></label>
   <label>Seed <input id="seed" type="number" min="0" value="0" title="0 is the standard building, any other number a variation"></label>
@@ -54,11 +54,13 @@
 <script src="alley.js"></script>
 <script src="wonky.js"></script>
 <script src="storm.js"></script>
+<script src="period.js"></script>
 <script src="view3d.js"></script>
 <script>
 const el = id => document.getElementById(id), title = s => s[0].toUpperCase() + s.slice(1);
 kind.append(new Option('All of them', ''), ...Object.keys(BUILDABLE).map(k => new Option(title(buildings.title(k)), k)));
-style.append(...STYLES.map(s => new Option(title(s), s))); style.value = 'modern';
+style.append(new Option('Like the era', ''), ...STYLES.map(s => new Option(title(s), s)), new Option('Side by side', 'all'));
+era.append(...Object.entries(ERAS).map(([k, e]) => new Option(e.label || title(k), k))); era.value = 'medieval';
 team.append(...PLAYER_COLOURS.map((_, i) => new Option(`Player ${i + 1}`, i))); team.value = '1';
 for (const [k, v] of new URLSearchParams(location.search)) { const e = document.querySelector(`nav [id="${CSS.escape(k)}"]`); if (e && (!e.options || [...e.options].some(o => o.value === v))) e.value = v; }
 
@@ -66,10 +68,10 @@ let town, shown = 0, framed;
 // An empty, level lot with the chosen building in the middle, or all of them in rows.
 async function show() {
   const id = ++shown;
-  town = generate({ setting: 'openland', size: 'small', era: era.value, seed: 1, trees: 'low' });
+  town = generate({ setting: 'openland', size: kind.value && style.value !== 'all' ? 'small' : 'large', era: era.value, seed: 1, trees: 'low' });
   town.tiles = town.tiles.map(r => r.map(() => T.GRASS));
   town.openland.heights = town.openland.heights.map(r => r.map(() => 0));
-  const how = { turn: +turn.value, team: team.value === '' ? null : +team.value, seed: +seed.value, style: style.value, stage: +state.value >= 0 ? +state.value : 1 };
+  const how = { turn: +turn.value, team: team.value === '' ? null : +team.value, seed: +seed.value, style: style.value === 'all' ? 'medieval' : style.value || undefined, stage: +state.value >= 0 ? +state.value : 1 };
   const place = (k, x, y) => {
     if (k === 'bridge') { // over a pond
       const [w, h] = how.turn % 2 ? [6, 5] : [5, 6], [i, j] = how.turn % 2 ? [1, 0] : [0, 1];
@@ -84,26 +86,31 @@ async function show() {
   const tall = buildings.high[kind.value] || 0;
   const size = k => k === 'bridge' ? how.turn % 2 ? [6, 5] : [5, 6] : k in LINES ? [5, 3] : buildSize(k, how.turn);
   let far = 1;
-  if (kind.value) {
+  if (kind.value && style.value === 'all') { // the same building in every set, in the order of the years
+    const sets = ['medieval', 'steam', 'victorian', 'salvaged', 'modern', 'future', 'old'], [w, h] = size(kind.value);
+    sets.forEach((s, n) => { how.style = s; place(kind.value, X - 2 * w - 3 + n % 4 * (w + 2) + (n > 3 ? w + 2 >> 1 : 0), Y - h - 1 + (n > 3 ? h + 2 : 0)); });
+    far = Math.max(w, h) * 3.2 + 4;
+  } else if (kind.value) {
     const [w, h] = size(kind.value);
     place(kind.value, X - (w >> 1), Y - (h >> 1)); far = Math.max(w, h, 4, tall * 2 + 1) * 1.5;
   } else {
-    const rows = how.turn % 2 ? [['barracks', 'tent', 'command', 'motorpool'], ['factory', 'refinery', 'lab', 'power'], ['keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags', 'road', 'bridge']] : [['barracks', 'tent', 'command', 'motorpool'], ['factory', 'refinery', 'lab'], ['power', 'keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags', 'road', 'bridge']];
-    let y = Y - 18;
+    const rows = [['barracks', 'tent', 'command', 'motorpool'], ['house', 'school', 'clinic', 'food'], ['factory', 'refinery', 'warehouse'], ['foundry', 'workshop', 'lab', 'power'], ['armory', 'keep', 'tower', 'turret', 'gate'], ['wall', 'fence', 'sandbags', 'road', 'bridge']];
+    let y = Y - 27;
     for (const row of rows) {
       let x = Math.round(X - row.reduce((n, k) => n + size(k)[0] + 2, -2) / 2);
       for (const k of row) { place(k, x, y); x += size(k)[0] + 2; }
       y += Math.max(...row.map(k => size(k)[1])) + 2;
     }
-    far = 41;
+    far = 44;
   }
   const [one] = town.placed || [];
   if (state.value === 'wreck') for (const b of [...town.placed]) destroy(town, b.x, b.y, 'blast');
-  info.textContent = one ? kind.value ? `${one.w} × ${one.h} squares` : '' : 'No room for it';
+  info.textContent = !one ? 'No room for it' : !kind.value ? '' : `${style.value === 'all' ? 'Medieval, steam, Victorian, salvaged; modern, future, old' : title(buildings.title(one.kind, one.style, era.value))}: ${one.w} × ${one.h} squares`;
   await show3d(view3d, town, true, light.value, quality.value, 'simple');
   if (id !== shown) return;
-  if (framed !== kind.value) { // the camera moves only when another building is chosen
-    framed = kind.value;
+  const view = kind.value + (style.value === 'all');
+  if (framed !== view) { // the camera moves only when another building is chosen
+    framed = view;
     world.camera.position.set(X + far * .35, far * .75, Y + far * .95); world.controls.target.set(X, kind.value ? Math.max(1, tall * .5) : 0, Y); world.controls.update();
   }
   window.ready = id;

@@ -21,7 +21,7 @@
       }
       put('glass', '#c8803a', mid, top * 0.55, 0.9, 0.9, 0.06, 0.16); // rose window
     } else if (b.civic === 'court') { // columned portico with a pediment
-      const [mat, col] = era === 'japan' ? ['paint', '#b03428'] : era === 'west' || era === 'medieval' ? ['timber', '#d8c0a0'] : ['stone', '#f0ebe0'];
+      const [mat, col] = /newyork$/.test(town.era) ? [wall, tint] : era === 'japan' ? ['paint', '#b03428'] : era === 'west' || era === 'medieval' ? ['timber', '#d8c0a0'] : ['stone', '#f0ebe0'];
       const span = Math.min(front.len - 0.6, 4.6), high = Math.max(1.6, Math.min(top, 3));
       put('stone', '#cfc8ba', mid, 0, span + 0.5, 0.12, 0.9, 0.45);
       for (let i = 0; i < 4; i++) {
@@ -57,25 +57,26 @@
   const made = new Map();
   let plane;
   function sign(THREE, group, front) {
-    const name = front.name;
+    const { wide = 1.2, paint } = front, long = Math.round(wide / 1.2 * 256), name = paint ? `${front.name} ${long} ${paint}` : front.name; // a shop board has its own width and colours
     if (!made.has(name)) {
-      const c = Object.assign(document.createElement('canvas'), { width: 256, height: 56 }), g = c.getContext('2d');
-      g.fillStyle = '#2c2018';
-      g.fillRect(0, 0, 256, 56);
+      const c = Object.assign(document.createElement('canvas'), { width: long, height: 56 }), g = c.getContext('2d');
+      g.fillStyle = paint?.[0] || '#2c2018';
+      g.fillRect(0, 0, long, 56);
       g.strokeStyle = '#d8b868';
-      g.lineWidth = 4;
-      g.strokeRect(4, 4, 248, 48);
-      g.fillStyle = '#f4ead2';
-      g.font = 'bold 30px system-ui';
+      g.lineWidth = paint ? 2 : 4;
+      g.strokeRect(4, 4, long - 8, 48);
+      g.fillStyle = paint?.[1] || '#f4ead2';
+      g.font = paint ? 'bold 34px Georgia, serif' : 'bold 30px system-ui';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(name, 128, 30, 232);
+      g.fillText(paint ? front.name.toUpperCase() : name, long / 2, 30, long - 24);
       const map = Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
       made.set(name, new THREE.MeshBasicMaterial({ map }));
     }
     const out = front.civic === 'court' ? 0.92 : 0.2; // clear of the portico
     const [x, z] = front.at(front.door, out), [ax, az] = front.at(front.door, out + 1);
     const mesh = new THREE.Mesh(plane ||= new THREE.PlaneGeometry(1.2, 0.26), made.get(name));
+    mesh.scale.x = wide / 1.2;
     mesh.position.set(x, front.y, z);
     mesh.rotation.y = Math.atan2(ax - x, az - z);
     mesh.userData.shared = true; // reused across rebuilds: don't dispose

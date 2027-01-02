@@ -124,6 +124,7 @@
       r.back(`${b.x} ${b.y}`);
       if (!k.part(b.x, b.y)) continue;
       k.warp = bendy && !b.ruined ? wonky.warpFor(town, b, town.buildings.indexOf(b), b.floors * FH) : null; // bend with the wall it hangs on
+      if (k.warp && TEMPLATES[town.era]?.period) k.warp = period.warp(town, b, town.buildings.indexOf(b), b.floors * FH, TEMPLATES[town.era].landmarks[b.name] || {});
       if (b.door[1] !== b.y && !north) continue;
       const out = north ? 1 : -1, door = b.door[0] + 0.5, wall = z - out * 0.08; // the drawn wall sits just inside the tile
       const clearOfDoor = (x, half) => Math.abs(x - door) > half + 0.55;

@@ -51,13 +51,16 @@ CHECK = '''async ([opts, view, how]) => {
     const sites = Array.from({ length: 60 }, () => { const kinds = Object.keys(BUILDABLE), kind = kinds[Math.floor(dice() * kinds.length)], turn = Math.floor(dice() * 4), [w, h] = buildSize(kind, turn); return { x: Math.floor(dice() * town.width), y: Math.floor(dice() * town.height), w: w + 2, h: h + 2, kind, turn }; });
     const wet = town.tiles.flatMap((r, y) => r.map((t, x) => [x, y, t])).filter(([, , t]) => t === T.WATER || t === T.FORD), crossings = wet.length ? Array.from({ length: 6 }, () => { const [x, y] = wet[Math.floor(dice() * wet.length)]; return { x, y, w: 1, h: 1, kind: 'bridge', turn: Math.floor(dice() * 4) }; }) : [];
     const hit = squares.map(([x, y]) => [...town.buildings, ...(town.placed || [])].find(b => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) || { x, y, w: 1, h: 1 }).concat(sites, crossings.map(({ x, y, turn }) => turn % 2 ? { x: x - SPAN, y, w: 2 * SPAN, h: 1 } : { x, y: y - SPAN, w: 1, h: 2 * SPAN }));
+    const grown = (town.placed || []).filter((b, n) => !b.ruined && n % 3 === round); // these get another style
+    hit.push(...grown);
     const was = seen(hit), stood = cars();
     squares.splice(0, 9, ...squares.flatMap(([x, y]) => destroy(town, x, y, how)));
     hits += squares.length;
     for (const { x, y, kind, turn } of [...sites, ...crossings]) { // and new buildings, some of them where one just came down
-      const added = build(town, x, y, kind, { turn, team: put % 8, seed: put % 3, stage: put % 4 ? 1 : .5, to: kind in LINES ? [x + 2, y + 2] : undefined });
+      const added = build(town, x, y, kind, { turn, team: put % 8, seed: put % 3, stage: put % 4 ? 1 : .5, style: put % 2 ? STYLES[(put >> 1) % STYLES.length] : undefined, to: kind in LINES ? [x + 2, y + 2] : undefined });
       if (added.length) { put++; squares.push(...added); if (kind === 'gate' && put % 2) update(town, x, y, { open: true }); }
     }
+    grown.forEach((b, n) => squares.push(...update(town, b.x, b.y, { style: STYLES[(n + round) % STYLES.length] })));
     const before = new Set(world.group.children); let t = performance.now();
     await world.redraw(squares, true); fast += performance.now() - t; parts += world.group.children.filter(o => !before.has(o)).length;
     const flashes = world.scene.children.filter(o => o.isGroup && o !== world.group).at(-1)?.children.filter(o => o.userData.wide) || [];
@@ -80,15 +83,15 @@ CHECK = '''async ([opts, view, how]) => {
   return { bad, hits, put, fast: fast / 3, slow: slow / 3 };
 }'''
 
-SETTINGS = ['town', 'rural', 'downtown', 'city', 'street', 'alley', 'harbor', 'industrial', 'camp', 'base', 'battlefield', 'forest', 'jungle', 'openland']
+SETTINGS = ['town', 'rural', 'downtown', 'city', 'street', 'alley', 'harbor', 'industrial', 'camp', 'base', 'battlefield', 'forest', 'jungle', 'openland', 'siege', 'fortress']
 
 
 def cases(first=1, last=8):
-    eras = ['medieval', 'japan', 'west', 'victorian', 'fifties', 'mainstreet', 'comic', 'nineties', 'modern', 'future', 'castle']
+    eras = ['medieval', 'japan', 'west', 'victorian', 'fifties', 'mainstreet', 'comic', 'nineties', 'modern', 'future', 'castle', 'renaissance', 'country', 'american', 'colonial', 'newyork']
     for n, (setting, seed) in enumerate(itertools.product(SETTINGS, range(first, last + 1))):
         era = eras[(n * 5 + seed) % len(eras)]
         yield ({'setting': setting, 'seed': seed, 'era': era, 'size': ['small', 'standard', 'large'][seed % 3], 'water': ['none', 'river', 'canals'][n % 3],
-                'condition': 'wartorn' if seed % 4 == 0 else 'intact', 'civic': ['police', 'fire', 'church'], 'stations': 'kerb', 'warehouses': seed % 2 == 0, 'type': ['village', 'crossroads', 'walled'][n % 3]},
+                'condition': 'wartorn' if seed % 4 == 0 else 'intact', 'civic': ['police', 'fire', 'church'], 'stations': 'kerb', 'warehouses': seed % 2 == 0, 'outskirts': {1: 'narrow', 5: 'medium'}.get(seed, 'none'), 'type': ['village', 'crossroads', 'walled'][n % 3]},
                [seed % 5 != 2, seed % 3 == 1], 'bulldoze' if n % 3 == 1 else 'blast')
 
 

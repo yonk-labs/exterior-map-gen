@@ -38,11 +38,31 @@ Three things to remember:
 
 ## What you can build
 
-All 17 kinds come in three styles: `old`, `modern` and `future`. The style follows the era of the map unless you choose one.
+There are 25 kinds. **They look like the town they stand in**: the same call gives a thatched barn on a Renaissance map, a log one in an American village and a brick warehouse in Old New York. Walls, roofs, windows, doors and name signs are those of the town's own houses, in all eras and their comic versions.
+
+![All the buildings on maps of six eras: medieval, Renaissance, feudal Japan, American village, Old New York and modern](images/book-sets.jpg)
+
+A `style` chooses the trade: a forge, a steam engine or a blast furnace. It is a whole set of buildings that belong together, so a player, a faction or an age can have its own:
+
+| `style` | Looks like |
+|---|---|
+| `medieval` | Forges, barns, windmills, weapon racks, stone towers |
+| `steam` | Copper boilers, water wheels, scaffolds and patched roofs. Between medieval and Victorian |
+| `victorian` | Brick chimneys, arched gates, cranes, glass roofs |
+| `salvaged` | Old shops and sheds patched with planks, rusty tin and sandbags |
+| `modern` | Roller doors, tanks, silos, dishes, blast furnaces |
+| `future` | White plates with bands of light |
+| `old` | For any time before 1900: `victorian` in a Victorian town or Old New York, `medieval` in the others |
+
+Without a `style` a map gets `old`, `modern` or `future`, by its era. The other four are there when you ask for them: `build(town, x, y, 'foundry', { style: 'victorian' })`.
+
+A style from the same time as the map keeps the map's walls and roofs, so a steam mill in a Renaissance village has a thatched roof. One from another time brings its own: a modern steel mill is sheet metal anywhere. Tents, defenses and castles always follow the style. `seed` picks other walls, roofs and colors from those of the era, and a flag flies only over a building with a `team`.
+
+The size and the door of a kind are the same in every style, so a building can [change its style where it stands](#upgrades). Some have another name in each: `buildings.title(kind, style, era)` gives it, and a `foundry` is a blacksmith, an iron mill, an iron foundry or a steel mill.
 
 ### Base
 
-![Barracks, tent, command post and motor pool in the old, modern and future style](images/book-base.jpg)
+![Barracks, tent, command post and motor pool on medieval, Victorian, modern and future maps](images/book-base.jpg)
 
 | Kind | Squares | Good to know |
 |---|---|---|
@@ -53,7 +73,7 @@ All 17 kinds come in three styles: `old`, `modern` and `future`. The style follo
 
 ### Industry
 
-![Factory, refinery, science lab and power plant in the old, modern and future style](images/book-industry.jpg)
+![Factory, refinery, science lab and power plant on medieval, Victorian, modern and future maps](images/book-industry.jpg)
 
 | Kind | Squares | Good to know |
 |---|---|---|
@@ -61,6 +81,23 @@ All 17 kinds come in three styles: `old`, `modern` and `future`. The style follo
 | `refinery` | 9 x 7 | Units can walk between the tanks |
 | `lab` | 6 x 6 | |
 | `power` | 7 x 6 | |
+| `foundry` | 7 x 6 | Blacksmith, iron mill, iron foundry or steel mill |
+| `workshop` | 7 x 6 | Carpenter, sawmill or machine shop, with an open shed beside it |
+| `warehouse` | 8 x 6 | |
+
+A foundry is in the picture under [Upgrades](#upgrades).
+
+### Town
+
+![House, school, clinic, food store, warehouse and armory on maps of the Renaissance, an American village, Old New York and the 1950s](images/book-town.jpg)
+
+| Kind | Squares | Good to know |
+|---|---|---|
+| `house` | 4 x 4 | The smallest solid building with a door |
+| `school` | 7 x 6 | |
+| `clinic` | 6 x 5 | A green cross, because the red one is protected by law |
+| `food` | 7 x 6 | Windmill and bakery, flour mill, or silos and a greenhouse |
+| `armory` | 7 x 6 | |
 
 ### Defenses
 
@@ -259,6 +296,23 @@ async function hit(x, y, damage) {
 
 - `'blast'` leaves a wreck that units can walk over. The building stays in `town.placed` with `ruined: true`.
 - `'bulldoze'` takes the building or its wreck away, also from `town.placed`, and brings the old ground back. Do that before building there again.
+
+### Upgrades
+
+![One foundry on a medieval map in four styles: blacksmith, iron mill, iron foundry, steel mill](images/book-upgrade.jpg)
+
+A building can move on to the next age without being torn down:
+
+```js
+await world.redraw(order('update', x, y, { style: 'steam' }));       // the blacksmith is an iron mill now
+await world.redraw(order('update', x, y, { style: 'victorian' }));   // and now an iron foundry
+await world.redraw(order('update', x, y, { kind: 'workshop' }));     // or something else
+```
+
+- **A new style always works**, for every kind. Team, seed and the squares it blocks stay the same.
+- **Another kind needs the same size.** These can turn into each other: `foundry`, `workshop`, `armory`, `school`, `food` and `power`; `factory` and `warehouse`; `command` and `clinic`. Its door may be in another place. If something stands in front of that, or the sizes differ, the list is empty and nothing changes.
+- Both can go in one call: `{ kind: 'factory', style: 'modern' }`. To show the work, set `stage: 0` in the same call and raise it again as for a new building.
+- Which step comes next, and what it costs, is up to your game. The page uses medieval, steam, Victorian, modern, future: set **Click** to **Upgrades a building**.
 
 ### Capture
 

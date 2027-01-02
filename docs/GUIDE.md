@@ -24,18 +24,19 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Forest, Jungle, Open land, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Forest, Jungle, Open land, Star fort (whole map), Star fort under siege, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Warehouses open | Off (default), On | Industrial complex only. Opens bays in production halls and larger warehouses |
 | Hills | Plateaus (default), Rolling, Hilly | Open land only. The shape of the ground |
 | Terrain | Woodland, Desert, Jungle, and Alien on open land | Surroundings for camps, bases, battlefields, harbors, industrial complexes and open land |
-| Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges |
+| Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges. A star fort has None or Moat |
 | Trenches | Dry, South flooded, Both flooded | Choose shallow water in the battlefield trenches independently of rivers and lakes |
 | Tree density | Low, Medium, High | Changes how thickly trees grow in Forest, Jungle and Open land |
-| Size | Small (50%), Standard, Large (150%), Huge (200%), and on open land Giant (144 x 104) and Vast (204 x 147) | Map area. Standard is 72 x 52 tiles |
+| Size | Small (50%), Standard, Large (150%), Huge (200%), Massive (300%), and on open land Giant (144 x 104) and Vast (204 x 147) | Map area. Standard is 72 x 52 tiles |
+| Open country | None, Narrow, Medium, Wide | 16, 30 or 48 squares of fields and open ground on every side of a village, town, city, harbor, industrial complex, camp or base. See [Open country round a town](#open-country-round-a-town) |
 | Players | Off, 1 to 16 | Numbered start points, on the maps and in 3D |
-| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1990s, Modern, Comic (1970s city), Comic (medieval), Comic (feudal Japan), Comic (future), Toon (modern city), Cel (1980s city), Future | Buildings, names, vehicles, fields and ground |
+| Era | Medieval, Renaissance village (1600), Country village (1800s), American village (1800s), Colonial port (1700s), Old New York (1900), Castle, Feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1990s, Modern, Comic (1970s city), Comic (medieval), Comic (Renaissance village), Comic (country village), Comic (American village), Comic (colonial port), Comic (Old New York), Comic (feudal Japan), Comic (future), Toon (modern city), Cel (1980s city), Future | Buildings, names, vehicles, fields and ground |
 | Population | Low, Medium, High | How many buildings; High adds a floor |
-| Layout | Standard, Crossroads, Walled | Road shape, or a town wall with gates. Castle towns are always walled |
+| Layout | Standard, Crossroads, Walled | Road shape, or a town wall with gates, built the way of the era. Castle towns are always walled |
 | Seed | any number | Which town you get |
 | Neighborhoods | on, off | Houses in fenced yards: side streets in rural and town maps, outer blocks downtown and in the city |
 | Civic | Auto, or Church, Courthouse, Police, Fire | See below |
@@ -43,7 +44,7 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 | Vehicles | All, Half, 10% | How many vehicles, carts and barrels. Station vehicles always stay. Streets, war damage and player starts stay the same |
 | Grid | Off, Squares, Hexes | Numbered cells |
 | View | Map, Tactical, 3D | |
-| Click | Off, Blows up, Bulldozes | See [Blowing things up](#blowing-things-up) |
+| Click | Off, Blows up, Bulldozes, Upgrades a building, and everything you can build | See [Blowing things up](#blowing-things-up) |
 | Overlay | Off, Noir | Changes the rendering of any era without changing the map |
 | Light (3D) | Day, Sunset, Night, Thunderstorm | Thunderstorm includes an optional lightning effect |
 | Quality (3D) | Auto, High, Medium, Low | See below |
@@ -87,7 +88,7 @@ Choose **Harbor / Dockyard** to generate a working waterfront. **Size** sets the
 
 For a container maze, try [Modern at High population](http://localhost:8077/?setting=harbor&era=modern&density=high). The yellow lanes lead from the waterfront road to the piers. Follow them for a direct route or cut through the stacked cargo. Single loads stop movement. Double stacks also block tactical sight lines. Earlier harbors use timber cranes, crates and barrels.
 
-**Walk** starts by the first numbered pier. Explore the docks on foot, including the lighthouse platform. The ships are scenery on the water. Team A and team B start at opposite ends of the waterfront road. **Crossroads** widens the road inland and **Walled** encloses the landward side.
+**Walk** starts by the first numbered pier. Explore the docks on foot, including the lighthouse platform. The ships are scenery on the water, except in the [Colonial port](#things-you-will-see): there a gangway leads on board. Team A and team B start at opposite ends of the waterfront road. **Crossroads** widens the road inland and **Walled** encloses the landward side.
 
 ## Industrial complex
 
@@ -137,6 +138,37 @@ A blank natural map for a strategy, survival or city-building game: no buildings
 
 **In your own game** you can build on this land and blow things up. `canBuild` says whether a building fits on a spot, and `destroy` removes one tree, one rock or a whole building. `destroy` works on towns and the other maps as well. To try it here, see [Blowing things up](#blowing-things-up). See [Destroying things](MAP-FORMAT.md#destroying-things) for the calls and [Blocks](DEVELOPERS.md#blocks-redrawing-only-what-was-hit) for how the 3D view keeps up.
 
+## Open country round a town
+
+![A walled town with open country round it](images/outskirts.jpg)
+
+For a squad or an army that marches on a village, town or city, a harbor, an industrial complex, or a military camp or base. Try [a walled town](http://localhost:8077/?era=medieval&setting=town&type=walled&outskirts=medium&seed=5&view=3d&walk=1) or [a military base](http://localhost:8077/?era=modern&setting=base&outskirts=medium&seed=3&view=3d&walk=1).
+
+- **Open country** sets how much there is on each side: Narrow is 16 squares, Medium 30 and Wide 48. The town in the middle is the same one as without.
+- The ground is flat, with fields, copses, and boulders, hay and fallen trunks as low cover. Roads and rivers run through it to the edge of the map. War-torn adds craters.
+- Walk starts where the attackers do, on the road at the west edge, looking at the town. The defenders are in the middle of the town, where the attackers cannot see them yet.
+- With **Players**, odd numbers start out in the country and even numbers in the town.
+- A camp or a base is attacked from the south, where its gate is. With Water set to Coast its sea is in the north.
+- **Terrain** counts for the country too: a desert has rocks and cactus instead of fields, and a jungle has many more trees.
+- Population also sets how many fields there are.
+
+## Star forts
+
+![A brick star fort with a dry ditch](images/star-fort.jpg)
+
+A fort of the gunpowder age: low thick walls with pointed bastions, so that the guns cover every foot of the wall. There are two settings, in all eras, sizes and terrains:
+
+- [Star fort under siege](http://localhost:8077/?era=renaissance&setting=siege&view=3d): the fort takes at most a third of the map, at one end. The attackers start on the road, far out in the open.
+- [Star fort (whole map)](http://localhost:8077/?era=colonial&setting=fortress&view=3d): the fort fills the map. The ditch is dry unless Water is set to Moat.
+
+The walls are brick, stone, adobe, concrete or metal, depending on the era. The yard is paved and packed with buildings. Density sets how many there are.
+
+**Defending.** The steps inside lead up to the wall walk. From there one looks over the parapet at the field, but not at the foot of the wall right below. The guns behind the parapet are low cover. The ports lower down in the wall are only for show: nobody can stand behind them.
+
+**Attacking.** There are two ways in. The gate is one, if it is open or blown up. The other is a breach: set **Click** to Blows up and click a wall. It falls into a slope of rubble that one can climb, and in a moat it also fills a ford. War-torn forts have one to three breaches already.
+
+A walled town (Layout: Walled) is something else: a town with a wall round it.
+
 ## Blowing things up
 
 Set **Click** to **Blows up** or **Bulldozes**, then click a building, a tree, a car or the ground. It works in Map, Tactical and 3D, also while you walk, and on every map except the indoor factory. [Try it on a battlefield](http://localhost:8077/?setting=battlefield&view=3d&hit=blast).
@@ -158,10 +190,11 @@ Set **Click** to one of the **Builds** entries and click the ground. It works in
 | Group | What you can build |
 |---|---|
 | Base | Barracks, tent, command post, motor pool |
-| Industry | Factory, refinery, science lab, power plant |
+| Industry | Factory, foundry, workshop, warehouse, refinery, science lab, power plant |
+| Town | House, school, clinic, food store, armory |
 | Defenses | Turret, wall, gate, fence, sandbags |
 | Ways | Road, bridge |
-| Castle | Castle keep, cannon tower. With **Style** on **Old**, walls and gates are of the same stone |
+| Castle | Castle keep, cannon tower. With **Style** on **Old** or **Medieval**, walls and gates are of the same stone |
 
 ![A stone castle: a keep with round corner towers, walls, a gate and four cannon towers](images/castle.jpg)
 
@@ -169,11 +202,12 @@ Set **Click** to one of the **Builds** entries and click the ground. It works in
 - If it does not fit under the pointer it goes to the nearest spot within three squares. It needs level, empty ground and a way to its door.
 - **Walls, fences and sandbags:** click where the line starts, then Shift-click where it ends. They join up by themselves. With **gate** chosen, click a gate to open or close it.
 - **Roads and bridges:** draw a road the same way. For a bridge, click on the water: it goes across by itself if both banks are open and at most 12 squares apart. **R** turns it. If it is blown up, click there again to build a new one.
-- The look follows the **Era**. **Style** sets it yourself: **Old** is brick, timber and stone, so you can put a castle on a modern or an alien map.
-- On open land, set **Start areas** to **Large** for more level room around each start. About seven of twelve buildings then fit near a start, and about five without it. There are 2 starts on Small, up to 4 on Standard and up to 8 on the larger sizes.
+- Buildings look like the houses of the map's **Era**, with their name over the door. **Style** sets the trade yourself, from a forge to a blast furnace: **Medieval**, **Steam**, **Victorian**, **Salvaged**, **Modern**, **Futuristic** or **Old**. [See them all](BUILDING-BOOK.md#what-you-can-build).
+- **Upgrades:** set **Click** to **Upgrades a building** and click one that you built. A blacksmith becomes an iron mill, then an iron foundry, a steel mill and a smelter. With a **Style** chosen it goes straight to that one.
+- On open land, set **Start areas** to **Large** for more level room around each start. Of one building of each of the twenty kinds, about nine then fit near a start, and about five without it. There are 2 starts on Small, up to 4 on Standard and up to 8 on the larger sizes.
 - To remove one, set **Click** to **Bulldozes**. **Blows up** leaves a wreck.
 
-The [building preview](http://localhost:8077/buildings.html) shows one building at a time in every style, color, direction and stage.
+The [building preview](http://localhost:8077/buildings.html) shows a building in every era, style, color, direction and stage. Set **Style** to **Side by side** to compare them, or **Building** to **All of them** for a whole set.
 
 **In your own game** the calls are `canBuild`, `build` and `update`. The [building book](BUILDING-BOOK.md) has a picture of every building and code to copy.
 
@@ -232,7 +266,7 @@ Walls, doors, trees and town walls block sight. Fences, water, parked vehicles a
 | Medium | Lighter vehicle models, flat textures (no bumps or shine), softer shadows, slightly softer picture |
 | Low | All of Medium's, plus no shadows, no grass plants (unless you choose them), no window sills or shutters, simpler trees |
 
-**Auto** is Low on touch devices and High elsewhere. On a Huge modern big city, High draws about 605,000 triangles.
+**Auto** is Low on touch devices and High elsewhere. On a Huge modern big city, High draws about 605,000 triangles. The heaviest map, a Massive (300%) Old New York city, has about 913,000 on High and 468,000 on Low. Wide open country round that city brings it to about 2.4 million, so use Low or Medium for it on slower machines.
 Setting **Vehicles** to 10% cuts more on top of any level.
 
 **Grass & flowers** can be chosen on its own. **Lush** has curved grass clumps and flowers with PBR textures, thinning out with distance.
@@ -284,13 +318,38 @@ Try [Town with seed 1957](http://localhost:8077/?era=mainstreet&setting=town&see
 
 ![Rita's Diner and a convertible in the Main Street era](images/mainstreet.jpg)
 
+**Renaissance village.** A small village around 1600. Try [Rural with seed 7](http://localhost:8077/?era=renaissance&setting=rural&seed=7&view=3d). Low cottages of 4 to 5 squares stand back from one winding mud lane, with steep thatch over oak frames, limewash or fieldstone. Each village has an alehouse, a smithy with an open forge, a tithe barn, a tiled manor house, a green with a well, and a slate church, usually in a walled churchyard. Rural and Town have the lane. The other settings use the same houses on their own streets.
+
+![Thatched cottages around a muddy green, with the church and the manor house](images/renaissance.jpg)
+
+**Country village.** The same kind of village between 1800 and 1900. Try [Rural with seed 21](http://localhost:8077/?era=country&setting=rural&size=small&seed=21&view=3d). Houses are 5 to 6 squares wide with one or two floors: flaking cream plaster over fieldstone, dressed corner stones, slate, orange tile or thatch, dormers and broad chimneys with clay pots. Look for tin-roofed sheds, paling fences, stone garden walls, a well with a windlass and a church with a tower. Its landmarks are an inn, a smithy, a hay barn and a bakery.
+
+![Slate, tile and thatch around the green, with the church tower behind](images/country.jpg)
+
+**American village.** A settlement in the woods between 1800 and 1900. Try [Rural with seed 21](http://localhost:8077/?era=american&setting=rural&size=small&seed=21&view=3d). Houses are 5 to 8 squares wide with one or two floors: log cabins and weathered clapboard, roofs of split shingles or patched tin, and plank porches along the whole front. The shops stand with the gable to the lane, behind a false front with the name on it. Look for split-rail fences, a hand pump with a trough on the green, pines and covered wagons. Its landmarks are a general store, a blacksmith, a feed store, a post office and a wooden church with a belfry. For the dry, treeless kind of town, use American West.
+
+![False fronts, shingles and patched tin around the lane, with the belfry of the church behind](images/american.jpg)
+
+**Colonial port.** New York between 1700 and 1800. Try [Town on the coast with seed 3](http://localhost:8077/?era=colonial&setting=town&water=coast&seed=3&view=3d). Houses are 4 to 6 squares wide with two or three floors, side by side along a cobbled lane with muddy edges. Most turn a gable to the street. Timber frames and clapboard have upper floors that stand out over it, and brick houses have dormers and green shutters. Look for awnings, board walks, barrels and a white church with a tall spire. Its landmarks are a tavern, a cooper, a dry goods shop and a ship chandler. On the **Coast** a lane runs out to a wharf with a ship, and [**Harbor**](http://localhost:8077/?era=colonial&setting=harbor&seed=5&view=3d&walk=1) has a whole quay of two-masted brigs and smaller sloops. In **Walk**, go up a gangway to board one: the steps at the stern of a brig lead to the wheel.
+
+| ![Gables and a white church round the green, with a sloop at the wharf](images/colonial.jpg) | ![A brig at its pier, with the gangway down](images/colonial-ship.jpg) |
+|---|---|
+
+**Old New York.** New York around 1900. Try [Big city with seed 3](http://localhost:8077/?era=newyork&setting=city&seed=3&view=3d), or [walk down a street](http://localhost:8077/?era=newyork&setting=street&seed=4&view=3d&walk=1). Tenements 4 to 6 squares wide and 7 to 9 deep stand wall to wall, with four to six floors and flat roofs. Look for fire escapes with washing on the rails, heavy cornices, shopfronts with a name board and a striped awning, water tanks, gas lamps and horse wagons. Its landmarks are a saloon, a delicatessen, a tailor, a dry goods shop and a pharmacy. The names over the other shops are only drawn: on the map those buildings are houses. Industrial and military maps, and the harbor, use the Victorian buildings.
+
+![Tenements with fire escapes and shopfronts around a cobbled square](images/newyork.jpg)
+
 **Comic.** A 1970s city in hand-inked style: drawn brick, pavement and roof tiles on the map and in 3D, ink outlines, halftone shadows, water towers, brand-free ads and older cars. Comic (medieval), Comic (feudal Japan) and Comic (future) are the Medieval, Feudal Japan and Future towns drawn the same way. Grass & flowers is Off in comic eras unless you pick one.
+
+The Renaissance, Country and American villages, the Colonial port and Old New York have a comic version too. The maps are the same, ships and town walls included, and each wall and roof keeps its own colour in the drawn tiles. Try [Old New York](http://localhost:8077/?era=comicnewyork&setting=street&seed=4&view=3d&walk=1) or [the port](http://localhost:8077/?era=comiccolonial&setting=harbor&seed=5&view=3d&walk=1).
+
+![Comic versions of a street in Old New York and of a brig in the colonial port](images/comic-period.jpg)
 
 **Toon and Cel.** **Toon** is the Modern town in a bright stylized cartoon look: chunky hand-painted tiles, thin outlines, painted clouds. **Cel** is a 1980s Saturday-morning cartoon city: flat colour, thick ink lines, film grain and clouds, laid out like the Comic city with its brownstones and older cars. Grass & flowers is off by default in every drawn style.
 
 **Exaggerated buildings.** Tick this in 3D (or add `?wonky=1`) for cartoon architecture: pot bellies, top-heavy or pinched walls, leans, twists and tall crooked roofs. It suits **Toon** best and works in every era. Walls stay straight up to head height, so doors, walking and the exported map do not change. Advertising wraps are left off, and ruins are not bent.
 
-**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and Huge (200%) sizes. The generator skips sports that won't fit and skips Street, Alley, Harbor, Industrial complex, Indoor factory and both military settings. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
+**Sports parks.** Modern and 1990s maps can fit a basketball court and a baseball diamond on open ground at Large (150%) and larger sizes. The generator skips sports that won't fit and skips Street, Alley, Harbor, Industrial complex, Indoor factory and both military settings. Try [Large 1990s Town, seed 7](http://localhost:8077/?era=nineties&setting=town&size=large&seed=7&view=3d). Look for the court in the northwest and the diamond in the southeast.
 
 | Basketball court | Baseball diamond |
 |---|---|
@@ -318,21 +377,22 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 
 | Parameter | Values |
 |---|---|
-| `era` | `medieval castle japan west victorian fifties mainstreet nineties comic comicmedieval comicjapan comicfuture toon cel modern future` |
-| `setting` | `rural town downtown city street alley camp base battlefield forest jungle openland harbor industrial factory` |
+| `era` | `medieval renaissance country american colonial newyork castle japan west victorian fifties mainstreet nineties comic comicmedieval comicrenaissance comiccountry comicamerican comiccolonial comicnewyork comicjapan comicfuture toon cel modern future` |
+| `setting` | `rural town downtown city street alley camp base battlefield forest jungle openland fortress siege harbor industrial factory` |
 | `terrain` | `woodland desert jungle` (military, harbor and industrial settings, and open land, which also has `alien`) |
 | `hills` | `plateaus rolling hilly` (open land only) |
-| `water` | `none river canals lake coast` |
+| `water` | `none river canals lake coast`, and `none moat` for a star fort |
 | `flooding` | `dry mixed wet` (battlefield only) |
-| `size` | `small standard large huge`, and `giant vast` on open land |
+| `size` | `small standard large huge massive`, and `giant vast` on open land |
+| `outskirts` | `none narrow medium wide`, for `rural town downtown city harbor industrial camp base` |
 | `density` | `low medium high` |
 | `type` | `village crossroads walled` |
 | `condition` | `intact wartorn` |
 | `seed` | a number |
 | `view` | `map tactical 3d` |
 | `bases` | `normal large`: room around each start (open land only) |
-| `hit` | What a click does: `blast bulldoze`, or build one of `barracks tent command motorpool factory refinery lab power turret tower keep gate wall fence sandbags road bridge` |
-| `look` | `old modern future`: the style of what you build. Follows the era if left out |
+| `hit` | What a click does: `blast bulldoze upgrade`, or build one of `barracks tent command motorpool factory refinery lab power warehouse foundry workshop armory house school clinic food turret tower keep gate wall fence sandbags road bridge` |
+| `look` | `medieval steam victorian salvaged modern future old`: the style of what you build. Follows the era if left out |
 | `team` | `0` to `15`: the team you build for |
 | `overlay` | `off noir` |
 | `palette` | `classic steel neon pulp custom` |

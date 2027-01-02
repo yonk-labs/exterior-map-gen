@@ -52,8 +52,10 @@ const military = (() => {
       box('#22312be8',x-width/2,y-.59,width,1.18);
       g.fillStyle = cream; g.fillText(text,x,y,width-.36);
     };
+    const c = town.core;
     town.tiles.forEach((row,y) => row.forEach((t,x) => {
       if (town.setting === 'camp' && t === T.ROAD) box(terrain?.road || '#a98d66',x,y,1,1);
+      if (c && (x < c.x || y < c.y || x >= c.x+c.w || y >= c.y+c.h)) return; // the fences and rocks of the country round it
       if (t === T.FENCE) {
         box('#61734f',x,y,1,1);
         const side = row[x-1] !== T.FENCE && row[x+1] !== T.FENCE;
