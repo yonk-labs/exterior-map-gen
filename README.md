@@ -21,7 +21,7 @@ node tools/test_fast.js                           # all tests, in a few minutes
 - `public/battlefield.js` draws open battlefields with trench jumps, waterways, observation towers, sandbags and enterable pillboxes
 - `public/wilderness.js` draws forests and jungles with open huts, caves and rocky outcrops
 - `public/openland.js` draws open land: forest, jungle, desert or alien ground with hills, cliffs and water, and nothing built on it
-- `public/fort.js` draws star forts, castles, Japanese castles and frontier forts: walls, towers, guns, the gatehouse and breaches
+- `public/fort.js` draws star forts, castles, Japanese castles, gun forts and frontier forts: walls, towers, guns, the gatehouse and breaches
 - `public/buildings.js` draws the buildings a game places with `build()`: barracks, factories, foundries, schools, houses, turrets, castles, walls and more, in seven styles from medieval to future, with the walls and roofs of the map's era. `public/buildings.html` previews them
 - `public/military.js`: military camp and base scenery, vehicles and map markers
 - `public/alley.js`: what fills an alley: cover, rubbish, fire escapes, washing lines

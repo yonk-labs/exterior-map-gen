@@ -156,7 +156,7 @@ For a squad or an army that marches on a village, town or city, a harbor, an ind
 
 There are two settings, in all eras, sizes and terrains. In **Fort or castle under siege** it takes at most a third of the map, at one end, and the attackers start on the road, far out in the open. In **Fort or castle (whole map)** it fills the map.
 
-**Fort** picks the kind. By era gives the Medieval and Castle eras a castle, the American village, American West and Colonial port a frontier fort of logs, Feudal Japan a Japanese castle, and all others a star fort. Any era can have any of the four. **Gate open** opens and shuts the gate. The ditch is dry unless Water is set to Moat. A frontier fort has no ditch without it.
+**Fort** picks the kind. By era gives the Medieval and Castle eras a castle, the American village, American West and Colonial port a frontier fort of logs, Feudal Japan a Japanese castle, the Renaissance a star fort, and all others a gun fort. Any era can have any of the five. **Gate open** opens and shuts the gate. The ditch is dry unless Water is set to Moat. A frontier fort has no ditch without it.
 
 ### Castles
 
@@ -203,6 +203,29 @@ High walls of fitted stone that lean back in a curve, a low white wall under til
 - [Japanese castle (whole map), with a moat](http://localhost:8077/?era=japan&setting=fortress&fort=shiro&water=moat&size=large&view=3d)
 
 One walks all the way round the walls, through the turrets and the long room over the gate, and fires through the barred windows. Large castles have a second ring of walls inside the first.
+
+### Gun forts
+
+![A brick gun fort with two rows of gun rooms](images/fort-gun.jpg)
+
+The coast forts of the 1800s, and what came after them. A thick wall with a broad walk on top goes round a parade ground with a flag. Guns stand on the wall, and there are lookouts at the corners. The era sets how it is built:
+
+| Eras | Fort |
+|---|---|
+| Country, Victorian, Old New York, and all earlier ones | Two rows of vaulted gun rooms in brick or stone, iron cannons, sentry boxes, an arched gate |
+| 1950s, Main Street, 1990s, 1970s comic, Modern, Toon, Cel | Concrete with firing slits under hoods, shielded guns, watchtowers, steel doors |
+| Future | White plates with bands of light, energy guns, sensor masts, a gate of energy |
+
+- [Brick gun fort under siege](http://localhost:8077/?era=victorian&setting=siege&fort=gunfort&view=3d)
+- [Concrete stronghold](http://localhost:8077/?era=modern&setting=siege&fort=gunfort&view=3d)
+- [Plated fort](http://localhost:8077/?era=future&setting=siege&fort=gunfort&seed=5&view=3d)
+- [Gun fort (whole map), with a moat](http://localhost:8077/?era=newyork&setting=fortress&fort=gunfort&water=moat&size=large&view=3d)
+
+![A concrete stronghold with watchtowers](images/fort-concrete.jpg)
+
+Stairs lead up to the walk, which goes all the way round and over the gate. The gun rooms inside the wall are only for show: nobody can go in. A blast brings down the wall from front to back and leaves a heap that one can climb.
+
+![A plated fort of the future](images/fort-plated.jpg)
 
 ### Star forts
 
@@ -434,7 +457,7 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `terrain` | `woodland desert jungle` (military, harbor and industrial settings, and open land, which also has `alien`) |
 | `hills` | `plateaus rolling hilly` (open land only) |
 | `water` | `none river canals lake coast`, and `none moat` for a fort or castle |
-| `fort` | `star castle stockade shiro auto`, for `fortress siege`. `auto` goes by the era. A link without it has a star fort |
+| `fort` | `star castle stockade shiro gunfort auto`, for `fortress siege`. `auto` goes by the era. A link without it has a star fort |
 | `flooding` | `dry mixed wet` (battlefield only) |
 | `size` | `small standard large huge massive`, and `giant vast` on open land |
 | `outskirts` | `none narrow medium wide`, for `rural town downtown city harbor industrial camp base fortress` |

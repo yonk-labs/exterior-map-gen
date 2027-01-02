@@ -4,6 +4,16 @@ Newest first. **Same seed** says whether a map you already use looks different a
 
 ## 2 January 2027
 
+### Gun forts
+
+The two fort settings have a fifth kind, `fort: 'gunfort'`. On the page, set **Fort** to it, or leave it on By era with any era from the Country village on.
+
+- Brick or stone with two rows of gun rooms until 1900, a concrete stronghold with watchtowers and shielded guns from the 1950s on, and white plates with a gate of energy in the Future era. Three ground plans.
+- One walks all the way round on the wall and over the gate. Gate, bridge and breaches work as in a castle, and so does **Open country**.
+- New in the data: `posts` in `town.fort`, and `poly`, `yard` and `thick` in its ring.
+
+**Same seed:** every map without the option is the same. `fort: 'auto'`, which the page writes in its links, had a star fort in `country`, `newyork`, `victorian`, `fifties`, `mainstreet`, `nineties`, `modern`, `future`, `comic`, `toon`, `cel`, `comiccountry`, `comicnewyork` and `comicfuture`, and now has a gun fort. Write `fort: 'star'` to keep the old map.
+
 ### Open land round a fort or castle
 
 `outskirts`, **Open country** on the page, now works for `setting: 'fortress'` too, for all four kinds of fort. The same seed keeps the same fort, square for square, and gets 16, 30 or 48 squares of land on every side: hills, woods, rocks, a road to the gate, and level places for the camps of the attackers, who start out there.
