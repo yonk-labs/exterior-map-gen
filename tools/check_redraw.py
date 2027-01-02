@@ -91,7 +91,7 @@ def cases(first=1, last=8):
     for n, (setting, seed) in enumerate(itertools.product(SETTINGS, range(first, last + 1))):
         era = eras[(n * 5 + seed) % len(eras)]
         yield ({'setting': setting, 'seed': seed, 'era': era, 'size': ['small', 'standard', 'large'][seed % 3], 'water': ['none', 'river', 'canals'][n % 3],
-                'condition': 'wartorn' if seed % 4 == 0 else 'intact', 'civic': ['police', 'fire', 'church'], 'stations': 'kerb', 'warehouses': seed % 2 == 0, 'outskirts': {1: 'narrow', 5: 'medium'}.get(seed, 'none'), 'type': ['village', 'crossroads', 'walled'][n % 3]},
+                'condition': 'wartorn' if seed % 4 == 0 else 'intact', 'civic': ['police', 'fire', 'church'], 'stations': 'kerb', 'warehouses': seed % 2 == 0, 'outskirts': {1: 'narrow', 5: 'medium'}.get(seed, 'none'), 'fort': ['star', 'castle', 'stockade'][seed % 3], 'type': ['village', 'crossroads', 'walled'][n % 3]},
                [seed % 5 != 2, seed % 3 == 1], 'bulldoze' if n % 3 == 1 else 'blast')
 
 

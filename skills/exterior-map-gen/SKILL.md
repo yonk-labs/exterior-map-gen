@@ -23,7 +23,7 @@ The same options give the same map, so save the options, not the tiles. **Export
 |---|---|
 | `era` | `medieval castle japan west victorian fifties nineties modern future`, `renaissance country american` (small villages on a winding mud lane: 1600 thatch, 1800s slate and plaster, or 1800s logs and clapboard, best in `rural` and `town`), `colonial` (New York in the 1700s: gabled houses side by side; `water: 'coast'` adds a wharf with a ship, and ships can be boarded, also in `harbor`), `newyork` (1900: tenements with fire escapes, wall to wall, best in `city`, `downtown` and `street`) |
 | drawn eras | `comic` (1970s city), `comicmedieval comicrenaissance comiccountry comicamerican comiccolonial comicnewyork comicjapan comicfuture`, `toon` (modern cartoon), `cel` (1980s Saturday-morning), `mainstreet` (1950s Maple Falls) |
-| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `battlefield` (trenches, towers, sandbags, ruins and open pillboxes), `forest jungle` (trails, huts, caves and outcrops), `openland` (blank natural map for strategy, survival and city building), `fortress siege` (star fort on the whole map, or on at most a third with open country for the attackers; A attacks, B defends, walls can be breached), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
+| `setting` | `rural town downtown city`, `street alley` (long battle maps, A west, B east), `battlefield` (trenches, towers, sandbags, ruins and open pillboxes), `forest jungle` (trails, huts, caves and outcrops), `openland` (blank natural map for strategy, survival and city building), `fortress siege` (star fort, or with `fort: 'castle'` a stone castle or `'stockade'` a frontier fort of logs, on the whole map, or on at most a third with open country for the attackers; A attacks, B defends, walls can be breached), `camp base` (military compounds, A south, B inside), `harbor` (coastal dockyard), `industrial` (factory complex), `factory` (indoor hall with catwalks) |
 | `type` | `village crossroads walled` (page label: Layout) |
 | `warehouses` | `true` to open industrial production halls and large warehouses, off by default. Use `warehouses=1` in a link |
 | `terrain` | `woodland desert jungle` (camp, base, battlefield, harbor, industrial and openland, which also has `alien`) |
@@ -54,7 +54,7 @@ To place a building: `canBuild(town, x, y, kind, turn)`, then `build(town, x, y,
 | Harbor | `harborMap()` in `public/town.js` and `public/harbor.js` |
 | Forest and Jungle | `wildernessMap()` in `public/town.js` with `public/wilderness.js` |
 | Open land | `openMap()` in `public/town.js` with `public/openland.js` |
-| Star forts | `fortMap()`, `fortAt()` and `breach()` in `public/town.js` with `public/fort.js` |
+| Star forts and castles | `fortMap()`, `starPlan()`, `castlePlan()`, `fortAt()` and `breach()` in `public/town.js` with `public/fort.js` |
 | Buildings a game places | `BUILDABLE` and `build()` in `public/town.js`, `KINDS` in `public/buildings.js`, preview in `public/buildings.html` |
 | Open battlefield | `battlefieldMap()` and `groundHeight()` in `public/town.js` with `public/battlefield.js` |
 | Military compounds | `militaryMap()` in `public/town.js` with `public/military.js` and `public/terrain.js` |

@@ -84,13 +84,13 @@ const openland = (() => {
       const placed = town.pads && `${x},${y}` in town.pads, floor = placed && tiles[y][x] !== T.FORD && town.pads[`${x},${y}`] != null; // a building brings its own floor, a wall stands on the ground and a bridge over the water
       const t = tiles[y][x], p = corners(h, x, y), around = list => [corner(list, x, y), corner(list, x, y + 1), corner(list, x + 1, y + 1), corner(list, x + 1, y)], rand = rng(x, y);
       if (town.fort && `${x},${y}` in town.fort.walls) { forts.wall(k, geo, town, x, y, { mat: L.mat, tints: around(soil), sea: around(sea).map((c, i) => h[y + [0, 1, 1, 0][i]][x + [0, 0, 1, 1][i]] > 0 ? L.water : c) }); continue; }
-      const laid = town.fort && !floor && forts.lay(k, town, x, y, p, L.mat, around(soil));
+      const laid = town.fort && !floor && forts.lay(k, town, x, y, p, L.mat, around(soil), geo, around(sea));
       if (laid); // stone, or the floor of the ditch
       else if (t === T.CLIFF) cliff(k, L, p, rand);
-      else if (t !== T.WATER && !floor) pave(k, t === T.FORD ? 'dirt' : L.mat, around(soil), p); // nobody sees the bed of deep water
+      else if ((t !== T.WATER || (town.fort && p.some(v => v[1] > -.1))) && !floor) pave(k, t === T.FORD ? 'dirt' : L.mat, around(soil), p); // nobody sees the bed of deep water, only the bank of a moat
       if (p.some(v => v[1] < -.1) && !(town.fort && !town.fort.wet)) pave(k, 'water', around(sea), p.map(v => [v[0], -.1, v[2]]));
       if (t === T.FORD) for (let i = 0; i < 2; i++) stone(k, L.rock[1], x + rand(), -.3, y + rand(), .13 + rand() * .13, .26);
-      if (t === T.CRATER || t === T.RUBBLE) wreck(k, town, x, y, t, rand);
+      if (t === T.CRATER || (t === T.RUBBLE && !(town.fort && forts.fell(town, x, y)))) wreck(k, town, x, y, t, rand);
       if (t === T.TREE) tree(k, geo, L, town, x, y, rand);
       if (t === T.RAMPART && !(town.fort && atGate(town, x, y))) rock(k, geo, L, town, x, y, rand);
       if (t === T.GRASS && !placed && !laid && rand() < sprouts) L.grass ? tufts(k, L.grass, rand, x, y) : sprout(k, L, x, y, rand);

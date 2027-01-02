@@ -24,11 +24,11 @@ The 2D map also works by opening `public/index.html` directly. The 3D view needs
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Forest, Jungle, Open land, Star fort (whole map), Star fort under siege, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
+| Setting | Rural, Town, Downtown, Big city, Street, Alley, Military camp (FOB), Military base, Open battlefield, Forest, Jungle, Open land, Fort or castle (whole map), Fort or castle under siege, Harbor / Dockyard, Industrial complex, Indoor factory | Rural and Town scatter buildings around winding roads. Downtown and Big city use a street grid, with taller buildings |
 | Warehouses open | Off (default), On | Industrial complex only. Opens bays in production halls and larger warehouses |
 | Hills | Plateaus (default), Rolling, Hilly | Open land only. The shape of the ground |
 | Terrain | Woodland, Desert, Jungle, and Alien on open land | Surroundings for camps, bases, battlefields, harbors, industrial complexes and open land |
-| Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges. A star fort has None or Moat |
+| Water | None, River, Canals, Lake, Coast | Roads that cross water become bridges. A fort or castle has None or Moat |
 | Trenches | Dry, South flooded, Both flooded | Choose shallow water in the battlefield trenches independently of rivers and lakes |
 | Tree density | Low, Medium, High | Changes how thickly trees grow in Forest, Jungle and Open land |
 | Size | Small (50%), Standard, Large (150%), Huge (200%), Massive (300%), and on open land Giant (144 x 104) and Vast (204 x 147) | Map area. Standard is 72 x 52 tiles |
@@ -152,14 +152,45 @@ For a squad or an army that marches on a village, town or city, a harbor, an ind
 - **Terrain** counts for the country too: a desert has rocks and cactus instead of fields, and a jungle has many more trees.
 - Population also sets how many fields there are.
 
-## Star forts
+## Castles and star forts
+
+There are two settings, in all eras, sizes and terrains. In **Fort or castle under siege** it takes at most a third of the map, at one end, and the attackers start on the road, far out in the open. In **Fort or castle (whole map)** it fills the map.
+
+**Fort** picks the kind. By era gives the Medieval and Castle eras a castle, the American village, American West and Colonial port a frontier fort of logs, and all others a star fort. Any era can have any of the three. **Gate open** opens and shuts the gate. The ditch is dry unless Water is set to Moat. A frontier fort has no ditch without it.
+
+### Castles
+
+![A stone castle with a moat and a drawbridge](images/fort-castle.jpg)
+
+High walls with a walk on top, round towers, a gatehouse with a portcullis and a drawbridge, and a great tower in the yard. Large castles have a second, higher ring of walls inside the first, and its gate is not in line with the outer one.
+
+- [Castle under siege](http://localhost:8077/?era=medieval&setting=siege&fort=castle&view=3d)
+- [Castle (whole map), with a moat](http://localhost:8077/?era=castle&setting=fortress&fort=castle&water=moat&view=3d)
+
+**Defending.** Stairs inside lead up to the walls. The walk goes all the way round: up a few steps and through the round towers, and through the two roofed gate towers with the floor over the gate between them. From up there one sees the field from about seven squares away, and hardly anything of the foot of the wall. The guns on the towers are low cover: ballistas in the Medieval, Castle and Feudal Japan eras, cannons in all later ones. Shut the gate and the drawbridge goes up with it.
+
+**Attacking.** Blow up the gate, or click a wall to bring down a piece of it. A tower falls as a whole, and a fallen gate tower takes the gate with it. What falls is a heap that one can climb, and in a moat it fills a ford. A breach can cut a stretch of the walk off from its stairs.
+
+### Frontier forts
+
+![A frontier fort of logs in a clearing](images/fort-stockade.jpg)
+
+The wooden forts of the American Revolution and of the West. A wall of pointed logs with a plank walk on posts behind it, square blockhouses whose upper floor juts out, and a blockhouse over the gate. Inside are log barracks, a trading post, stables and a smithy round a parade ground with a flag.
+
+- [Frontier fort under siege](http://localhost:8077/?era=american&setting=siege&fort=stockade&view=3d)
+- [In the American West](http://localhost:8077/?era=west&setting=siege&fort=stockade&terrain=desert&view=3d)
+- [Frontier fort (whole map)](http://localhost:8077/?era=colonial&setting=fortress&fort=stockade&view=3d)
+
+The walls are half as high as those of a castle. One walks all the way round them too, through the blockhouses, where the cannons stand behind loopholes. Uncheck **Roofs** to look into them. A blast leaves a heap of broken logs.
+
+### Star forts
 
 ![A brick star fort with a dry ditch](images/star-fort.jpg)
 
-A fort of the gunpowder age: low thick walls with pointed bastions, so that the guns cover every foot of the wall. There are two settings, in all eras, sizes and terrains:
+A fort of the gunpowder age: low thick walls with pointed bastions, so that the guns cover every foot of the wall.
 
-- [Star fort under siege](http://localhost:8077/?era=renaissance&setting=siege&view=3d): the fort takes at most a third of the map, at one end. The attackers start on the road, far out in the open.
-- [Star fort (whole map)](http://localhost:8077/?era=colonial&setting=fortress&view=3d): the fort fills the map. The ditch is dry unless Water is set to Moat.
+- [Star fort under siege](http://localhost:8077/?era=renaissance&setting=siege&view=3d)
+- [Star fort (whole map)](http://localhost:8077/?era=colonial&setting=fortress&view=3d)
 
 The walls are brick, stone, adobe, concrete or metal, depending on the era. The yard is paved and packed with buildings. Density sets how many there are.
 
@@ -381,7 +412,8 @@ http://localhost:8077/?era=japan&water=canals&seed=12&view=3d
 | `setting` | `rural town downtown city street alley camp base battlefield forest jungle openland fortress siege harbor industrial factory` |
 | `terrain` | `woodland desert jungle` (military, harbor and industrial settings, and open land, which also has `alien`) |
 | `hills` | `plateaus rolling hilly` (open land only) |
-| `water` | `none river canals lake coast`, and `none moat` for a star fort |
+| `water` | `none river canals lake coast`, and `none moat` for a fort or castle |
+| `fort` | `star castle stockade auto`, for `fortress siege`. `auto` goes by the era. A link without it has a star fort |
 | `flooding` | `dry mixed wet` (battlefield only) |
 | `size` | `small standard large huge massive`, and `giant vast` on open land |
 | `outskirts` | `none narrow medium wide`, for `rural town downtown city harbor industrial camp base` |

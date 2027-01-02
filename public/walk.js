@@ -16,6 +16,14 @@
   // The same floor tile can have a deck overhead. Only the two stair ends
   // connect levels. Test the whole footprint so rails also stop diagonal cuts.
   function nextHeight(town, at, x, z, roofs) {
+    const over = town.fort?.rings?.map(r=>r.over).find(o=>o && at.height>o.top-1 && o.floors.some(d=>x+R>d.x && x-R<d.x+d.w && z+R>d.y && z-R<d.y+d.h));
+    if (over) { // on the floor above the gate of a fort, and not on the road below
+      for (const u of [x-R,x+R]) for (const v of [z-R,z+R]) {
+        if (over.floors.some(d=>u>=d.x && u<=d.x+d.w && v>=d.y && v<=d.y+d.h)) continue;
+        if (solid(town,Math.floor(u),Math.floor(v),roofs) || Math.abs(G.groundHeight(town,u,v)-at.height)>.6) return null;
+      }
+      return over.floors.some(d=>x>=d.x && x<=d.x+d.w && z>=d.y && z<=d.y+d.h) ? over.top : G.groundHeight(town,x,z);
+    }
     if (town.battlefield || town.wilderness || town.openland) {
       if (blocked(town,x,z,roofs)) return null;
       const height = G.groundHeight(town,x,z);

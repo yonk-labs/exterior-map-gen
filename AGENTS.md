@@ -41,11 +41,11 @@ world.squareAt(event): Square | null                 // under the pointer
 ```
 
 - `x, y` is the **top left** square of a building. `turn` is where its front faces: 0 south, 1 west, 2 north, 3 east. Width and height swap for 1 and 3.
-- `build`, `update` and `destroy` change `town` in place and return the squares that changed. **An empty list means that nothing happened**: it did not fit, or there was nothing there. They throw only for an unknown kind, style or way to destroy. `generate` throws for an unknown `setting`, `era`, `density`, `outskirts` or `civic`.
+- `build`, `update` and `destroy` change `town` in place and return the squares that changed. **An empty list means that nothing happened**: it did not fit, or there was nothing there. They throw only for an unknown kind, style or way to destroy. `generate` throws for an unknown `setting`, `era`, `density`, `outskirts`, `fort` or `civic`.
 - `team` is 0 to 15 or `null`. `seed` 0 is the standard model. `stage` runs from 0 to 1. `style` is a set of buildings: `medieval`, `steam`, `victorian`, `salvaged`, `old`, `modern` or `future`. Left out, it is one of the last three, by era. In 3D the walls and roofs follow the `era` of the map as well, like the houses of its towns. `to: [x, y]` draws a line of `wall`, `fence`, `sandbags` or `road`.
 - **Upgrades:** `update` with a `style` turns a blacksmith (`foundry`, `medieval`) into an iron mill (`steam`), an iron foundry (`victorian`) or a steel mill (`modern`), where it stands. With a `kind` it becomes another building of the same size, or returns `[]`. `buildings.title(kind, style, era)` is its name.
 - A `bridge` starts from any square of the water and spans it by itself, from land to land, up to 12 squares: `turn` 0 north to south, 1 west to east. A hit takes all of it. Building it again repairs it.
-- In a fort (`setting: 'siege'` or `'fortress'`), `update` opens and shuts the gate, and `destroy` breaches the walls. A breach also returns squares whose ground dropped and whose tile is the same: see [Forts](docs/MAP-FORMAT.md#forts).
+- In a fort (`setting: 'siege'` or `'fortress'`), `fort: 'castle'` gives a castle and `fort: 'stockade'` a frontier fort of logs instead of a star fort, `update` opens and shuts the gate, with the drawbridge, and `destroy` breaches the walls. A breach also returns squares whose ground dropped and whose tile is the same: see [Forts](docs/MAP-FORMAT.md#forts).
 - What was built is in `town.placed`, which is missing until the first `build`. `exit` is the square in front of a door.
 - `WALKABLE.has(town.tiles[y][x])` says whether a unit can stand there. It is right as soon as `build` returns.
 

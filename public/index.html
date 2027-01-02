@@ -36,6 +36,7 @@
   <label id="basesBox" hidden>Start areas <select id="bases"><option value="normal">Normal</option><option value="large">Large</option></select></label>
   <label id="terrainBox" hidden>Terrain <select id="terrain"></select></label>
   <label id="waterBox">Water <select id="water"></select></label>
+  <label id="fortKindBox" hidden>Fort <select id="fortKind"><option value="auto">By era</option><option value="star">Star fort</option><option value="castle">Castle</option><option value="stockade">Frontier fort (logs)</option></select></label>
   <label id="floodingBox" hidden>Trenches <select id="flooding"><option value="dry">Dry</option><option value="mixed">South flooded</option><option value="wet">Both flooded</option></select></label>
   <label>Size <select id="size"></select></label>
   <label id="outskirtsBox">Open country <select id="outskirts"><option value="none">None</option><option value="narrow">Narrow</option><option value="medium">Medium</option><option value="wide">Wide</option></select></label>
@@ -57,6 +58,7 @@
   <label>Grid <select id="gridKind"><option value="off">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
   <label>Players <select id="players"><option value="0">Off</option></select></label>
   <label>View <select id="view"><option value="map">Map</option><option value="tactical">Tactical</option><option value="3d">3D</option></select></label>
+  <label id="gateBox" hidden><input id="gateOpen" type="checkbox" checked> Gate open</label>
   <label id="hitBox">Click <select id="hit"><option value="">Off</option><option value="blast">Blows up</option><option value="bulldoze">Bulldozes</option><option value="upgrade">Upgrades a building</option></select></label>
   <label>Overlay <select id="overlay"><option value="off">Off</option><option value="noir">Noir</option></select></label>
   <span id="noirControls" hidden>
@@ -174,7 +176,7 @@ hit.append(Object.assign(document.createElement('optgroup'), { label: 'Builds' }
 for (const kind in BUILDABLE) hit.lastChild.append(new Option('Builds: ' + buildings.title(kind), kind));
 
 for (const [el, list, value] of [[setting, Object.keys(SETTINGS), 'town'], [terrain, LANDSCAPES, 'woodland'], [hills, HILLS, 'plateaus'], [water, [...WATERS, 'moat'], 'none'], [size, Object.keys(LAND_AREA), 'standard'], [era, Object.keys(ERAS), 'medieval'], [density, Object.keys(DENSITY), 'medium'], [type, TYPES, 'village']]) {
-  const names = { fortress: 'Star fort (whole map)', siege: 'Star fort under siege', moat: 'Moat', openland: 'Open land', harbor: 'Harbor / Dockyard', industrial: 'Industrial complex', factory: 'Indoor factory', camp: 'Military camp (FOB)', base: 'Military base', battlefield: 'Open battlefield', comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', massive: 'Massive (300%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', renaissance: 'Renaissance village (1600)', country: 'Country village (1800s)', american: 'American village (1800s)', colonial: 'Colonial port (1700s)', newyork: 'Old New York (1900)', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicrenaissance: 'Comic (Renaissance village)', comiccountry: 'Comic (country village)', comicamerican: 'Comic (American village)', comiccolonial: 'Comic (colonial port)', comicnewyork: 'Comic (Old New York)', comicfuture: 'Comic (future)' };
+  const names = { fortress: 'Fort or castle (whole map)', siege: 'Fort or castle under siege', moat: 'Moat', openland: 'Open land', harbor: 'Harbor / Dockyard', industrial: 'Industrial complex', factory: 'Indoor factory', camp: 'Military camp (FOB)', base: 'Military base', battlefield: 'Open battlefield', comicjapan: 'Comic (feudal Japan)', toon: 'Toon (modern city)', cel: 'Cel (1980s city)', small: 'Small (50%)', standard: 'Standard', large: 'Large (150%)', huge: 'Huge (200%)', massive: 'Massive (300%)', city: 'Big city', street: 'Street (battle)', alley: 'Alley (battle)', village: 'Standard', castle: 'Castle', renaissance: 'Renaissance village (1600)', country: 'Country village (1800s)', american: 'American village (1800s)', colonial: 'Colonial port (1700s)', newyork: 'Old New York (1900)', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', nineties: '1990s', comic: 'Comic (1970s city)', comicmedieval: 'Comic (medieval)', comicrenaissance: 'Comic (Renaissance village)', comiccountry: 'Comic (country village)', comicamerican: 'Comic (American village)', comiccolonial: 'Comic (colonial port)', comicnewyork: 'Comic (Old New York)', comicfuture: 'Comic (future)' };
   list.forEach(v => el.add(new Option(names[v] || v[0].toUpperCase() + v.slice(1), v)));
   el.value = value;
 }
@@ -373,7 +375,7 @@ flashes.onchange = syncStorm;
 reducedMotion.addEventListener('change',syncStorm);
 document.addEventListener('visibilitychange',syncStorm);
 
-const mapCount = () => town.fort ? `${town.width} × ${town.height} squares · ${town.fort.inner.length} bastions · ${town.fort.guns.length} guns` : town.openland ? `${town.width} × ${town.height} squares · ${town.players.length} starts` : town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox' && !b.ruined && !b.gone).length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
+const mapCount = () => town.fort?.kind === 'stockade' ? `${town.width} × ${town.height} squares · ${town.fort.rings[0].towers.length} blockhouses · ${town.fort.guns.length} cannons` : town.fort?.kind === 'castle' ? `${town.width} × ${town.height} squares · ${town.fort.rings.reduce((n, r) => n + r.towers.length, 0)} towers · ${town.fort.guns.length} ${forts.ballistas(town) ? 'ballistas' : 'cannons'}` : town.fort ? `${town.width} × ${town.height} squares · ${town.fort.inner.length} bastions · ${town.fort.guns.length} guns` : town.openland ? `${town.width} × ${town.height} squares · ${town.players.length} starts` : town.wilderness ? '3 huts · 2 caves' : town.battlefield ? `${town.buildings.filter(b => b.kind === 'pillbox' && !b.ruined && !b.gone).length} pillboxes · ${town.battlefield.towers.length} towers · 2 trench lines` : town.factory ? '2 open bays · 2 staircases' : `${town.buildings.length} buildings`;
 let renderId = 0;
 async function render() {
   const id = ++renderId;
@@ -410,7 +412,7 @@ async function render() {
     gridlines.lay(world, town, gridKind.value);
     walker(world, town, roofs.checked, walk.checked, view3d, () => { walk.checked = false; render(); });
     if (walk.checked) info.textContent = town.fort
-      ? 'WASD or arrows · drag to look · in by the gate, up the grass slopes to the walls · Shift to run · Esc to leave'
+      ? 'WASD or arrows · drag to look · in by the gate, up the steps to the walls · Shift to run · Esc to leave'
       : town.openland
       ? 'WASD or arrows · drag to look · ramps lead up, pale water can be waded · Shift to run · Esc to leave'
       : town.wilderness
@@ -434,7 +436,7 @@ function rebuild() {
     for (const o of el.options) if (o.value === value) o.hidden = o.disabled = !shown;
     if (!shown && el.value === value) el.value = instead;
   }
-  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, hills: hills.value, bases: bases.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, outskirts: outskirts.value, warehouses: warehouses.checked, stations: 'kerb', neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
+  town = generate({ seed: +seed.value, era: era.value, density: density.value, type: type.value, setting: setting.value, terrain: terrain.value, hills: hills.value, bases: bases.value, water: water.value, flooding: flooding.value, size: size.value, condition: condition.value, vehicles: +vehicles.value, outskirts: outskirts.value, fort: fortKind.value, warehouses: warehouses.checked, stations: 'kerb', neighborhoods: hoods.checked, civic: civicAuto.checked ? 'auto' : civicBoxes.filter(c => c.checked).map(c => c.value) });
   const field = !!town.battlefield, open = !!town.openland, woods = !!town.wilderness || open, keep = !!town.fort;
   const special = !!(field || town.military || town.harbor || town.industrial);
   const factory = !!town.factory;
@@ -445,6 +447,8 @@ function rebuild() {
   terrainBox.hidden = !special && !open;
   hillsBox.hidden = basesBox.hidden = !open || keep;
   floodingBox.hidden = !field;
+  fortKindBox.hidden = gateBox.hidden = !keep;
+  showGate();
   hitBox.hidden = factory; // nothing in there can be destroyed
   buildBox.hidden = factory || !(hit.value in BUILDABLE || hit.value === 'upgrade');
   waterBox.hidden = !!town.wilderness || factory || !!(town.harbor || town.industrial);
@@ -460,7 +464,7 @@ function rebuild() {
   hover = last = null;
   render();
 }
-flooding.onchange = warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = hills.onchange = bases.onchange = water.onchange = size.onchange = outskirts.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
+flooding.onchange = warehouses.onchange = vehicles.onchange = condition.onchange = setting.onchange = terrain.onchange = hills.onchange = bases.onchange = water.onchange = size.onchange = outskirts.onchange = fortKind.onchange = era.onchange = density.onchange = type.onchange = seed.onchange = rebuild;
 players.onchange = view.onchange = roofs.onchange = light.onchange = quality.onchange = plants.onchange = gridKind.onchange = exaggerate.onchange = render;
 overlay.onchange = palette.onchange = halftone.onchange = grain.onchange = accent.oninput = () => {
   updateOverlay();
@@ -528,9 +532,18 @@ const strike = (x, y, on) => {
   const squares = placing ? place(x, y, on) : better ? upgrade(x, y) : destroy(town, x, y, hit.value);
   if (!squares.length) return;
   if (!placing && !better) info.textContent = mapCount();
+  showGate();
   const flat = view.value !== '3d';
   if (built?.town === town) world.redraw(squares, !placing && !better && !flat && !reducedMotion.matches); // also while the flat map is on, or 3D would still show it standing
   if (flat) draw2d();
+};
+const showGate = () => { const gate = town.fort?.gate; if (gate) { gateOpen.checked = gate.open; gateOpen.disabled = !!gate.ruined; } };
+gateOpen.onchange = () => {
+  const { gate, bridge } = town.fort, held = [gate, bridge].some(r => r && onMe(r.x, r.y, r.w, r.h)), squares = held ? [] : update(town, gate.x, gate.y, { open: gateOpen.checked });
+  if (held) info.textContent = 'You are standing in the gate.';
+  showGate();
+  if (squares.length && built?.town === town) world.redraw(squares);
+  if (squares.length && view.value !== '3d') draw2d();
 };
 map.onclick = e => {
   const r = map.getBoundingClientRect();
@@ -558,8 +571,9 @@ if (new URLSearchParams(location.search).get('neighborhoods') === '0') hoods.che
 // ?era=future&view=3d opens a specific town; ?civic=court,fire picks the civic buildings.
 const wanted = new URLSearchParams(location.search).get('civic');
 if (wanted !== null) { civicAuto.checked = false; civicBoxes.forEach(c => c.checked = wanted.split(',').includes(c.value)); }
+if (/[?&]setting=(siege|fortress)\b/.test(location.search)) fortKind.value = 'star'; // links from before there were castles
 for (const [k, v] of new URLSearchParams(location.search)) {
-  const el = { condition, setting, terrain, hills, bases, team, look, water, flooding, size, outskirts, era, density, type, seed, view, light, quality, plants, vehicles, players, hit, grid: gridKind }[k];
+  const el = { condition, setting, terrain, hills, bases, team, look, water, flooding, size, outskirts, fort: fortKind, era, density, type, seed, view, light, quality, plants, vehicles, players, hit, grid: gridKind }[k];
   if (el && (!el.options || [...el.options].some(o => o.value === v))) el.value = v; // an unknown choice keeps the default
   if (k === 'overlay' && v === 'noir') overlay.value = v;
   if (k === 'palette' && [...palette.options].some(o => o.value === v)) palette.value = v;

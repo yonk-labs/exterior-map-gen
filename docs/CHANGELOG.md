@@ -2,6 +2,22 @@
 
 Newest first. **Same seed** says whether a map you already use looks different after the update. Games that save only the seed should check that column.
 
+## 2 January 2027
+
+### Castles and frontier forts
+
+The two fort settings, `fortress` and `siege`, can now have a stone castle, `fort: 'castle'`, or a fort of logs, `fort: 'stockade'`. On the page, set **Fort**, or leave it on By era: a castle for Medieval and Castle, logs for the American village, American West and Colonial port, and a star fort for the others.
+
+- Curtain walls with a walk on top, round towers with ballistas, or with cannons in the eras after gunpowder, and a gatehouse with a portcullis between two towers. Large castles have a second, higher ring of walls inside the first.
+- A great tower, a hall, a chapel, stables, a smithy and more round a cobbled yard with a well.
+- Shutting the gate lifts the drawbridge. On the page that is the new box **Gate open**, which works for star forts too.
+- Frontier forts have a palisade of pointed logs with a plank walk, square blockhouses with cannons and a blockhouse over the gate. Inside are log cabins round a parade ground with a flag.
+- Stairs lead up to the walls, and one can walk all the way round on top: through the towers, and over the gate. A blast brings down a piece of wall, or a whole tower with what stands on it.
+- New in the data: the option `fort` (`star`, `castle`, `stockade` or `auto`), and `rings`, `bridge`, `keep`, `well` and `flag` in `town.fort`.
+- Star forts: the bank of a moat no longer has gaps at the edge of the water.
+
+Same seed: no change to any map. Without the option a fort is a star fort, in every era.
+
 ## 1 January 2027
 
 ### Sets of buildings, and upgrades

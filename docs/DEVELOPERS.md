@@ -21,7 +21,7 @@ To ship offline, copy `public/` and serve it. To upgrade three.js, replace those
 | `public/battlefield.js` | Contours, trenches, water, towers, sandbags, pillboxes and ruins |
 | `public/wilderness.js` | Trees, rock outcrops, open huts and caves on the shared terrain mesh |
 | `public/openland.js` | Open land: colors of each landscape, its map, and its ground, cliffs, water, alien plants and planet in 3D |
-| `public/fort.js` | Forts: walls, guns, gatehouse, breaches and their flat map. The layout is `fortMap()` in `town.js`. `SKINS` has the materials of each era. Loaded after `openland.js`, which calls it |
+| `public/fort.js` | Forts and castles: walls, guns, gatehouse, breaches and their flat map. The layout is `fortMap()` in `town.js`, with `starPlan()` or `castlePlan()` for the walls. `SKINS` and `CASTLES` have the materials of each era, and `LOGGED` those of a stockade, which is a castle in all the rules (`fort.rings`) and is drawn by `palisade()`, `blockhouse()` and `gateway()`. Every square of a castle wall draws itself from the heights of its corners, and its towers, gatehouses and keep are drawn whole. Loaded after `openland.js`, which calls it |
 | `public/buildings.js` | Buildings a game places: how each kind looks in seven styles, half finished and wrecked, and on the 2D map |
 | `public/buildings.html` | Preview of one such building, for work on `buildings.js` |
 | `public/military.js` | Compound map symbols, buildings, defenses, range, landing pad and vehicles |

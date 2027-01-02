@@ -140,8 +140,8 @@ const CIVIC = {
 };
 const CIVIC_SIZES = { church: [9, 10, 8, 9], court: [9, 10, 7, 8], police: [7, 8, 6, 7], fire: [7, 9, 6, 7] };
 
-function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1, warehouses = false, flooding = 'dry', hills = 'plateaus', stations = 'grass', bases = 'normal', outskirts = 'none' } = {}) {
-  for (const [key, value, known] of [['setting', setting, SETTINGS], ['era', era, ERAS], ['density', density, DENSITY], ['outskirts', outskirts, OUTSKIRTS], ...(civic === 'auto' ? [] : civic.map(c => ['civic', c, CIVIC]))])
+function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'village', setting = 'town', terrain = 'woodland', water = 'none', size = 'standard', condition = 'intact', civic = [], neighborhoods = true, vehicles = 1, warehouses = false, flooding = 'dry', hills = 'plateaus', stations = 'grass', bases = 'normal', outskirts = 'none', fort: kind = 'star' } = {}) {
+  for (const [key, value, known] of [['setting', setting, SETTINGS], ['era', era, ERAS], ['density', density, DENSITY], ['outskirts', outskirts, OUTSKIRTS], ['fort', kind, FORTS], ...(civic === 'auto' ? [] : civic.map(c => ['civic', c, CIVIC]))])
     if (!Object.hasOwn(known, value)) throw new Error(`generate: ${key} ${value} is not one of ${Object.keys(known).join(', ')}`);
   const S = { ...SETTINGS[setting], ...ERAS[era].plan?.[setting] }, strip = S.strip, area = (S.open ? LAND_AREA : SIZE_AREA)[size] || SIZE_AREA.huge;
   // In a strip the size is its length; how wide it is depends only on what runs down it.
@@ -206,7 +206,7 @@ function generate({ seed = 7, era = 'medieval', density = 'medium', type = 'vill
   if (S.fort) {
     const town = { seed, era, density, type: 'village', setting, water: water === 'none' ? 'none' : 'moat', size, condition: condition === 'wartorn' ? condition : 'intact',
       terrain: LANDSCAPES.includes(terrain) ? terrain : 'woodland', width: W, height: H, lot: null, tiles: g, buildings: [] };
-    fortMap(town, rand, int);
+    fortMap(town, rand, int, kind === 'auto' ? FORTS.auto(era) : kind);
     return town;
   }
 
@@ -1990,6 +1990,7 @@ function update(town, x, y, { stage, team, open, style, kind } = {}) {
     const { gate } = town.fort;
     gate.open = !!open;
     for (let j = gate.y; j < gate.y + gate.h; j++) for (let i = gate.x; i < gate.x + gate.w; i++) { town.tiles[j][i] = open ? T.DOOR : T.RAMPART; squares.push([i, j]); }
+    if (town.fort.bridge) squares.push(...drawbridge(town, gate.open));
     return squares;
   }
   if (!b || b.ruined) return squares;
@@ -2011,11 +2012,14 @@ function update(town, x, y, { stage, team, open, style, kind } = {}) {
 // ---- Forts ----
 // Raised ground behind steep walls, with a ditch round it, in open country. The outline is kept with fractions: the rules go by whole
 // squares, and the 3D view cuts the walls along the true line. Heights are in squares. A soldier's eye is .72 above the ground.
+// What a fort map has: the kind of fort. It is a star unless one asks, so that a saved map stays what it was. auto goes by the era.
+const FORTS = { auto: era => /^(comic)?(medieval|castle)$/.test(era) ? 'castle' : /^(comic)?(american|west|colonial)$/.test(era) ? 'stockade' : 'star', star: 1, castle: 1, stockade: 1 };
 const FORT_SIDES = { siege: { small: [4, 4], standard: [5, 5], large: [5, 6], huge: [5, 6], massive: [6, 7] }, fortress: { small: [4, 4], standard: [5, 6], large: [6, 6], huge: [6, 7], massive: [7, 8] } }; // bastions: fewest and most
 const PARAPET = .5; // the low wall on top, which a soldier behind it looks over
 
 // The ground at a point, in each of its layers: 'road' is the level way in, 'rampart' what the walls hold up, 'ditch' all that is outside.
 function fortAt(fort, x, y) {
+  if (fort.rings) return castleAt(fort, x, y);
   const { top, floor, walk, flat, slope, road, star, inner } = fort, cent = v => Math.round(v * 100) / 100;
   let inside = false, out = Infinity, depth = Infinity;
   star.forEach(([ax, ay], i) => {
@@ -2033,6 +2037,7 @@ const atGate = ({ fort }, x, y) => !!fort && x >= fort.gate.x && y >= fort.gate.
 // A hit brings down the wall on three squares by three, and what falls makes a slope that one can climb. In a moat it makes a ford.
 // A hit on the gate leaves the way through it open for good. 'bulldoze' does the same and leaves no rubble.
 function breach(town, x, y, blast) {
+  if (town.fort.rings) return undermine(town, x, y, blast);
   const { fort, tiles: g, openland: { heights, wet } } = town, changed = [], put = changer(town, changed), near = new Set(), moved = new Set(), to = blast ? T.RUBBLE : T.GRASS;
   const lie = (i, j, h) => { if (heights[j][i] !== h) { heights[j][i] = h; moved.add(`${i},${j}`); } };
   if (atGate(town, x, y)) {
@@ -2066,9 +2071,245 @@ function breach(town, x, y, blast) {
   return changed;
 }
 
+// ---- Castles ----
+// A curtain wall with a walk on top, round towers, and in a large one a second, higher ring inside the first. Each ring is a rectangle through the
+// middle of its wall, which is two squares thick, so that one square in three is the walk and the two beside it stop everybody.
+// A stockade is a castle of logs in these rules: lower, without a second ring, and with square blockhouses for towers. They hold up a floor and a roof.
+
+// How far a point is from a tower, negative inside. box: it is square.
+const fromTower = (t, x, y) => (t.box ? Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) : Math.hypot(x - t.x, y - t.y)) - t.r;
+
+// The same as fortAt, for a castle. part: what stands there, 'wall', 'tower', 'stair' or ''. rampart: how high it is.
+function castleAt(fort, x, y) {
+  const { rings, house, floor, flat, slope, road } = fort, cent = v => Math.round(v * 100) / 100, E = 1e-6;
+  const on = r => x >= r.x - E && y >= r.y - E && x <= r.x + r.w + E && y <= r.y + r.h + E;
+  const away = (x0, y0, x1, y1) => { const a = Math.max(x0 - x, x - x1), b = Math.max(y0 - y, y - y1); return a > 0 && b > 0 ? Math.hypot(a, b) : Math.max(a, b); };
+  let out = away(house.x, house.y, house.x + house.w, house.y + house.h), rampart = 0, part = '';
+  rings.forEach((r, n) => {
+    const line = away(r.x0, r.y0, r.x1, r.y1);
+    if (!n) out = Math.min(out, line - 1);
+    if (on(r.road)) { if (!n) for (const t of r.towers) out = Math.min(out, fromTower(t, x, y)); return; }
+    if (Math.abs(line) <= 1) { rampart = r.top + (r.lift && Math.abs((x - r.arch.x) * r.arch.dx + (y - r.arch.y) * r.arch.dy) <= 1 ? r.lift * Math.min(1, Math.max(0, 3.5 - Math.abs((x - r.arch.x) * r.arch.dy) - Math.abs((y - r.arch.y) * r.arch.dx))) : 0); part = 'wall'; }
+    else for (const s of r.stairs) if (on(s)) { rampart = Math.max(0, Math.min(r.top, r.top * ((x - s.foot[0]) * s.dx + (y - s.foot[1]) * s.dy) / s.n)); part = 'stair'; }
+    for (const t of r.towers) { const d = fromTower(t, x, y); if (!n) out = Math.min(out, d); if (d <= 0) { rampart = t.top; part = 'tower'; } }
+  });
+  const way = on(road);
+  return { layer: way ? 'road' : out < 0 ? 'rampart' : 'ditch', out, part: way ? '' : part, rampart: way ? 0 : cent(rampart), ditch: cent(out <= flat ? floor : Math.min(0, floor + slope * (out - flat))) };
+}
+
+// How high one has to be to see over a square that is part of the walls, or undefined for one that can be walked on. It goes by the ground as it is now.
+function castleWall(fort, h, x, y) {
+  const at = [[x, y], [x, y + 1], [x + 1, y + 1], [x + 1, y]], lie = at.map(p => castleAt(fort, ...p)), c = at.map(([i, j]) => h[j][i]), high = Math.max(...c), drop = high - Math.min(...c);
+  const up = lie.map((l, i) => !!l.part && Math.abs(c[i] - l.rampart) < .01), some = up.some(Boolean);
+  if (!(drop > (some || lie.some(l => l.layer === 'road') ? 1.05 : 1.45) || (some && drop > .3 && !up.every(Boolean)))) return undefined;
+  return Math.round(100 * (high + .05)) / 100; // one leans out between the merlons
+}
+
+// Is this part of a castle that still stands? One can hit the walk on a wall as well as its face.
+const onWall = ({ fort, openland }, x, y) => !!fort.rings && [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].every(([i, j]) => { const l = castleAt(fort, i, j); return l.part && l.rampart > .3 && Math.abs(openland.heights[j][i] - l.rampart) < .01; });
+const onBridge = ({ fort: { bridge: b } }, x, y) => !!b && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
+
+// The bridge goes up when the gate shuts, and leaves the ditch open in front of it.
+function drawbridge({ fort: { bridge: b, walls }, tiles: g }, down) {
+  const squares = [];
+  if (b) for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) { g[j][i] = down ? T.ROAD : T.CLIFF; if (down) delete walls[`${i},${j}`]; else walls[`${i},${j}`] = .05; squares.push([i, j]); }
+  return squares;
+}
+
+// A hit on a castle. A wall comes down three squares wide, or wider until one can get through, and a tower as a whole. A hit on the gate or its
+// bridge leaves the way in open for good, and so does the fall of one of its two towers.
+function undermine(town, x, y, blast) {
+  const { fort, tiles: g, openland: { heights, wet } } = town, changed = [], put = changer(town, changed), to = blast ? T.RUBBLE : T.GRASS, { gate, rings } = fort, moved = new Set();
+  const lie = (i, j, h) => { if (heights[j][i] !== h) { heights[j][i] = h; moved.add(`${i},${j}`); } };
+  const tower = !atGate(town, x, y) && !onBridge(town, x, y) && rings.flatMap(r => r.towers).find(t => !t.fallen && [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].some(([i, j]) => fromTower(t, i, j) <= 0)), off = r => Math.abs(Math.max(r.x0 - x - .5, x + .5 - r.x1, r.y0 - y - .5, y + .5 - r.y1)), ring = rings.find(r => tower && r.towers.includes(tower)) || rings.reduce((a, b) => off(b) < off(a) ? b : a);
+  // What carries the floor over the gate: one of its towers, or the logs beside it.
+  const { arch, lift } = rings[0], holds = (tower?.gate && ring === rings[0]) || (lift && Math.abs((x + .5 - arch.x) * arch.dx + (y + .5 - arch.y) * arch.dy) < 2 && Math.abs((x + .5 - arch.x) * arch.dy) + Math.abs((y + .5 - arch.y) * arch.dx) < 3.5);
+  if (atGate(town, x, y) || onBridge(town, x, y) || holds) if (!gate.ruined) {
+    if (!gate.open) for (const [i, j] of drawbridge(town, true)) changed.push([i, j]);
+    Object.assign(gate, { open: true, ruined: true }); delete rings[0].over;
+    if (lift) { // the steps up to the room over the gate go with it
+      delete rings[0].lift;
+      for (const s of [-2.5, 2.5]) for (const v of [-.5, .5]) {
+        const i = arch.x - arch.dy * s + arch.dx * v, j = arch.y + arch.dx * s + arch.dy * v;
+        if (Math.abs(heights[j][i] - rings[0].top - lift) < .01) heights[j][i] = rings[0].top;
+        for (const [a, b] of [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]]) { if (`${a},${b}` in fort.walls) fort.walls[`${a},${b}`] = castleWall(fort, heights, a, b) ?? fort.walls[`${a},${b}`]; if (!changed.some(([p, q]) => p === a && q === b)) changed.push([a, b]); }
+      }
+    }
+    for (let j = gate.y; j < gate.y + gate.h; j++) for (let i = gate.x; i < gate.x + gate.w; i++) put(i, j, blast ? T.RUBBLE : T.ROAD);
+    if (fort.bridge) for (let j = fort.bridge.y; j < fort.bridge.y + fort.bridge.h; j++) for (let i = fort.bridge.x; i < fort.bridge.x + fort.bridge.w; i++) if (!changed.some(([p, q]) => p === i && q === j)) changed.push([i, j]);
+  }
+  if (!tower && (atGate(town, x, y) || onBridge(town, x, y) || ![[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].some(([i, j]) => castleAt(fort, i, j).part))) return changed;
+  const fell = new Set(), square = r => { // brings down the corners round the hit, and then sorts out what can be walked on
+    const reach = tower ? Math.ceil(tower.r) + 1 : r + 1, X = Math.floor(tower ? tower.x : x), Y = Math.floor(tower ? tower.y : y), low = [];
+    for (let j = Y - reach; j <= Y + reach + 1; j++) for (let i = X - reach; i <= X + reach + 1; i++) {
+      const l = heights[j]?.[i] === undefined ? {} : castleAt(fort, i, j);
+      if (!l.part || Math.abs(heights[j][i] - l.rampart) > .01) continue;
+      if (tower ? fromTower(tower, i, j) <= (l.part === 'tower' ? 0 : 1.2) : l.part !== 'tower' && Math.max(x - i, i - x - 1, y - j, j - y - 1) <= r) low.push([i, j, l.rampart]);
+    }
+    // What a game built up there goes down with the wall.
+    for (const [i, j] of low) for (const [a, b] of [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]]) if (placedAt(town, a, b)) changed.push(...destroy(town, a, b, 'bulldoze'));
+    for (const [i, j, h] of low) { lie(i, j, Math.min(h || .05, .7)); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (castleAt(fort, i + a, j + b).layer === 'ditch') lie(i + a, j + b, Math.max(heights[j + b][i + a], -.3)); }
+    for (const id of moved) {
+      const [a, b] = id.split(',').map(Number);
+      for (const [i, j] of [[a, b], [a - 1, b], [a, b - 1], [a - 1, b - 1]]) {
+        const was = g[j]?.[i], key = `${i},${j}`, high = castleAt(fort, i + .5, j + .5);
+        if (was === undefined || [T.ROAD, T.DOOR].includes(was) || (high.layer !== 'rampart' && !(key in fort.walls))) continue;
+        const wall = castleWall(fort, heights, i, j);
+        if (wall !== undefined) { fort.walls[key] = wall; put(i, j, T.CLIFF); }
+        else if (key in fort.walls || high.part) { delete fort.walls[key]; fell.add(key); put(i, j, to); }
+      }
+    }
+    // Is there a way from one side to the other over what fell?
+    const seen = new Set([...fell].filter(k => WALKABLE.has(g[k.split(',')[1]][k.split(',')[0]])).slice(0, 1)), ends = new Set(), { x0, y0, x1, y1 } = ring;
+    for (const k of seen) { const [i, j] = k.split(',').map(Number); for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const n = `${a},${b}`; if (fell.has(n)) seen.add(n); else if (WALKABLE.has(g[b]?.[a]) || g[b]?.[a] === T.WATER) { if (Math.max(heights[b][a], heights[b + 1][a + 1]) < .35) ends.add(a + .5 > x0 && a + .5 < x1 && b + .5 > y0 && b + .5 < y1); } } }
+    return ends.size > 1;
+  };
+  if (tower) { tower.fallen = true; square(0); } else for (let r = 1; r < 7 && !square(r); r++);
+  const reach = fort.ditch + 2.5 + (tower ? tower.r : 0), cx = tower ? tower.x - .5 : x, cy = tower ? tower.y - .5 : y;
+  if (fort.wet) for (let j = Math.floor(cy - reach); j <= cy + reach; j++) for (let i = Math.floor(cx - reach); i <= cx + reach; i++) if (g[j]?.[i] === T.WATER && Math.hypot(i - cx, j - cy) <= reach) {
+    put(i, j, T.FORD); wet[j * town.width + i] = .2;
+    for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) lie(a, b, Math.max(heights[b][a], -.3));
+  }
+  // A tower takes the ends of its walls along, and the ground beside all of it has moved.
+  for (const id of moved) {
+    const [a, b] = id.split(',').map(Number);
+    for (const [i, j] of [[a, b], [a - 1, b], [a, b - 1], [a - 1, b - 1]]) if (g[j]?.[i] !== undefined && !changed.some(([p, q]) => p === i && q === j)) changed.push([i, j]);
+  }
+  return changed;
+}
+
+// Where the walls of a castle run. On the plan u goes across and v out of the gate, which is at u 0. Lines through walls and the middles of towers are at
+// whole numbers, which are the middles of squares on the map.
+function castlePlan(town, rand, int, kind) {
+  const { width: W, height: H, size } = town, siege = town.setting === 'siege', small = size === 'small', close = siege && size === 'standard', wet = town.water !== 'none', EDGE = 3;
+  // A stockade has no ditch, unless there is water for one, and no towers beside its gate.
+  const wood = kind === 'stockade', box = wood && { box: true }, top = wood ? small ? 1.3 : 1.5 : small ? 2.4 : 3, floor = wood ? wet ? -1 : 0 : small ? -.9 : close ? -1 : -1.3, flat = wood || small ? 1.2 : close ? 1.5 : 2.2, slope = 1, ditch = Math.round((flat - floor / slope) * 100) / 100;
+  const R = wood ? 1.9 : small ? 2.6 : 3.2, MID = wood ? 1.9 : 2.6, [gu, GR] = wood ? [3, 0] : small ? [3, 1.7] : [4, 2.6], LIFT = .5, FRONT = wood ? 1.5 : 2.5;
+  const turn = siege ? rand() < .5 ? 1 : 3 : rand() < .5 ? 0 : 2, world = (u, v) => [[u, v], [-v, u], [-u, -v], [v, -u]][turn], across = turn % 2 ? H : W, along = turn % 2 ? W : H;
+  // A ring from -a to b and from -c to d, with towers at its corners, along its sides and beside its gate at u g. Twelve squares from tower to tower
+  // is the least that leaves room for stairs.
+  const ring = (a, b, c, d, g, top, r, mid, near, nearR) => {
+    const towers = [[-a, d], [b, d], [b, -c], [-a, -c]].map(([u, v]) => ({ u, v, r, top: top + LIFT, ...box, out: [Math.sign(u - g) || 1, Math.sign(v + c - 1)] })), rows = (from, to, put) => { const n = Math.max(0, (wood ? Math.round((to - from) / 17) : Math.floor((to - from) / 12)) - 1); for (let i = 1; i <= n; i++) put(Math.round(from + (to - from) * i / (n + 1))); };
+    if (mid) {
+      rows(-a, b, u => towers.push({ u, v: -c, r: mid, top: top + LIFT, ...box, out: [0, -1] }));
+      for (const [from, to] of [[-a, g - near], [g + near, b]]) rows(from, to, u => towers.push({ u, v: d, r: mid, top: top + LIFT, ...box, out: [0, 1] }));
+      for (const [u, n] of [[-a, -1], [b, 1]]) rows(-c, d, v => towers.push({ u, v, r: mid, top: top + LIFT, ...box, out: [n, 0] }));
+    }
+    if (nearR) for (const n of [-1, 1]) towers.push({ u: g + n * near, v: d + 1, r: nearR, top, gate: true, out: [0, 1] }); // one walks through these, and over the gate
+    return { a, b, c, d, g, top, towers, stairs: [] };
+  };
+  const outer = (wide, deep, off) => { const a = Math.round(wide / 2 + off), c = Math.ceil(deep / 2); return ring(a, wide - a, c, deep - c, 0, top, R, small ? 0 : MID, gu, GR); };
+  const span = 2 * (R + ditch), widest = across - 2 * EDGE - 1 - Math.ceil(span), deepest = along - 2 * EDGE - 1 - Math.ceil(span), least = Math.ceil(2 * (gu + GR + R) + 1);
+  // How many squares it takes, with its ditch.
+  const takes = r => { let n = 0; const far = Math.ceil(R + ditch); for (let u = -r.a - far; u <= r.b + far; u++) for (let v = -r.c - far; v <= r.d + far; v++) { const x = Math.max(-r.a - u, u - r.b), y = Math.max(-r.c - v, v - r.d); if ((x > 0 && y > 0 ? Math.hypot(x, y) : Math.max(x, y)) - 1 <= ditch + .3 || r.towers.some(t => (wood ? Math.max(Math.abs(u - t.u), Math.abs(v - t.v)) : Math.hypot(u - t.u, v - t.v)) - t.r <= ditch + .3)) n++; } return n; };
+  let wide = widest, deep = deepest;
+  if (siege) { const shape = .9 + rand() * .35; deep = Math.ceil(least / 1.25); for (let n = deep; n <= deepest; n++) { const w = Math.max(least, Math.min(widest, Math.round(n * shape))); if (takes(outer(w, n, 0)) > .32 * W * H) break; [wide, deep] = [w, n]; } }
+  const spare = Math.max(0, Math.floor(wide / 2 - least / 2)), plan = [outer(wide, deep, siege || spare < 3 ? int(-Math.min(spare, 2), Math.min(spare, 2)) : int(-4, 4))], [o] = plan;
+  // A second ring, where there is room for it: at the back, and its gate not in line with the first.
+  if (!wood && wide >= 36 && deep >= 30) {
+    const w = Math.max(20, Math.min(40, Math.round(wide * .46))), d = Math.max(16, Math.min(34, deep - 17, Math.round(deep * .6))), at = int(-o.a + 8, o.b - 8 - w), c = o.c - 7;
+    plan.push(ring(-at, at + w, c, d - c, Math.round(at + w / 2 + (rand() < .5 ? -1 : 1) * Math.max(0, w / 2 - 10)), top + 1, MID, 0, 3, 1.7));
+  }
+  // The great tower stands at the back of the last ring, in the middle or to one side.
+  const last = plan.at(-1), room = last.a + last.b - 3, kw = wood ? Math.max(5, Math.min(8, Math.round(room * .3))) : Math.max(5, Math.min(10, Math.round(room * .38))), kd = wood ? small ? 3 : 4 : Math.max(5, Math.min(9, Math.round((last.c + last.d - 3) * .36))), side = Math.max(0, Math.floor((room - kw) / 2) - (wood || small ? 2 : 3)), middle = (last.b - last.a) / 2;
+  const ku = Math.round(middle - kw / 2 + [-1, 0, 1][int(0, 2)] * side) + .5, keep = { u: ku, v: -last.c + 4.5, w: kw, h: kd };
+  const far = o.d + 1, long = Math.ceil(ditch - .6), cents = n => Math.round(n * 100) / 100;
+  // Stairs along the inside of the walls. Each goes where nothing else is, as near as it can to where it is wanted.
+  const steps = wood ? 2 : small ? 3 : 4;
+  plan.forEach((r, n) => {
+    const P = { left: (s, i) => [-r.a + i, s], right: (s, i) => [r.b - i, s], back: (s, i) => [s, -r.c + i] }, sides = [['right', -r.c, r.d], ['left', -r.c, r.d], ['back', -r.a, r.b]], rise = steps + n;
+    for (const [side, from, to] of sides) for (const share of side === 'back' ? [.5] : to - from > 44 ? [.72, .2] : [.72]) {
+      if (side === 'back' && to - from < 30) continue;
+      let best, least = Infinity;
+      for (const dir of [1, -1]) for (let s = from + .5; s < to; s++) {
+        const at = k => s + dir * k, clear = [1.5, 2.5, 3.5].every(i => Array.from({ length: rise + 3 }, (_, k) => P[side](at(k - 1), i)).every(([u, v]) => r.towers.every(t => Math.hypot(u - t.u, v - t.v) > t.r + .3) && !(u > keep.u - 1.2 && v > keep.v - 1.2 && u < keep.u + keep.w + 1.2 && v < keep.v + keep.h + 1.2)));
+        const ends = [rise, rise + 1].every(k => [-.5, .5].every(i => { const [u, v] = P[side](at(k), i); return r.towers.every(t => Math.hypot(u - t.u, v - t.v) > t.r); })), score = Math.abs(at(rise / 2) - from - share * (to - from)) + (dir > 0 ? 0 : .3);
+        if (clear && ends && Math.min(at(-1), at(rise + 1)) > from + 1 && Math.max(at(-1), at(rise + 1)) < to - 1 && score < least) { least = score; best = { s, dir }; }
+      }
+      if (best) r.stairs.push({ n: rise, at: [P[side](best.s, 1.5), P[side](best.s + best.dir * (rise + 1), 2.5)], dir: side === 'back' ? [best.dir, 0] : [0, best.dir], out: { left: [-1, 0], right: [1, 0], back: [0, -1] }[side] });
+    }
+  });
+  // All of it on the map.
+  const reach = R + ditch, [p, q] = [world(-o.a - reach, -o.c - reach), world(o.b + reach, o.d + reach)], [x0, x1, y0, y1] = [Math.min(p[0], q[0]), Math.max(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[1], q[1])], slack = Math.max(0, H - 2 * EDGE - 1 - (y1 - y0));
+  const cx = Math.floor(!siege ? W / 2 - (x0 + x1) / 2 : turn === 3 ? EDGE - x0 + 1 : W - EDGE - x1 - 1) + .5, cy = Math.floor(H / 2 - (y0 + y1) / 2 + (siege ? (rand() - .5) * slack : 0)) + .5;
+  const spot = (u, v) => { const [x, y] = world(u, v); return [cx + x, cy + y]; }, way = (u, v) => world(u, v).map(n => n + 0), rect = (u0, v0, u1, v1) => { const [a, b] = spot(u0, v0), [c, d] = spot(u1, v1); return { x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(c - a), h: Math.abs(d - b) }; };
+  const rings = plan.map(r => {
+    const { x, y, w, h } = rect(-r.a, -r.c, r.b, r.d), [fx, fy] = way(0, 1);
+    return { x0: x, y0: y, x1: x + w, y1: y + h, top: r.top, road: rect(r.g - 1.5, r.d - 2.5, r.g + 1.5, r.d + 2.5), arch: { x: spot(r.g, r.d)[0], y: spot(r.g, r.d)[1], dx: fx, dy: fy, near: r === o ? gu : 3 }, ...(wood && { lift: LIFT }),
+      // The floor over the gate: the way from side to side, and the room in front of it and behind. Below it is the road.
+      over: { top: r.top + (wood ? LIFT : 0), floors: [rect(r.g - 2.5, r.d - .5, r.g + 2.5, r.d + .5), wood ? rect(r.g - 2.5, r.d - 1.2, r.g + 2.5, r.d + 1.2) : rect(r.g - 1.1, r.d - 1.2, r.g + 1.1, r.d + (r === o ? 2.1 : 1.1))] },
+      towers: r.towers.map(t => { const [x, y] = spot(t.u, t.v), [dx, dy] = way(...t.out); return { x, y, r: t.r, top: t.top, dx, dy, ...(t.gate && { gate: true }), ...(t.box && box) }; }),
+      stairs: r.stairs.map(s => { const a = s.at[0], b = s.at[1], [dx, dy] = way(...s.dir), [ox, oy] = way(...s.out); return { ...rect(a[0], a[1], b[0], b[1]), foot: spot(...a), dx, dy, ox, oy, n: s.n }; }) };
+  });
+  const [cu, cv] = [keep.u + (kw >> 1) + .5, keep.v + kd]; // in front of its door
+  town.fort = { kind, x: cx, y: cy, turn, top, floor, flat, slope, ditch, wet, rings, house: rect(-2.3, o.d - 1, 2.3, o.d + FRONT), ...((wet || !wood) && { bridge: rect(-1.5, o.d + FRONT, 1.5, o.d + FRONT + long) }), road: rect(-1.5, o.d - 2.5, 1.5, o.d + FRONT + Math.ceil(ditch + .5)), keep: rect(keep.u, keep.v, keep.u + kw, keep.v + kd) };
+  return { world, rect, spot, cx, cy, turn, far, top, ditch, lane: o.d - 3, plan, keep, court: [cu, cv] };
+}
+
+// What stands inside a castle: the great tower with a court in front of it, the way there, and the rest with their backs to the walls.
+function castleYard(town, int, { spot, rect, plan, keep, court: [cu, cv], top }, { outside, level }) {
+  const { width: W, height: H, tiles: g, buildings, density, fort, size } = town, small = size === 'small', wood = fort.kind === 'stockade', yard = (x, y) => g[y]?.[x] === T.GRASS && outside(x, y) < 0 && level(x, y, 0);
+  const square = (u, v) => spot(u, v).map(Math.floor), each = (r, put) => { for (let y = Math.round(r.y); y < Math.round(r.y + r.h); y++) for (let x = Math.round(r.x); x < Math.round(r.x + r.w); x++) put(x, y); };
+  const raise = (name, r, floors, door) => { each(r, (x, y) => { g[y][x] = x > r.x && y > r.y && x < r.x + r.w - 1 && y < r.y + r.h - 1 ? T.FLOOR : T.WALL; }); g[door[1]][door[0]] = T.DOOR; buildings.push({ name, landmark: true, x: r.x, y: r.y, w: r.w, h: r.h, floors, door }); };
+  const o = plan[0], r = plan.at(-1), lay = (u0, v0, u1, v1, t) => each(rect(Math.min(u0, u1) - 1.5, Math.min(v0, v1) - 1.5, Math.max(u0, u1) + 1.5, Math.max(v0, v1) + 1.5), (x, y) => { if (yard(x, y)) g[y][x] = t; });
+  const box = Object.fromEntries(Object.entries(fort.keep).map(([k, n]) => [k, Math.round(n)])); raise(wood ? 'Headquarters' : 'Keep', box, wood ? small ? 1 : 2 : small ? 3 : 4, square(cu, cv - .5));
+  // The foot of every stair stays free.
+  for (const { stairs } of fort.rings) for (const s of stairs) for (const n of [.5, 1.5]) { const x = Math.floor(s.foot[0] - s.dx * n - s.ox * .5), y = Math.floor(s.foot[1] - s.dy * n - s.oy * .5); if (yard(x, y)) g[y][x] = T.PATH; }
+  // From the gate to the court, round the corner if there is a second gate on the way.
+  const deep = Math.min(wood ? 7 : 4, Math.max(2, r.d - 2 - cv)), beside = wood ? 3 : 1; let from = o.d;
+  if (r !== o) { const bend = Math.round((o.d + r.d) / 2) + 1; lay(0, from, 0, bend, T.ROAD); lay(0, bend, r.g, bend, T.ROAD); lay(r.g, bend, r.g, r.d, T.ROAD); from = r.d; }
+  const turn = Math.round(cv) + 1; lay(r.g, from, r.g, turn, T.ROAD); lay(r.g, turn, cu, turn, T.ROAD);
+  each(rect(keep.u - beside, cv, keep.u + keep.w + beside, cv + deep), (x, y) => { if (yard(x, y) || g[y][x] === T.ROAD && outside(x, y) < -1) g[y][x] = T.PLAZA; });
+  for (const side of [1, -1]) { // a well at the edge of the court, out of the way
+    const [x, y] = square(cu + side * Math.ceil(keep.w / 2), cv + .5); if (fort.well || g[y]?.[x] !== T.PLAZA) continue;
+    g[y][x] = T.COVER; fort.well = [x, y];
+  }
+  if (wood) { // the flag, on the parade ground
+    const [x, y] = square(cu, cv + deep - 1.5);
+    if (deep > 3 && [-1, 0, 1].every(j => [-1, 0, 1].every(i => g[y + j]?.[x + i] === T.PLAZA))) { g[y][x] = T.COVER; fort.flag = [x, y]; }
+  }
+  // Guns on the towers and in the blockhouses, turned outwards: ballistas or cannons, by era. One can walk round them.
+  fort.guns = [];
+  for (const { towers } of fort.rings) towers.forEach((t, n) => {
+    const x = Math.floor(t.x), y = Math.floor(t.y), long = Math.hypot(t.dx, t.dy);
+    if (t.gate || (n > 3 && n % 2) || (small && n > 1) || g[y][x] !== T.GRASS) return;
+    g[y][x] = T.COVER; fort.guns.push({ x, y, dx: Math.round(100 * t.dx / long) / 100, dy: Math.round(100 * t.dy / long) / 100 });
+  });
+  // The buildings of the yards. Each takes the place with the least room behind it, and faces away from the wall.
+  const room = g.reduce((n, row, y) => n + row.filter((_, x) => yard(x, y)).length, 0), full = { low: .34, medium: .48, high: .62 }[density] * (wood ? .75 : 1) * room;
+  const far = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => outside(x, y) < 0 && level(x, y, 0) ? 99 : 0)), sweep = (ys, xs, a) => { for (const y of ys) for (const x of xs) far[y][x] = Math.min(far[y][x], (far[y + a]?.[x] ?? 0) + 1, (far[y][x + a] ?? 0) + 1); }, up = n => [...Array(n).keys()], down = n => up(n).reverse();
+  sweep(up(H), up(W), -1); sweep(down(H), down(W), 1); // steps to the nearest wall
+  const names = wood ? ['Barracks', 'Trading Post', 'Stables', 'Smithy', 'Officers', 'Storehouse', 'Cabin', 'Powder House', 'Bakehouse', 'Barracks'] : ['Great Hall', 'Chapel', 'Stables', 'Smithy', 'Barracks', 'Kitchen', 'Granary', 'Armory', 'Bakehouse', 'Storehouse'];
+  const lesser = wood ? ['Cabin', 'Barracks', 'Cabin', 'Workshop', 'Storehouse'] : ['Barracks', 'Stables', 'Quarters', 'Workshop', 'Storehouse'], [hx, hy] = spot(cu, cv + 2);
+  const sums = test => { const s = new Int32Array((W + 1) * (H + 1)); for (let y = 0; y < H; y++) for (let x = 0, n = 0; x < W; x++) { n += test(x, y) ? 0 : 1; s[(y + 1) * (W + 1) + x + 1] = s[y * (W + 1) + x + 1] + n; } return (x, y, w, h) => x >= 0 && y >= 0 && x + w <= W && y + h <= H && s[(y + h) * (W + 1) + x + w] - s[y * (W + 1) + x + w] - s[(y + h) * (W + 1) + x] + s[y * (W + 1) + x] === 0; };
+  for (let n = 0, used = 0, cut = 0; used < full && n < 90 && cut < 3; n++) {
+    const name = names[n] || lesser[n % 5], long = Math.max(3, (name === 'Great Hall' ? small ? 6 : 8 : name === 'Barracks' ? int(6, 7) : int(4, 6)) - 2 * cut), deep = cut || small ? 3 : name === 'Great Hall' ? 5 : 4;
+    const bare = sums(yard), open = sums((x, y) => [T.GRASS, T.PLAZA, T.ROAD, T.PATH].includes(g[y][x]) && level(x, y, 0)), twist = int(0, 99); let best, least = Infinity;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (g[y][x] === T.GRASS && far[y][x]) for (const [w, h] of [[long, deep], [deep, long]]) {
+      if (!bare(x, y, w, h) || !open(x - 1, y - 1, w + 2, h + 2)) continue;
+      for (const way of w > h ? [1, -1] : [2, -2]) {
+        const flat = w > h, door = flat ? [x + (w >> 1), way > 0 ? y + h - 1 : y] : [way > 0 ? x + w - 1 : x, y + (h >> 1)], back = flat ? [[x, way > 0 ? y : y + h - 1], [x + w - 1, way > 0 ? y : y + h - 1]] : [[way > 0 ? x : x + w - 1, y], [way > 0 ? x : x + w - 1, y + h - 1]];
+        const score = 3 * back.reduce((m, [i, j]) => m + far[j][i], 0) + .12 * Math.hypot(door[0] - hx, door[1] - hy) + .9 * Math.abs(Math.sin(x * 3.1 + y * 5.7 + twist));
+        if (score < least) { least = score; best = { r: { x, y, w, h }, door, step: flat ? [0, way] : [way / 2, 0] }; }
+      }
+    }
+    if (!best) { if (n >= names.length) cut++; continue; }
+    raise(name, best.r, name === 'Great Hall' || (name === 'Barracks' && !small && !wood) ? 2 : 1, best.door);
+    for (let s = 1; s < 5 && yard(best.door[0] + best.step[0] * s, best.door[1] + best.step[1] * s); s++) g[best.door[1] + best.step[1] * s][best.door[0] + best.step[0] * s] = T.PATH;
+    used += long * deep;
+  }
+}
+
 // siege: the fort has at most a third of the map, at one end of it. fortress: it has all of the map.
-function fortMap(town, rand, int) {
-  const { width: W, height: H, tiles: g, buildings, size, terrain, density } = town, siege = town.setting === 'siege', small = size === 'small', wet = town.water !== 'none';
+function fortMap(town, rand, int, kind) {
+  const castle = kind !== 'star', plan = (castle ? castlePlan : starPlan)(town, rand, int, kind), land = fortLand(town, rand, plan);
+  (castle ? castleYard : starYard)(town, int, plan, land);
+  fortField(town, rand, int, plan, land);
+}
+
+// Where the walls of a star fort run.
+function starPlan(town, rand, int) {
+  const { width: W, height: H, size } = town, siege = town.setting === 'siege', small = size === 'small', wet = town.water !== 'none';
   const close = siege && size === 'standard', slope = 1, top = small ? 1.5 : close ? 1.8 : 2, floor = small || close ? -1 : -1.3, walk = small ? 1.4 : close ? 1.5 : 1.9, flat = small || close ? 1.5 : 2.2, ditch = flat - floor / slope, EDGE = 3;
   const sides = int(...(FORT_SIDES[town.setting][size] || FORT_SIDES[town.setting].huge)), turn = siege ? rand() < .5 ? 1 : 3 : rand() < .5 ? 0 : 2; // where the gate faces, as for a building
   const world = (u, v) => [[u, v], [-v, u], [-u, -v], [v, -u]][turn];
@@ -2106,7 +2347,14 @@ function fortMap(town, rand, int) {
   // The rampart, without the cutting for the road.
   const gap = fort.star.findIndex((p, i) => { const q = fort.star[(i + 1) % fort.star.length], [u, v] = world(0, far); return Math.hypot((p[0] + q[0]) / 2 - cx - u, (p[1] + q[1]) / 2 - cy - v) < .1; });
   fort.solid = [...fort.star.slice(0, gap + 1), ...[[1.5, far], [1.5, far - foot - .5], [-1.5, far - foot - .5], [-1.5, far]].map(([u, v]) => { const [x, y] = world(u, v); return [cx + x, cy + y]; }), ...fort.star.slice(gap + 1)];
+  return { world, rect, cx, cy, turn, far, top, walk, ditch, lane: far - foot - 3 };
+}
 
+// The ground, the camps of the attackers, the walls and the road with its gate.
+// plan: world turns a place as seen from the middle of the fort, with the gate at the far end of v, into steps on the map. rect gives the squares of a box
+// on that plan. far is how far out the wall with the gate stands, and lane where the road begins.
+function fortLand(town, rand, { world, rect, cx, cy, turn, far, top, ditch, lane }) {
+  const { width: W, height: H, tiles: g, size, fort } = town, siege = town.setting === 'siege', { wet } = fort, castle = !!fort.rings;
   // The ground, by corner. Out in the field it rolls.
   const drift = scale => { // smooth noise from 0 to 1
     const cols = Math.ceil(W / scale) + 2, at = Array.from({ length: cols * (Math.ceil(H / scale) + 2) }, rand), ease = t => t * t * (3 - 2 * t);
@@ -2134,7 +2382,7 @@ function fortMap(town, rand, int) {
 
   // The walls: every square that is too steep to walk on, or that a wall runs through.
   fort.walls = {};
-  const crossed = (x, y) => fort.star.some(([ax, ay], i) => { // does the line have a stretch inside the square?
+  const crossed = (x, y) => castle ? fort.walls[key(x, y)] >= top : fort.star.some(([ax, ay], i) => { // does the line have a stretch inside the square?
     const [bx, by] = fort.star[(i + 1) % fort.star.length]; let a = 0, b = 1;
     for (const [p, d, lo] of [[ax, bx - ax, x + .15], [ay, by - ay, y + .15]]) { if (!d) { if (p < lo || p > lo + .7) return false; continue; } const s = (lo - p) / d, t = (lo + .7 - p) / d; a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t)); }
     return b > a;
@@ -2143,17 +2391,23 @@ function fortMap(town, rand, int) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const c = around(x, y), high = Math.max(...c), low = Math.min(...c);
     if (inRoad(x, y)) g[y][x] = T.ROAD;
-    else if (outside(x, y) < ditch + 2 && (high - low > 1.45 || (outside(x, y) < 1.5 && outside(x, y) > -1.5 && crossed(x, y)))) { g[y][x] = T.CLIFF; fort.walls[key(x, y)] = Math.round(100 * ((high > .3 || crossed(x, y) ? Math.max(high, top) : high) + PARAPET)) / 100; }
+    else if (castle && castleWall(fort, heights, x, y) !== undefined) { g[y][x] = T.CLIFF; fort.walls[key(x, y)] = castleWall(fort, heights, x, y); }
+    else if (!castle && outside(x, y) < ditch + 2 && (high - low > 1.45 || (outside(x, y) < 1.5 && outside(x, y) > -1.5 && crossed(x, y)))) { g[y][x] = T.CLIFF; fort.walls[key(x, y)] = Math.round(100 * ((high > .3 || crossed(x, y) ? Math.max(high, top) : high) + PARAPET)) / 100; }
     else if (wet && (c[0] + c[1] + c[2] + c[3]) / 4 < -.3) g[y][x] = T.WATER;
   }
   // The road to the edge of the map.
   for (let [x, y] = [Math.floor(cx), Math.floor(cy)], n = 0; n < W + H; n++) {
-    for (const s of [-1, 0, 1]) { const i = x + gx * n + gy * s, j = y + gy * n + gx * s; if (n > far - foot - 3 && g[j]?.[i] === T.GRASS) g[j][i] = T.ROAD; }
+    for (const s of [-1, 0, 1]) { const i = x + gx * n + gy * s, j = y + gy * n + gx * s; if (n > lane && g[j]?.[i] === T.GRASS) g[j][i] = T.ROAD; }
   }
   const leaves = rect(-1.5, far - 1.5, 1.5, far - .5);
   fort.gate = { ...leaves, turn, open: true };
   for (let y = leaves.y; y < leaves.y + leaves.h; y++) for (let x = leaves.x; x < leaves.x + leaves.w; x++) g[y][x] = T.DOOR;
+  return { drift, lie, heights, key, gx, gy, outside, camps, around, level, crossed, leaves };
+}
 
+// The guns of a star fort, and what stands inside it.
+function starYard(town, int, { cx, cy, top, walk }, { gx, gy, outside, around, level }) {
+  const { width: W, height: H, tiles: g, buildings, density, fort } = town, small = town.size === 'small';
   // Guns behind the parapet, each square on to the wall, so that it fires through a port: on the faces of the bastions, and on the long walls
   // between them where the walk is wide enough to pass behind.
   fort.guns = [];
@@ -2194,7 +2448,11 @@ function fortMap(town, rand, int) {
     buildings.push({ name, landmark: true, x, y, w, h, floors: name === 'Governor' || (name === 'Barracks' && !small) ? 2 : 1, door });
     used += w * h;
   }
+}
 
+// The woods, the war and where everybody starts.
+function fortField(town, rand, int, { cx, cy, far, top, ditch }, { drift, lie, heights, key, gx, gy, outside, camps, around, level, crossed, leaves }) {
+  const { width: W, height: H, tiles: g, buildings, size, terrain, density, fort } = town, siege = town.setting === 'siege', small = size === 'small', mx = Math.floor(cx), my = Math.floor(cy);
   // Woods in the field, out of range of the walls, and nowhere on the road or in a camp.
   const grove = drift(6), dice = g.map(row => row.map(rand)), cover = { low: .1, medium: .2, high: .32 }[density] * ({ jungle: 1.3, desert: .4, alien: .7 }[terrain] || 1);
   const open = (x, y) => g[y][x] === T.GRASS && outside(x, y) > ditch + (siege ? 7 : 3) && camps.every(([i, j]) => Math.hypot(x - i, y - j) > 6);
@@ -2217,7 +2475,7 @@ function fortMap(town, rand, int) {
   town.openland = { heights, wet: g.flatMap((row, y) => row.map((t, x) => t === T.WATER ? Math.round(100 * (-.1 - around(x, y).reduce((a, b) => a + b) / 4)) / 100 : 0)) };
   if (town.condition === 'wartorn') {
     // After weeks of shelling: breaches on the side of the field, houses in ruins and craters. All of it only opens ground up.
-    const facing = Object.keys(fort.walls).map(id => id.split(',').map(Number)).filter(([x, y]) => crossed(x, y) && (x - cx) * gx + (y - cy) * gy > far * .2 && Math.abs((x - cx) * gy) + Math.abs((y - cy) * gx) > 4);
+    const facing = Object.keys(fort.walls).map(id => id.split(',').map(Number)).filter(([x, y]) => crossed(x, y) && (x - cx) * gx + (y - cy) * gy > far * .2 && Math.abs((x - cx) * gy) + Math.abs((y - cy) * gx) > (fort.kind === 'castle' ? 7 : 4));
     for (let n = small ? 1 : int(2, 3); n > 0 && facing.length; n--) { const [x, y] = facing[int(0, facing.length - 1)]; if (`${x},${y}` in fort.walls) breach(town, x, y, true); }
     for (const b of buildings) {
       b.ruined = rand() < .45;
@@ -2509,6 +2767,7 @@ function destroy(town, x, y, how = 'blast') {
   const put = changer(town, changed);
   const clear = r => { for (let j = r.y; j < r.y + r.h; j++) for (let i = r.x; i < r.x + r.w; i++) put(i, j, blast ? T.RUBBLE : T.GRASS); };
   const own = placedAt(town, x, y), wild = town.core && !on(town.core); // out in the country
+  if (town.fort && !own && tile !== T.COVER && onWall(town, x, y)) return undermine(town, x, y, blast);
   if (town.fort && !own && (`${x},${y}` in town.fort.walls || (atGate(town, x, y) && !town.fort.gate.ruined))) return breach(town, x, y, blast);
   if (tile === undefined || town.factory || (!own && [T.WATER, T.FORD, T.CLIFF].includes(tile)) || (harbor && y >= harbor.shore && !wild) || town.wharf?.ships.some(s => x !== s.gangway?.[0] && aboard(s, x, y))) return changed; // a ship stays afloat
   if (own?.kind === 'bridge') { // no wreck: the water it went over is there again
@@ -2583,4 +2842,4 @@ function record(town, log, ...call) {
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { isConnected, record, replay, DRAWN, baseEra, CIVIC, generate, lineOfSight, groundHeight, fieldCorners, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, LANDSCAPES, LAND_AREA, HILLS, OUTSKIRTS, fortAt, BUILDABLE, LINES, STYLES, PLAYER_COLOURS, buildSize, build, update, placedAt, canBuild, destroy };
+  module.exports = { isConnected, record, replay, DRAWN, baseEra, CIVIC, generate, lineOfSight, groundHeight, fieldCorners, T, WALKABLE, ERAS, TYPES, DENSITY, SETTINGS, TERRAINS, WATERS, SIZE_AREA, LANDSCAPES, LAND_AREA, HILLS, OUTSKIRTS, FORTS, fortAt, BUILDABLE, LINES, STYLES, PLAYER_COLOURS, buildSize, build, update, placedAt, canBuild, destroy };
